@@ -21,41 +21,144 @@
 				<ProtectedString name="Source"><![CDATA[--[[
 	Shared - configuration and content tables used by both the server and the client.
 
-	Everything about ores, pickaxes, backpacks, boots and camp locations lives
-	here, so balancing the game only means editing this one file.
+	Everything about ores, pickaxes, backpacks, boots, run difficulties, the
+	lobby Mystery Case and world locations lives here, so balancing the game
+	only means editing this one file.
 ]]
 
 local Shared = {}
 
 Shared.Config = {
 	BlockSize = 5,
-	GridRadius = 12, -- columns span -12..12 (a 25 x 25 footprint, clipped to a circle)
-	PeakHeight = 22, -- blocks tall; 22 * 5 = 110 studs above the valley floor
+	GridRadius = 18, -- columns span -18..18 (a 37 x 37 footprint, clipped to a circle)
+	PeakHeight = 32, -- blocks tall; 32 * 5 = 160 studs above the valley floor
 	CenterX = 0,
-	CenterZ = -8,
+	CenterZ = -40, -- keeps the mountain's front edge at z = 52.5, just past the trail
 	Reach = 20, -- how far from your character a block can be mined
 	SellRadius = 15, -- walk this close to the smelter (covers the camp path) and ore sells automatically
 	SummitRadius = 10.5,
 	SummitReward = 150,
 	ClearBonus = 500,
-	RebuildDelay = 6,
 	SaveInterval = 45,
-	HeartLayer = 11, -- layer where the Mountain Heart hides in the central column
+	HeartLayer = 17, -- layer where the Mountain Heart hides in the central column
+	StartCountdown = 5, -- seconds between choosing a difficulty and the timer starting
+	ResultsDuration = 12, -- seconds the results screen stays before auto-returning to the lobby
 }
 
--- Where the camp buildings and the summit sit in the world. The server builds
--- them here and the client uses the same points to show camp hints.
+-- Where the arena camp buildings and the summit sit. The server builds them
+-- here and the client uses the same points to show camp hints.
 Shared.Locations = {
-	Spawn = Vector3.new(0, 4, 93),
+	Spawn = Vector3.new(0, 4.5, 93),
 	Smelter = Vector3.new(14, 0, 80),
 	Forge = Vector3.new(-14, 0, 80),
 	Backpacks = Vector3.new(-24, 0, 92),
 	Boots = Vector3.new(24, 0, 92),
-	Summit = Vector3.new(0, 113, -8),
+	Summit = Vector3.new(0, 163, -40),
+}
+
+-- The lobby is a separate plaza south of the arena. Players wait here between
+-- runs, roll the Mystery Case and choose a difficulty.
+Shared.Lobby = {
+	Center = Vector3.new(0, 1, 190),
+	Spawn = Vector3.new(0, 4.5, 206),
+	Case = Vector3.new(17, 1, 194), -- off to the right of the spawn-to-pads path
+	CaseRadius = 6.5,
+	Pads = {
+		Easy = Vector3.new(-14, 1, 176),
+		Medium = Vector3.new(0, 1, 172),
+		Hard = Vector3.new(14, 1, 176),
+	},
+}
+
+-- Less time = harder = bigger cash multiplier. The timer counts down from the
+-- listed minutes (plus any Time Boosts the player who starts the run owns).
+Shared.Difficulties = {
+	Easy = {
+		Key = "Easy",
+		Name = "EASY",
+		Minutes = 30,
+		Seconds = 1800,
+		Multiplier = 1.0,
+		Color = Color3.fromRGB(120, 235, 150),
+		Blurb = "relaxed dig",
+	},
+	Medium = {
+		Key = "Medium",
+		Name = "MEDIUM",
+		Minutes = 20,
+		Seconds = 1200,
+		Multiplier = 1.25,
+		Color = Color3.fromRGB(255, 190, 80),
+		Blurb = "1.25x cash",
+	},
+	Hard = {
+		Key = "Hard",
+		Name = "HARD",
+		Minutes = 15,
+		Seconds = 900,
+		Multiplier = 1.6,
+		Color = Color3.fromRGB(255, 108, 118),
+		Blurb = "1.6x cash",
+	},
+}
+
+Shared.DifficultyOrder = { "Easy", "Medium", "Hard" }
+
+-- The lobby Mystery Case. Each roll costs RollCost and picks one reward using
+-- the weights below (they add up to 100, so a weight is also its % chance).
+Shared.Case = {
+	RollCost = 150,
+	Rewards = {
+		{
+			Key = "Cash",
+			Name = "Cash",
+			Kind = "cash",
+			Amount = 200,
+			Weight = 40,
+			Color = Color3.fromRGB(120, 235, 150),
+			Blurb = "+$200",
+		},
+		{
+			Key = "MoreCash",
+			Name = "More Cash",
+			Kind = "cash",
+			Amount = 500,
+			Weight = 27,
+			Color = Color3.fromRGB(110, 225, 255),
+			Blurb = "+$500",
+		},
+		{
+			Key = "ALotOfCash",
+			Name = "A Lot of Cash",
+			Kind = "cash",
+			Amount = 1500,
+			Weight = 13,
+			Color = Color3.fromRGB(255, 190, 80),
+			Blurb = "+$1,500",
+		},
+		{
+			Key = "LuckyCharm",
+			Name = "Lucky Charm",
+			Kind = "charm",
+			Amount = 1,
+			Weight = 12,
+			Color = Color3.fromRGB(204, 146, 255),
+			Blurb = "Next run: +25% ore cash",
+		},
+		{
+			Key = "TimeBoost",
+			Name = "Time Boost",
+			Kind = "time",
+			Amount = 60,
+			Weight = 8,
+			Color = Color3.fromRGB(255, 112, 164),
+			Blurb = "Next run: +60 seconds",
+		},
+	},
 }
 
 -- Every breakable block type. "Value" is what one block sells for, "Hardness"
--- is how many hits it takes with a Rusty Pickaxe (damage 1).
+-- is how many hits it takes with a Wooden Pickaxe (damage 1).
 Shared.Blocks = {
 	Dirt = {
 		Name = "Dirt",
@@ -92,7 +195,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(46, 48, 56),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Slate,
-		Nuggets = 3,
+		Nuggets = 2,
 		Shard = false,
 	},
 	Iron = {
@@ -104,7 +207,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(214, 146, 92),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Metal,
-		Nuggets = 3,
+		Nuggets = 2,
 		Shard = false,
 	},
 	Gold = {
@@ -116,7 +219,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(255, 202, 64),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Metal,
-		Nuggets = 3,
+		Nuggets = 2,
 		Shard = false,
 	},
 	Amethyst = {
@@ -128,7 +231,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(186, 100, 255),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Neon,
-		Nuggets = 3,
+		Nuggets = 2,
 		Shard = true,
 	},
 	Diamond = {
@@ -140,7 +243,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(112, 238, 255),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Neon,
-		Nuggets = 3,
+		Nuggets = 2,
 		Shard = true,
 	},
 	Heart = {
@@ -158,44 +261,52 @@ Shared.Blocks = {
 	},
 }
 
--- Index 1 is the starting tier; each next entry is bought at its station.
+-- Index 1 is the starting tier; each next entry is bought at the Pickaxe Forge.
 Shared.Pickaxes = {
 	{
-		Name = "Rusty Pickaxe",
+		Name = "Wooden Pickaxe",
 		Cost = 0,
 		Damage = 1,
 		Cooldown = 0.42,
-		HeadColor = Color3.fromRGB(164, 112, 74),
-		HeadMaterial = Enum.Material.Metal,
+		HeadColor = Color3.fromRGB(176, 124, 74),
+		HeadMaterial = Enum.Material.Wood,
+	},
+	{
+		Name = "Stone Pickaxe",
+		Cost = 100,
+		Damage = 2,
+		Cooldown = 0.4,
+		HeadColor = Color3.fromRGB(156, 160, 170),
+		HeadMaterial = Enum.Material.Slate,
 	},
 	{
 		Name = "Iron Pickaxe",
-		Cost = 150,
-		Damage = 2,
-		Cooldown = 0.4,
+		Cost = 300,
+		Damage = 3,
+		Cooldown = 0.36,
 		HeadColor = Color3.fromRGB(200, 206, 218),
 		HeadMaterial = Enum.Material.Metal,
 	},
 	{
 		Name = "Gold Pickaxe",
-		Cost = 400,
-		Damage = 3,
-		Cooldown = 0.35,
+		Cost = 750,
+		Damage = 4,
+		Cooldown = 0.33,
 		HeadColor = Color3.fromRGB(255, 200, 62),
 		HeadMaterial = Enum.Material.Metal,
 	},
 	{
 		Name = "Crystal Pickaxe",
-		Cost = 900,
-		Damage = 5,
-		Cooldown = 0.31,
+		Cost = 1600,
+		Damage = 6,
+		Cooldown = 0.3,
 		HeadColor = Color3.fromRGB(188, 104, 255),
 		HeadMaterial = Enum.Material.Neon,
 	},
 	{
 		Name = "Diamond Pickaxe",
-		Cost = 2000,
-		Damage = 8,
+		Cost = 3500,
+		Damage = 9,
 		Cooldown = 0.27,
 		HeadColor = Color3.fromRGB(112, 238, 255),
 		HeadMaterial = Enum.Material.Neon,
@@ -244,14 +355,16 @@ return Shared
 				<ProtectedString name="Source"><![CDATA[--[[
 	Mine a Mountain - server
 
-	Builds the whole world at run time (valley, camp, voxel mountain, summit
-	flag), then runs the mining loop:
+	Builds the whole world at run time (valley, arena camp, lobby, voxel
+	mountain, summit flag), then runs the round-based mining loop:
 
-		mine blocks -> haul ore to the Smelter -> upgrade at camp -> dig deeper
-		-> climb the summit -> find the Mountain Heart -> clear the mountain
+		Lobby (roll the Mystery Case, pick a difficulty pad)
+		-> Starting countdown -> Running (30 / 20 / 15 minute timer)
+		-> Results (cash earned + % of mountain destroyed)
+		-> back to Lobby with a fresh mountain
 
-	Every block is a real, anchored Part. When the mountain is completely
-	excavated a new one rises with fresh ore veins and a new Mountain Heart.
+	Every block is a real, anchored Part. The mountain is about 13,000 blocks
+	and is regenerated between runs with fresh ore veins and a new Heart.
 ]]
 
 local Players = game:GetService("Players")
@@ -292,6 +405,34 @@ local NotifyEvent = Instance.new("RemoteEvent")
 NotifyEvent.Name = "Notify"
 NotifyEvent.Parent = remotes
 
+local CaseRollEvent = Instance.new("RemoteEvent")
+CaseRollEvent.Name = "CaseRoll"
+CaseRollEvent.Parent = remotes
+
+local CaseOpenEvent = Instance.new("RemoteEvent")
+CaseOpenEvent.Name = "CaseOpen"
+CaseOpenEvent.Parent = remotes
+
+local CaseCloseEvent = Instance.new("RemoteEvent")
+CaseCloseEvent.Name = "CaseClose"
+CaseCloseEvent.Parent = remotes
+
+local CaseResultEvent = Instance.new("RemoteEvent")
+CaseResultEvent.Name = "CaseResult"
+CaseResultEvent.Parent = remotes
+
+local RunResultsEvent = Instance.new("RemoteEvent")
+RunResultsEvent.Name = "RunResults"
+RunResultsEvent.Parent = remotes
+
+local ResultsCloseEvent = Instance.new("RemoteEvent")
+ResultsCloseEvent.Name = "ResultsClose"
+ResultsCloseEvent.Parent = remotes
+
+local ReturnToLobbyEvent = Instance.new("RemoteEvent")
+ReturnToLobbyEvent.Name = "ReturnToLobby"
+ReturnToLobbyEvent.Parent = remotes
+
 -- ===========================================================================
 -- State
 -- ===========================================================================
@@ -305,13 +446,33 @@ local blockInfo = {} -- [BasePart] = { Ore, Hp, MaxHp }
 
 local worldFolder
 local stationPrompts = {}
+local difficultyPrompts = {}
+local lobbyBoardSubtitle = nil
+local caseLid = nil
+local caseLidClosed = nil
+local caseLidOpen = nil
+local caseLidIsOpen = false
+local smelterFx = nil
 
 local store = nil
 local currentRun = 1
-local rebuilding = false
 local heartFound = false
 local blocksRemaining = 0
 local blocksTotal = 0
+
+-- Run / lobby state machine: "Lobby" -> "Starting" -> "Running" -> "Results" -> "Lobby"
+local phase = "Lobby"
+local selectedDifficulty = nil
+local runDuration = 0
+local runTimeBonus = 0
+local startEndsAt = 0
+local runEndsAt = 0
+local resultsEndsAt = 0
+local lastBoardText = ""
+local lastBoardUpdate = 0
+
+local caseInside = {} -- [Player] = true while standing in the lobby case circle
+local lastRoll = {} -- [Player] = os.clock() of the last case roll
 
 do
 	local ok, result = pcall(function()
@@ -378,9 +539,18 @@ local function defaultProfile()
 		OresMined = 0,
 		BlocksMined = 0,
 		Trips = 0,
+		Charms = 0,
+		TimeBoosts = 0,
 		Bag = {},
 		BagCount = 0,
 		SummitRun = 0,
+		-- Per-run fields (never saved)
+		RunCash = 0,
+		RunBlocks = 0,
+		RunOres = 0,
+		RunCharm = 0,
+		InRun = false,
+		Returned = false,
 	}
 end
 
@@ -410,6 +580,8 @@ local function profileFromSave(data)
 	profile.OresMined = clampInt(data.oresMined, 0, 1000000000, 0)
 	profile.BlocksMined = clampInt(data.blocksMined, 0, 1000000000, 0)
 	profile.Trips = clampInt(data.trips, 0, 1000000, 0)
+	profile.Charms = clampInt(data.charms, 0, 99, 0)
+	profile.TimeBoosts = clampInt(data.timeBoosts, 0, 99, 0)
 	return profile
 end
 
@@ -424,6 +596,8 @@ local function savePayload(profile)
 		oresMined = profile.OresMined,
 		blocksMined = profile.BlocksMined,
 		trips = profile.Trips,
+		charms = profile.Charms,
+		timeBoosts = profile.TimeBoosts,
 	}
 end
 
@@ -478,6 +652,9 @@ local function updateStats(player, profile)
 	player:SetAttribute("BagTier", profile.BagTier)
 	player:SetAttribute("BootsTier", profile.BootsTier)
 	player:SetAttribute("BagValue", Shared.bagValue(profile.Bag))
+	player:SetAttribute("Charms", profile.Charms)
+	player:SetAttribute("TimeBoosts", profile.TimeBoosts)
+	player:SetAttribute("RunCharm", profile.RunCharm)
 end
 
 local function updateMountainAttributes()
@@ -485,6 +662,184 @@ local function updateMountainAttributes()
 	ReplicatedStorage:SetAttribute("BlocksTotal", blocksTotal)
 	ReplicatedStorage:SetAttribute("Generation", currentRun)
 	ReplicatedStorage:SetAttribute("HeartFound", heartFound)
+end
+
+local function formatTime(seconds)
+	seconds = math.max(0, math.floor(seconds))
+	return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
+end
+
+local function updatePhaseAttributes()
+	ReplicatedStorage:SetAttribute("Phase", phase)
+	ReplicatedStorage:SetAttribute("RunDifficulty", selectedDifficulty and selectedDifficulty.Key or "")
+	ReplicatedStorage:SetAttribute("RunDuration", runDuration)
+	ReplicatedStorage:SetAttribute("TimeBonus", runTimeBonus)
+	if phase == "Lobby" or phase == "Results" then
+		ReplicatedStorage:SetAttribute("TimeLeft", 0)
+	end
+end
+
+local ARENA_SPAWN_CF = CFrame.lookAt(Shared.Locations.Spawn, Shared.Locations.Spawn + Vector3.new(0, 0, -23))
+local LOBBY_SPAWN_CF = CFrame.lookAt(Shared.Lobby.Spawn, Shared.Lobby.Spawn + Vector3.new(0, 0, -16))
+
+local function teleportCharacter(player, cf)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		pcall(function()
+			player:LoadCharacter()
+		end)
+		character = player.Character
+		root = character and character:FindFirstChild("HumanoidRootPart")
+	end
+	if character and root then
+		character:PivotTo(cf)
+	end
+end
+
+local function teleportToArena(player)
+	teleportCharacter(player, ARENA_SPAWN_CF)
+end
+
+local function teleportToLobby(player)
+	teleportCharacter(player, LOBBY_SPAWN_CF)
+end
+
+local function setCaseLid(open)
+	if not caseLid or not caseLidClosed or not caseLidOpen then
+		return
+	end
+	if caseLidIsOpen == open then
+		return
+	end
+	caseLidIsOpen = open
+	local target = open and caseLidOpen or caseLidClosed
+	local tween = TweenService:Create(
+		caseLid,
+		TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+		{ CFrame = target }
+	)
+	tween:Play()
+end
+
+local function updateCaseLid()
+	local anyInside = false
+	for _, inside in pairs(caseInside) do
+		if inside then
+			anyInside = true
+			break
+		end
+	end
+	setCaseLid(anyInside)
+end
+
+local function closeAllCases()
+	for player in pairs(caseInside) do
+		CaseCloseEvent:FireClient(player)
+	end
+	caseInside = {}
+	updateCaseLid()
+end
+
+local function triggerSmelt()
+	if not smelterFx then
+		return
+	end
+	smelterFx.smeltUntil = os.clock() + 2.5
+	smelterFx.smoke.Rate = 42
+	smelterFx.fireLight.Brightness = 6
+	smelterFx.fireLight.Range = 26
+	FXEvent:FireAllClients({ Kind = "Smelt", Position = smelterFx.chimneyPos })
+end
+
+local function updateLobbyBoard(force)
+	if not lobbyBoardSubtitle then
+		return
+	end
+	local now = os.clock()
+	if not force and now - lastBoardUpdate < 0.25 then
+		return
+	end
+	lastBoardUpdate = now
+	local text
+	if phase == "Lobby" then
+		text = "Pick a difficulty pad to start a run"
+	elseif phase == "Starting" then
+		local diff = selectedDifficulty
+		if startEndsAt <= 0 then
+			text = "Preparing the run..."
+		else
+			text = string.format(
+				"%s run starting in %ds...",
+				diff and diff.Name or "RUN",
+				math.max(0, math.ceil(startEndsAt - now))
+			)
+		end
+	elseif phase == "Running" then
+		local diff = selectedDifficulty
+		text = string.format("%s run - %s left", diff and diff.Name or "RUN", formatTime(math.max(0, runEndsAt - now)))
+	else
+		text = "Run over - returning to the lobby soon"
+	end
+	if text ~= lastBoardText then
+		lastBoardText = text
+		lobbyBoardSubtitle.Text = text
+	end
+end
+
+local function allReturned()
+	for _, profile in pairs(profiles) do
+		if profile.InRun and not profile.Returned then
+			return false
+		end
+	end
+	return true
+end
+
+local function orePayout(profile, baseValue)
+	local mult = selectedDifficulty and selectedDifficulty.Multiplier or 1
+	local charm = 1 + (profile.RunCharm or 0)
+	return math.floor(baseValue * mult * charm + 0.5)
+end
+
+local function pickCaseReward()
+	local total = 0
+	for _, reward in ipairs(Shared.Case.Rewards) do
+		total += reward.Weight
+	end
+	local roll = math.random(1, total)
+	local acc = 0
+	for _, reward in ipairs(Shared.Case.Rewards) do
+		acc += reward.Weight
+		if roll <= acc then
+			return reward
+		end
+	end
+	return Shared.Case.Rewards[1]
+end
+
+local function preparePlayerForRun(player, profile)
+	profile.InRun = true
+	profile.Returned = false
+	profile.RunCash = 0
+	profile.RunBlocks = 0
+	profile.RunOres = 0
+	local charms = profile.Charms or 0
+	profile.RunCharm = charms * 0.25
+	if charms > 0 then
+		profile.Charms = 0
+		saveProfile(player)
+	end
+	updateStats(player, profile)
+end
+
+local function clearRunFields(profile)
+	profile.InRun = false
+	profile.Returned = false
+	profile.RunCash = 0
+	profile.RunBlocks = 0
+	profile.RunOres = 0
+	profile.RunCharm = 0
 end
 
 -- ===========================================================================
@@ -675,17 +1030,22 @@ end
 -- ===========================================================================
 
 local function sellOre(player, profile)
-	if not profile or profile.BagCount <= 0 then
+	if phase ~= "Running" or not profile or not profile.InRun or profile.BagCount <= 0 then
 		return false
 	end
 	local count = profile.BagCount
-	local value = Shared.bagValue(profile.Bag)
+	local baseValue = Shared.bagValue(profile.Bag)
+	local payout = orePayout(profile, baseValue)
 
 	profile.Bag = {}
 	profile.BagCount = 0
-	profile.Coins += value
+	profile.Coins += payout
+	profile.RunCash += payout
 	profile.Trips += 1
 	updateStats(player, profile)
+
+	-- The Smelter puffs smoke and flares up whenever ore is sold.
+	triggerSmelt()
 
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -693,12 +1053,12 @@ local function sellOre(player, profile)
 		FXEvent:FireAllClients({
 			Kind = "Sell",
 			Position = root.Position + Vector3.new(0, 7, 0),
-			Amount = value,
+			Amount = payout,
 		})
 	end
 
-	if value > 0 then
-		notify(player, string.format("Sold %d ore for $%d!", count, value), "sale")
+	if payout > 0 then
+		notify(player, string.format("Sold %d ore for $%d!", count, payout), "sale")
 	end
 	saveProfile(player)
 	return true
@@ -707,6 +1067,10 @@ end
 local function tryUpgradePickaxe(player)
 	local profile = profiles[player]
 	if not profile then
+		return
+	end
+	if phase ~= "Running" or not profile.InRun then
+		notify(player, "Upgrades only work during a mining run.", "warn")
 		return
 	end
 	local nextTier = Shared.Pickaxes[profile.PickTier + 1]
@@ -743,6 +1107,10 @@ local function tryUpgradeBackpack(player)
 	if not profile then
 		return
 	end
+	if phase ~= "Running" or not profile.InRun then
+		notify(player, "Upgrades only work during a mining run.", "warn")
+		return
+	end
 	local nextTier = Shared.Backpacks[profile.BagTier + 1]
 	if not nextTier then
 		notify(player, "Your backpack is already maxed out!", "info")
@@ -773,6 +1141,10 @@ end
 local function tryUpgradeBoots(player)
 	local profile = profiles[player]
 	if not profile then
+		return
+	end
+	if phase ~= "Running" or not profile.InRun then
+		notify(player, "Upgrades only work during a mining run.", "warn")
 		return
 	end
 	local nextTier = Shared.Boots[profile.BootsTier + 1]
@@ -1164,8 +1536,12 @@ local function generateMountain(seed)
 	updateMountainAttributes()
 end
 
--- Forward declaration: breakBlock below can finish the mountain.
-local handleMountainCleared
+-- Forward declarations: breakBlock can finish the run, and the run state
+-- machine calls back into world helpers defined later.
+local endRun
+local finishResults
+local startRun
+local beginRunning
 
 local function resolveHit(block, hitPos)
 	local localPos = block.CFrame:PointToObjectSpace(hitPos)
@@ -1187,6 +1563,8 @@ local function breakBlock(block, info, player, profile)
 	profile.BagCount += 1
 	profile.OresMined += 1
 	profile.BlocksMined += 1
+	profile.RunBlocks += 1
+	profile.RunOres += 1
 
 	local center = block.Position
 	local color = block.Color
@@ -1214,17 +1592,19 @@ local function breakBlock(block, info, player, profile)
 			),
 			"heart"
 		)
-	elseif blocksRemaining <= 0 then
+	end
+
+	if blocksRemaining <= 0 then
 		task.spawn(function()
-			if handleMountainCleared then
-				handleMountainCleared()
+			if endRun then
+				endRun("cleared")
 			end
 		end)
 	end
 end
 
 local function onMine(player, target, hitPos)
-	if rebuilding then
+	if phase ~= "Running" then
 		return
 	end
 	if typeof(target) ~= "Instance" or not target:IsA("BasePart") then
@@ -1235,7 +1615,7 @@ local function onMine(player, target, hitPos)
 		return
 	end
 	local profile = profiles[player]
-	if not profile then
+	if not profile or not profile.InRun then
 		return
 	end
 
@@ -1293,66 +1673,211 @@ local function onMine(player, target, hitPos)
 	end
 end
 
-handleMountainCleared = function()
-	if rebuilding then
+-- Ends the current run (timer hit zero or the mountain was cleared). Bags are
+-- auto-sold so nothing is lost, the clear bonus is paid when relevant, and
+-- every participant gets a RunResults payload for the results screen.
+endRun = function(reason)
+	if phase ~= "Running" then
 		return
 	end
-	rebuilding = true
+	phase = "Results"
+	resultsEndsAt = os.clock() + Config.ResultsDuration
 
-	for _, player in ipairs(Players:GetPlayers()) do
-		local profile = profiles[player]
-		if profile then
-			profile.Coins += Config.ClearBonus
+	local diff = selectedDifficulty or Shared.Difficulties.Easy
+	local percent = 0
+	if blocksTotal > 0 then
+		percent = math.clamp((blocksTotal - blocksRemaining) / blocksTotal, 0, 1)
+	end
+	local clearBonus = (reason == "cleared") and Config.ClearBonus or 0
+	local anyAutoSold = false
+
+	local snapshot = {}
+	for player, profile in pairs(profiles) do
+		table.insert(snapshot, { player = player, profile = profile })
+	end
+
+	for _, entry in ipairs(snapshot) do
+		local player = entry.player
+		local profile = entry.profile
+		if profiles[player] == profile and profile.InRun then
+			local autoSold = 0
+			if profile.BagCount > 0 then
+				local baseValue = Shared.bagValue(profile.Bag)
+				if baseValue > 0 then
+					autoSold = orePayout(profile, baseValue)
+					profile.Coins += autoSold
+					profile.RunCash += autoSold
+					profile.Trips += 1
+					anyAutoSold = true
+				end
+				profile.Bag = {}
+				profile.BagCount = 0
+			end
+			if clearBonus > 0 then
+				profile.Coins += clearBonus
+				profile.RunCash += clearBonus
+			end
+
 			updateStats(player, profile)
 			saveProfile(player)
+
+			RunResultsEvent:FireClient(player, {
+				Reason = reason,
+				Difficulty = diff.Name,
+				DifficultyKey = diff.Key,
+				Multiplier = diff.Multiplier,
+				Cash = profile.RunCash,
+				Percent = percent * 100,
+				BlocksMined = profile.RunBlocks,
+				BlocksTotal = blocksTotal,
+				CharmBonus = profile.RunCharm or 0,
+				TimeBonus = runTimeBonus,
+				ClearBonus = clearBonus,
+				AutoSold = autoSold,
+				Duration = runDuration,
+			})
 		end
 	end
 
-	announce(
-		"MOUNTAIN CLEARED!",
-		string.format(
-			"Every miner earned $%d - a fresh mountain rises in %d seconds",
-			Config.ClearBonus,
-			Config.RebuildDelay
-		),
-		"clear"
-	)
+	if anyAutoSold then
+		triggerSmelt()
+	end
 
-	-- Send everyone back to camp before the mountain vanishes under their feet.
-	for _, player in ipairs(Players:GetPlayers()) do
-		if profiles[player] then
-			pcall(function()
-				player:LoadCharacter()
-			end)
+	updatePhaseAttributes()
+	updateLobbyBoard(true)
+
+	if reason == "cleared" then
+		announce(
+			"MOUNTAIN CLEARED!",
+			string.format("100%% destroyed! Every miner earned a $%d clear bonus.", Config.ClearBonus),
+			"cleared"
+		)
+	else
+		announce(
+			"TIME'S UP!",
+			string.format("%s run over - %.1f%% of the mountain destroyed!", diff.Name, percent * 100),
+			"timeup"
+		)
+	end
+end
+
+-- Called when the results screen is done (everyone returned or the timer ran
+-- out). Sends everyone to the lobby and grows a fresh mountain for the next run.
+finishResults = function()
+	if phase ~= "Results" then
+		return
+	end
+	phase = "Lobby"
+	selectedDifficulty = nil
+	runDuration = 0
+	runTimeBonus = 0
+	closeAllCases()
+
+	local snapshot = {}
+	for player, profile in pairs(profiles) do
+		table.insert(snapshot, { player = player, profile = profile })
+	end
+	for _, entry in ipairs(snapshot) do
+		local player = entry.player
+		local profile = entry.profile
+		if profiles[player] == profile then
+			clearRunFields(profile)
+			updateStats(player, profile)
+			ResultsCloseEvent:FireClient(player)
+			teleportToLobby(player)
 		end
 	end
-
-	task.wait(0.75)
-	local mountain = worldFolder:FindFirstChild("Mountain")
-	if mountain then
-		mountain:Destroy()
-	end
-	blockInfo = {}
-	blocksRemaining = 0
-	updateMountainAttributes()
-
-	task.wait(math.max(0.5, Config.RebuildDelay - 0.75))
 
 	currentRun += 1
 	heartFound = false
 	generateMountain(makeSeed())
-	rebuilding = false
+	updatePhaseAttributes()
+	updateLobbyBoard(true)
+	announce("LOBBY OPEN", "Roll the Mystery Case or pick a difficulty pad for the next run!", "new")
+end
 
-	announce("A FRESH MOUNTAIN RISES", "New ore veins and a new Mountain Heart. Grab your pickaxe!", "new")
+-- Starts a run from the lobby. The player who triggered the pad is the starter;
+-- their Time Boosts are consumed and added to this run's timer.
+startRun = function(player, difficultyKey)
+	if phase ~= "Lobby" then
+		notify(player, "Wait for the current run to finish.", "warn")
+		return
+	end
+	local diff = Shared.Difficulties[difficultyKey]
+	local starterProfile = profiles[player]
+	if not diff or not starterProfile then
+		return
+	end
+
+	local boosts = starterProfile.TimeBoosts or 0
+	runTimeBonus = boosts * 60
+	if boosts > 0 then
+		starterProfile.TimeBoosts = 0
+		updateStats(player, starterProfile)
+		saveProfile(player)
+	end
+
+	selectedDifficulty = diff
+	runDuration = diff.Seconds + runTimeBonus
+	phase = "Starting"
+	startEndsAt = 0 -- set after everyone is prepped and teleported (no countdown race)
+	closeAllCases()
+
+	local snapshot = {}
+	for p, prof in pairs(profiles) do
+		table.insert(snapshot, { player = p, profile = prof })
+	end
+	for _, entry in ipairs(snapshot) do
+		local p = entry.player
+		local prof = entry.profile
+		if profiles[p] == prof then
+			preparePlayerForRun(p, prof)
+			teleportToArena(p)
+		end
+	end
+
+	startEndsAt = os.clock() + Config.StartCountdown
+	updatePhaseAttributes()
+	ReplicatedStorage:SetAttribute("TimeLeft", Config.StartCountdown)
+	updateLobbyBoard(true)
+
+	local boostText = runTimeBonus > 0 and string.format(" (+%s time boost)", formatTime(runTimeBonus)) or ""
+	announce(
+		diff.Name .. " RUN STARTING",
+		string.format("%d minutes%s - get ready to dig!", diff.Minutes, boostText),
+		"start"
+	)
+end
+
+beginRunning = function()
+	if phase ~= "Starting" then
+		return
+	end
+	phase = "Running"
+	runEndsAt = os.clock() + runDuration
+	updatePhaseAttributes()
+	ReplicatedStorage:SetAttribute("TimeLeft", math.ceil(runDuration))
+	updateLobbyBoard(true)
+
+	local diff = selectedDifficulty or Shared.Difficulties.Easy
+	announce(
+		"RUN STARTED!",
+		string.format("%s run - %s on the clock. Mine, sell, upgrade!", diff.Name, formatTime(runDuration)),
+		"start"
+	)
 end
 
 local function claimSummit(player, profile)
+	if phase ~= "Running" or not profile.InRun then
+		return
+	end
 	if profile.SummitRun == currentRun then
 		return
 	end
 	profile.SummitRun = currentRun
 	profile.Summits += 1
 	profile.Coins += Config.SummitReward
+	profile.RunCash += Config.SummitReward
 	updateStats(player, profile)
 	saveProfile(player)
 
@@ -1475,6 +2000,7 @@ local function addBillboard(adornee, title, subtitle, width, accent, maxDistance
 	stroke.Parent = frame
 
 	local titleLabel = Instance.new("TextLabel")
+	titleLabel.Name = "Title"
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.Position = UDim2.new(0, 8, 0, 7)
 	titleLabel.Size = UDim2.new(1, -16, 0, 26)
@@ -1485,6 +2011,7 @@ local function addBillboard(adornee, title, subtitle, width, accent, maxDistance
 	titleLabel.Parent = frame
 
 	local subLabel = Instance.new("TextLabel")
+	subLabel.Name = "Subtitle"
 	subLabel.BackgroundTransparency = 1
 	subLabel.Position = UDim2.new(0, 8, 0, 32)
 	subLabel.Size = UDim2.new(1, -16, 0, 22)
@@ -1556,12 +2083,13 @@ local function buildEnvironment(parent)
 		CastShadow = false,
 	})
 
-	-- Invisible walls keep everyone in the playable valley.
+	-- Invisible walls keep everyone in the playable arena valley. The mountain
+	-- is 185 studs wide and reaches z = -132.5, so the arena is much larger now.
 	local wallColor = Color3.fromRGB(1, 1, 1)
 	newPart(parent, {
 		Name = "BoundaryWest",
-		Size = Vector3.new(4, 200, 236),
-		CFrame = CFrame.new(-87, 90, 12),
+		Size = Vector3.new(4, 220, 300),
+		CFrame = CFrame.new(-102, 100, -15),
 		Color = wallColor,
 		Transparency = 1,
 		CanQuery = false,
@@ -1571,8 +2099,8 @@ local function buildEnvironment(parent)
 	})
 	newPart(parent, {
 		Name = "BoundaryEast",
-		Size = Vector3.new(4, 200, 236),
-		CFrame = CFrame.new(87, 90, 12),
+		Size = Vector3.new(4, 220, 300),
+		CFrame = CFrame.new(102, 100, -15),
 		Color = wallColor,
 		Transparency = 1,
 		CanQuery = false,
@@ -1582,8 +2110,8 @@ local function buildEnvironment(parent)
 	})
 	newPart(parent, {
 		Name = "BoundaryNorth",
-		Size = Vector3.new(178, 200, 4),
-		CFrame = CFrame.new(0, 90, -92),
+		Size = Vector3.new(208, 220, 4),
+		CFrame = CFrame.new(0, 100, -160),
 		Color = wallColor,
 		Transparency = 1,
 		CanQuery = false,
@@ -1593,8 +2121,8 @@ local function buildEnvironment(parent)
 	})
 	newPart(parent, {
 		Name = "BoundarySouth",
-		Size = Vector3.new(178, 200, 4),
-		CFrame = CFrame.new(0, 90, 118),
+		Size = Vector3.new(208, 220, 4),
+		CFrame = CFrame.new(0, 100, 118),
 		Color = wallColor,
 		Transparency = 1,
 		CanQuery = false,
@@ -1635,21 +2163,6 @@ local function buildSpawn(folder)
 		CanCollide = false,
 		CastShadow = false,
 	})
-
-	-- Invisible SpawnLocation that points new campers at the mountain.
-	local spawnLocation = Instance.new("SpawnLocation")
-	spawnLocation.Name = "CampSpawn"
-	spawnLocation.Anchored = true
-	spawnLocation.Size = Vector3.new(10, 1, 10)
-	spawnLocation.CFrame = CFrame.lookAt(Vector3.new(0, 1.05, 93), Vector3.new(0, 1.05, 72))
-	spawnLocation.Transparency = 1
-	spawnLocation.CanCollide = false
-	spawnLocation.CanQuery = false
-	spawnLocation.CanTouch = false
-	spawnLocation.Neutral = true
-	spawnLocation.Duration = 0
-	spawnLocation.Enabled = true
-	spawnLocation.Parent = folder
 
 	-- Four lantern posts on the corners.
 	local corners = {
@@ -1778,7 +2291,7 @@ local function buildSmelter(folder)
 		makeAnchor(folder, Vector3.new(x - 1.6, 14.35, z - 1.2), "SmokeAnchor", Vector3.new(0.5, 0.5, 0.5))
 	local smoke = Instance.new("ParticleEmitter")
 	smoke.Name = "Smoke"
-	smoke.Rate = 7
+	smoke.Rate = 2 -- idle wisp; triggerSmelt() cranks this up when ore is sold
 	smoke.Lifetime = NumberRange.new(1.8, 3.2)
 	smoke.Speed = NumberRange.new(2.5, 4.5)
 	smoke.SpreadAngle = Vector2.new(10, 10)
@@ -1795,6 +2308,14 @@ local function buildSmelter(folder)
 	smoke.Color = ColorSequence.new(Color3.fromRGB(214, 218, 228))
 	smoke.LightInfluence = 0.6
 	smoke.Parent = smokeAnchor
+
+	smelterFx = {
+		smoke = smoke,
+		fireLight = fireLight,
+		fire = fire,
+		chimneyPos = Vector3.new(x - 1.6, 14.4, z - 1.2),
+		smeltUntil = 0,
+	}
 
 	-- A little glowing selling grate in front of the furnace.
 	newPart(folder, {
@@ -2531,6 +3052,320 @@ local function buildScenery(parent)
 	end
 end
 
+local function buildLobby(folder)
+	local lobby = Shared.Lobby
+	local cx, cz = lobby.Center.X, lobby.Center.Z
+	local rng = Random.new(4242)
+	local gold = Color3.fromRGB(255, 196, 70)
+	local purple = Color3.fromRGB(186, 100, 255)
+
+	-- Round stone plaza with a gold rim.
+	cylinder(folder, Vector3.new(cx, 0.5, cz), 1.0, 60, Color3.fromRGB(88, 94, 112), Enum.Material.Slate, UPRIGHT)
+	cylinder(folder, Vector3.new(cx, 1.01, cz), 0.04, 58, gold, Enum.Material.Metal, UPRIGHT, { CanCollide = false })
+	cylinder(
+		folder,
+		Vector3.new(cx, 1.03, cz),
+		0.04,
+		55,
+		Color3.fromRGB(104, 110, 128),
+		Enum.Material.Slate,
+		UPRIGHT,
+		{ CanCollide = false }
+	)
+
+	local caseX, caseZ = lobby.Case.X, lobby.Case.Z
+
+	-- Glowing case circle: step inside to open the Mystery Case UI.
+	cylinder(folder, Vector3.new(caseX, 1.07, caseZ), 0.04, 14, purple, Enum.Material.Neon, UPRIGHT, {
+		CanCollide = false,
+		CastShadow = false,
+	})
+	cylinder(
+		folder,
+		Vector3.new(caseX, 1.09, caseZ),
+		0.04,
+		12.4,
+		Color3.fromRGB(34, 30, 50),
+		Enum.Material.Slate,
+		UPRIGHT,
+		{
+			CanCollide = false,
+		}
+	)
+	for i = 0, 3 do
+		local angle = i * math.pi * 0.5 + math.pi * 0.25
+		cylinder(
+			folder,
+			Vector3.new(caseX + math.cos(angle) * 6.9, 1.55, caseZ + math.sin(angle) * 6.9),
+			0.9,
+			0.32,
+			purple,
+			Enum.Material.Neon,
+			UPRIGHT,
+			{ CastShadow = false }
+		)
+	end
+
+	-- The Mystery Case itself: dark metal base, gold lid, glowing lock and interior.
+	newPart(folder, {
+		Name = "CaseBase",
+		Size = Vector3.new(3.4, 2.0, 2.4),
+		CFrame = CFrame.new(caseX, 2.15, caseZ),
+		Color = Color3.fromRGB(48, 50, 64),
+		Material = Enum.Material.Metal,
+	})
+	caseLidClosed = CFrame.new(caseX, 3.5, caseZ)
+	caseLidOpen = CFrame.new(caseX, 3.15, caseZ - 1.25) * CFrame.Angles(math.rad(-70), 0, 0) * CFrame.new(0, 0.35, 1.25)
+	caseLid = newPart(folder, {
+		Name = "CaseLid",
+		Size = Vector3.new(3.5, 0.7, 2.5),
+		CFrame = caseLidClosed,
+		Color = gold,
+		Material = Enum.Material.Metal,
+	})
+	caseLidIsOpen = false
+
+	for _, sx in ipairs({ -1, 1 }) do
+		for _, sz in ipairs({ -1, 1 }) do
+			newPart(folder, {
+				Name = "CaseTrim",
+				Size = Vector3.new(0.28, 2.05, 0.28),
+				CFrame = CFrame.new(caseX + sx * 1.62, 2.15, caseZ + sz * 1.12),
+				Color = gold,
+				Material = Enum.Material.Metal,
+			})
+		end
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		newPart(folder, {
+			Name = "CaseHandle",
+			Size = Vector3.new(0.25, 0.5, 1.0),
+			CFrame = CFrame.new(caseX + sx * 1.82, 2.3, caseZ),
+			Color = Color3.fromRGB(38, 40, 52),
+			Material = Enum.Material.Metal,
+		})
+	end
+	newPart(folder, {
+		Name = "CaseLock",
+		Size = Vector3.new(0.9, 0.9, 0.22),
+		CFrame = CFrame.new(caseX, 2.55, caseZ + 1.25),
+		Color = Color3.fromRGB(110, 225, 255),
+		Material = Enum.Material.Neon,
+		CastShadow = false,
+	})
+	newPart(folder, {
+		Name = "CaseLockCore",
+		Size = Vector3.new(0.34, 0.34, 0.26),
+		CFrame = CFrame.new(caseX, 2.55, caseZ + 1.26),
+		Color = Color3.fromRGB(255, 255, 255),
+		Material = Enum.Material.Neon,
+		CastShadow = false,
+	})
+	local glow = newPart(folder, {
+		Name = "CaseGlow",
+		Size = Vector3.new(2.8, 0.2, 1.8),
+		CFrame = CFrame.new(caseX, 3.18, caseZ),
+		Color = Color3.fromRGB(255, 224, 130),
+		Material = Enum.Material.Neon,
+		CastShadow = false,
+	})
+	local glowLight = Instance.new("PointLight")
+	glowLight.Color = Color3.fromRGB(255, 210, 110)
+	glowLight.Range = 14
+	glowLight.Brightness = 2.5
+	glowLight.Shadows = false
+	glowLight.Parent = glow
+
+	local caseSignAnchor = makeAnchor(folder, Vector3.new(caseX, 8.4, caseZ), "CaseSignAnchor")
+	addBillboard(caseSignAnchor, "MYSTERY CASE", "Step into the circle - $150 per roll", 290, purple, 150)
+
+	-- Three difficulty pads: Easy 30:00, Medium 20:00, Hard 15:00.
+	for _, key in ipairs(Shared.DifficultyOrder) do
+		local diff = Shared.Difficulties[key]
+		local pad = lobby.Pads[key]
+		cylinder(folder, Vector3.new(pad.X, 1.07, pad.Z), 0.04, 6.6, diff.Color, Enum.Material.Neon, UPRIGHT, {
+			CanCollide = false,
+			CastShadow = false,
+		})
+		cylinder(
+			folder,
+			Vector3.new(pad.X, 1.09, pad.Z),
+			0.04,
+			5.6,
+			Color3.fromRGB(30, 28, 44),
+			Enum.Material.Slate,
+			UPRIGHT,
+			{
+				CanCollide = false,
+			}
+		)
+		local promptAnchor = makeAnchor(folder, Vector3.new(pad.X, 3.2, pad.Z), diff.Name .. "PadPromptAnchor")
+		difficultyPrompts[key] = makePrompt(promptAnchor, key .. " Run (" .. diff.Minutes .. ":00)", "Start Run", 9)
+		local signAnchor = makeAnchor(folder, Vector3.new(pad.X, 6.4, pad.Z), diff.Name .. "PadSignAnchor")
+		addBillboard(
+			signAnchor,
+			diff.Name .. " - " .. diff.Minutes .. ":00",
+			string.format("%sx cash - %s", diff.Multiplier, diff.Blurb),
+			220,
+			diff.Color,
+			110
+		)
+	end
+
+	-- Big lobby board with a live status line.
+	local boardZ = 164
+	for _, side in ipairs({ -1, 1 }) do
+		newPart(folder, {
+			Name = "LobbyBoardPost",
+			Size = Vector3.new(0.6, 7.2, 0.6),
+			CFrame = CFrame.new(cx + side * 7.4, 4.6, boardZ),
+			Color = Color3.fromRGB(92, 64, 42),
+			Material = Enum.Material.Wood,
+		})
+	end
+	newPart(folder, {
+		Name = "LobbyBoard",
+		Size = Vector3.new(15.4, 5.2, 0.5),
+		CFrame = CFrame.new(cx, 7.4, boardZ),
+		Color = Color3.fromRGB(30, 28, 44),
+		Material = Enum.Material.Slate,
+	})
+	for _, trimY in ipairs({ 10.0, 4.8 }) do
+		newPart(folder, {
+			Name = "LobbyBoardTrim",
+			Size = Vector3.new(15.8, 0.25, 0.6),
+			CFrame = CFrame.new(cx, trimY, boardZ),
+			Color = gold,
+			Material = Enum.Material.Neon,
+			CastShadow = false,
+		})
+	end
+	local boardAnchor = makeAnchor(folder, Vector3.new(cx, 7.4, boardZ + 1.2), "LobbyBoardSignAnchor")
+	local boardGui =
+		addBillboard(boardAnchor, "MINE A MOUNTAIN", "Pick a difficulty pad to start a run", 430, gold, 220)
+	local boardCard = boardGui:FindFirstChild("Card")
+	lobbyBoardSubtitle = boardCard and boardCard:FindFirstChild("Subtitle") or nil
+
+	-- Spawn pad and the only SpawnLocation (players are teleported to the arena
+	-- camp when a run starts and back here when it ends).
+	cylinder(folder, Vector3.new(cx, 1.07, 206), 0.04, 10.6, gold, Enum.Material.Metal, UPRIGHT, { CanCollide = false })
+	cylinder(
+		folder,
+		Vector3.new(cx, 1.09, 206),
+		0.04,
+		9.6,
+		Color3.fromRGB(112, 120, 140),
+		Enum.Material.Slate,
+		UPRIGHT,
+		{
+			CanCollide = false,
+		}
+	)
+	local spawnLocation = Instance.new("SpawnLocation")
+	spawnLocation.Name = "LobbySpawn"
+	spawnLocation.Anchored = true
+	spawnLocation.Size = Vector3.new(8, 1, 8)
+	spawnLocation.CFrame = CFrame.lookAt(Vector3.new(cx, 1.5, 206), Vector3.new(cx, 1.5, 190))
+	spawnLocation.Transparency = 1
+	spawnLocation.CanCollide = false
+	spawnLocation.CanQuery = false
+	spawnLocation.CanTouch = false
+	spawnLocation.Neutral = true
+	spawnLocation.Duration = 0
+	spawnLocation.Enabled = true
+	spawnLocation.Parent = folder
+
+	-- Lantern posts around the plaza.
+	local lanternSpots = {
+		Vector3.new(-20, 0, 170),
+		Vector3.new(20, 0, 170),
+		Vector3.new(-20, 0, 210),
+		Vector3.new(20, 0, 210),
+	}
+	for index, spot in ipairs(lanternSpots) do
+		newPart(folder, {
+			Name = "LobbyPost",
+			Size = Vector3.new(0.5, 4.2, 0.5),
+			CFrame = CFrame.new(spot.X, 3.1, spot.Z),
+			Color = Color3.fromRGB(92, 64, 42),
+			Material = Enum.Material.Wood,
+		})
+		local lantern = newPart(folder, {
+			Name = "LobbyLantern",
+			Size = Vector3.new(0.85, 0.85, 0.85),
+			CFrame = CFrame.new(spot.X, 5.35, spot.Z),
+			Color = Color3.fromRGB(255, 200, 110),
+			Material = Enum.Material.Neon,
+			CastShadow = false,
+		})
+		newPart(folder, {
+			Name = "LobbyLanternCap",
+			Size = Vector3.new(1.05, 0.2, 1.05),
+			CFrame = CFrame.new(spot.X, 5.87, spot.Z),
+			Color = Color3.fromRGB(44, 44, 54),
+			Material = Enum.Material.Slate,
+		})
+		if index >= 3 then
+			local light = Instance.new("PointLight")
+			light.Color = Color3.fromRGB(255, 186, 110)
+			light.Range = 20
+			light.Brightness = 1.6
+			light.Shadows = false
+			light.Parent = lantern
+		end
+	end
+
+	-- Corner trees and invisible walls around the lobby.
+	for _, spot in ipairs({ { -29, 163 }, { 29, 163 }, { -29, 221 }, { 29, 221 } }) do
+		buildTree(folder, spot[1], spot[2], 0.95, rng)
+	end
+	local wallColor = Color3.fromRGB(1, 1, 1)
+	newPart(folder, {
+		Name = "LobbyWallWest",
+		Size = Vector3.new(4, 120, 80),
+		CFrame = CFrame.new(-34, 60, 196),
+		Color = wallColor,
+		Transparency = 1,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+		Material = Enum.Material.SmoothPlastic,
+	})
+	newPart(folder, {
+		Name = "LobbyWallEast",
+		Size = Vector3.new(4, 120, 80),
+		CFrame = CFrame.new(34, 60, 196),
+		Color = wallColor,
+		Transparency = 1,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+		Material = Enum.Material.SmoothPlastic,
+	})
+	newPart(folder, {
+		Name = "LobbyWallNorth",
+		Size = Vector3.new(72, 120, 4),
+		CFrame = CFrame.new(0, 60, 158),
+		Color = wallColor,
+		Transparency = 1,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+		Material = Enum.Material.SmoothPlastic,
+	})
+	newPart(folder, {
+		Name = "LobbyWallSouth",
+		Size = Vector3.new(72, 120, 4),
+		CFrame = CFrame.new(0, 60, 234),
+		Color = wallColor,
+		Transparency = 1,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+		Material = Enum.Material.SmoothPlastic,
+	})
+end
+
 local function buildSummit(folder)
 	local sx, sz = CX, CZ
 	local topY = Peak * B
@@ -2637,6 +3472,10 @@ local function buildWorld()
 	summit.Name = "Summit"
 	summit.Parent = root
 
+	local lobby = Instance.new("Folder")
+	lobby.Name = "Lobby"
+	lobby.Parent = root
+
 	buildLighting()
 	buildEnvironment(environment)
 	buildSpawn(camp)
@@ -2649,6 +3488,7 @@ local function buildWorld()
 	buildCampfire(camp)
 	buildTrail(camp)
 	buildScenery(scenery)
+	buildLobby(lobby)
 	buildSummit(summit)
 
 	return root
@@ -2662,6 +3502,8 @@ currentRun = 1
 heartFound = false
 worldFolder = buildWorld()
 generateMountain(makeSeed())
+updatePhaseAttributes()
+updateLobbyBoard(true)
 
 -- ===========================================================================
 -- Prompts
@@ -2670,6 +3512,10 @@ generateMountain(makeSeed())
 stationPrompts.Smelter.Triggered:Connect(function(player)
 	local profile = profiles[player]
 	if not profile then
+		return
+	end
+	if phase ~= "Running" or not profile.InRun then
+		notify(player, "The Smelter only runs during a mining run.", "warn")
 		return
 	end
 	if profile.BagCount > 0 then
@@ -2697,13 +3543,94 @@ stationPrompts.Boots.Triggered:Connect(function(player)
 	end
 end)
 
+for key, prompt in pairs(difficultyPrompts) do
+	prompt.Triggered:Connect(function(player)
+		if profiles[player] then
+			startRun(player, key)
+		end
+	end)
+end
+
 -- ===========================================================================
--- Player lifecycle
+-- Remotes
 -- ===========================================================================
 
 MineEvent.OnServerEvent:Connect(function(player, target, hitPos)
 	onMine(player, target, hitPos)
 end)
+
+CaseRollEvent.OnServerEvent:Connect(function(player)
+	local profile = profiles[player]
+	if not profile then
+		return
+	end
+	if phase ~= "Lobby" and phase ~= "Results" then
+		notify(player, "The Mystery Case only works in the lobby.", "warn")
+		return
+	end
+	if not caseInside[player] then
+		notify(player, "Step into the glowing circle to use the Mystery Case.", "warn")
+		return
+	end
+	local now = os.clock()
+	if now - (lastRoll[player] or 0) < 0.5 then
+		return
+	end
+	local cost = Shared.Case.RollCost
+	if profile.Coins < cost then
+		notify(player, string.format("Need $%d to roll the case (you have $%d).", cost, profile.Coins), "warn")
+		return
+	end
+
+	lastRoll[player] = now
+	profile.Coins -= cost
+	local reward = pickCaseReward()
+	if reward.Kind == "cash" then
+		profile.Coins += reward.Amount
+	elseif reward.Kind == "charm" then
+		profile.Charms = math.min(99, (profile.Charms or 0) + reward.Amount)
+	elseif reward.Kind == "time" then
+		-- Each Time Boost is one +60s boost for the next run the player starts.
+		profile.TimeBoosts = math.min(99, (profile.TimeBoosts or 0) + 1)
+	end
+	updateStats(player, profile)
+	saveProfile(player)
+
+	CaseResultEvent:FireClient(player, {
+		Key = reward.Key,
+		Name = reward.Name,
+		Kind = reward.Kind,
+		Amount = reward.Amount,
+		Blurb = reward.Blurb,
+		Color = reward.Color,
+		Coins = profile.Coins,
+		Charms = profile.Charms,
+		TimeBoosts = profile.TimeBoosts,
+	})
+	FXEvent:FireAllClients({
+		Kind = "CaseBurst",
+		Position = Shared.Lobby.Case + Vector3.new(0, 4, 0),
+		Color = reward.Color,
+	})
+end)
+
+ReturnToLobbyEvent.OnServerEvent:Connect(function(player)
+	local profile = profiles[player]
+	if not profile then
+		return
+	end
+	if phase == "Results" and profile.InRun then
+		profile.Returned = true
+		teleportToLobby(player)
+		if allReturned() then
+			finishResults()
+		end
+	end
+end)
+
+-- ===========================================================================
+-- Player lifecycle
+-- ===========================================================================
 
 local function onCharacterAdded(player, character)
 	local profile = profiles[player]
@@ -2722,6 +3649,14 @@ local function onCharacterAdded(player, character)
 
 		applyBoots(player, profile)
 		givePickaxe(player, profile, true)
+
+		-- SpawnLocation lives in the lobby; move the character to the arena
+		-- camp whenever a run is starting or running.
+		if (phase == "Starting" or phase == "Running") and profile.InRun then
+			teleportCharacter(player, ARENA_SPAWN_CF)
+		else
+			teleportCharacter(player, LOBBY_SPAWN_CF)
+		end
 
 		local function scheduleRespawn()
 			task.delay(2, function()
@@ -2753,6 +3688,15 @@ local function onPlayerAdded(player)
 	end
 
 	profiles[player] = profile
+
+	-- Joining mid-run puts you straight into the action; otherwise you start
+	-- in the lobby.
+	if phase == "Starting" or phase == "Running" then
+		preparePlayerForRun(player, profile)
+	else
+		clearRunFields(profile)
+		profile.Returned = true
+	end
 
 	local leaderstats = Instance.new("Folder")
 	leaderstats.Name = "leaderstats"
@@ -2796,6 +3740,9 @@ local function onPlayerRemoving(player)
 	loading[player] = nil
 	lastMine[player] = nil
 	lastWarn[player] = nil
+	lastRoll[player] = nil
+	caseInside[player] = nil
+	updateCaseLid()
 	local tween = swingTweens[player]
 	if tween then
 		tween:Cancel()
@@ -2823,48 +3770,97 @@ end)
 -- Background loops
 -- ===========================================================================
 
--- Auto-sell at the Smelter and summit claims.
+-- Run timer, phase transitions, smelter smoke, auto-sell, summit claims and
+-- the lobby case circle all run from this one 0.2s heartbeat.
 task.spawn(function()
 	while true do
-		task.wait(0.25)
-		if not rebuilding then
-			local smelterPos = Shared.Locations.Smelter
-			local summitLoc = Shared.Locations.Summit
-			local summitTop = Peak * B
+		task.wait(0.2)
+		local now = os.clock()
 
-			local snapshot = {}
-			for player, profile in pairs(profiles) do
-				table.insert(snapshot, { player = player, profile = profile })
+		if phase == "Starting" then
+			if startEndsAt > 0 then
+				ReplicatedStorage:SetAttribute("TimeLeft", math.max(0, math.ceil(startEndsAt - now)))
+				if now >= startEndsAt then
+					beginRunning()
+				end
 			end
+		elseif phase == "Running" then
+			local left = math.max(0, runEndsAt - now)
+			ReplicatedStorage:SetAttribute("TimeLeft", math.ceil(left))
+			if left <= 0 then
+				endRun("time")
+			end
+		elseif phase == "Results" then
+			if now >= resultsEndsAt or allReturned() then
+				finishResults()
+			end
+		end
 
-			for _, entry in ipairs(snapshot) do
-				local player = entry.player
-				local profile = entry.profile
-				if profiles[player] == profile then
-					local character = player.Character
-					local root = character and character:FindFirstChild("HumanoidRootPart")
-					local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-					if root and humanoid and humanoid.Health > 0 then
-						local position = root.Position
+		-- Smelter smoke settles back to its idle wisp after a sale.
+		if smelterFx and smelterFx.smeltUntil > 0 and now >= smelterFx.smeltUntil then
+			smelterFx.smeltUntil = 0
+			smelterFx.smoke.Rate = 2
+			smelterFx.fireLight.Brightness = 3
+			smelterFx.fireLight.Range = 20
+		end
 
-						if profile.BagCount > 0 then
-							if
-								inXZRadius(position, smelterPos, Config.SellRadius)
-								and math.abs(position.Y - smelterPos.Y) < 14
-							then
-								sellOre(player, profile)
-							end
+		local smelterPos = Shared.Locations.Smelter
+		local summitLoc = Shared.Locations.Summit
+		local summitTop = Peak * B
+		local casePos = Shared.Lobby.Case
+		local caseRadius = Shared.Lobby.CaseRadius
+
+		local snapshot = {}
+		for player, profile in pairs(profiles) do
+			table.insert(snapshot, { player = player, profile = profile })
+		end
+
+		for _, entry in ipairs(snapshot) do
+			local player = entry.player
+			local profile = entry.profile
+			if profiles[player] == profile then
+				local character = player.Character
+				local root = character and character:FindFirstChild("HumanoidRootPart")
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+				if root and humanoid and humanoid.Health > 0 then
+					local position = root.Position
+
+					if phase == "Running" and profile.InRun then
+						if
+							profile.BagCount > 0
+							and inXZRadius(position, smelterPos, Config.SellRadius)
+							and math.abs(position.Y - smelterPos.Y) < 14
+						then
+							sellOre(player, profile)
 						end
 
-						if profile.SummitRun ~= currentRun and position.Y >= summitTop - 1.5 then
-							if inXZRadius(position, summitLoc, Config.SummitRadius) then
-								claimSummit(player, profile)
-							end
+						if
+							profile.SummitRun ~= currentRun
+							and position.Y >= summitTop - 1.5
+							and inXZRadius(position, summitLoc, Config.SummitRadius)
+						then
+							claimSummit(player, profile)
 						end
+					end
+
+					local canUseCase = phase == "Lobby" or phase == "Results"
+					local inside = canUseCase
+						and inXZRadius(position, casePos, caseRadius)
+						and math.abs(position.Y - casePos.Y) < 8
+					if inside and not caseInside[player] then
+						caseInside[player] = true
+						CaseOpenEvent:FireClient(player)
+						updateCaseLid()
+					elseif not inside and caseInside[player] then
+						caseInside[player] = nil
+						CaseCloseEvent:FireClient(player)
+						updateCaseLid()
 					end
 				end
 			end
 		end
+
+		updateLobbyBoard(false)
 	end
 end)
 
@@ -2928,6 +3924,13 @@ local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local MineEvent = remotes:WaitForChild("MineBlock")
 local FXEvent = remotes:WaitForChild("FX")
 local NotifyEvent = remotes:WaitForChild("Notify")
+local CaseRollEvent = remotes:WaitForChild("CaseRoll")
+local CaseOpenEvent = remotes:WaitForChild("CaseOpen")
+local CaseCloseEvent = remotes:WaitForChild("CaseClose")
+local CaseResultEvent = remotes:WaitForChild("CaseResult")
+local RunResultsEvent = remotes:WaitForChild("RunResults")
+local ResultsCloseEvent = remotes:WaitForChild("ResultsClose")
+local ReturnToLobbyEvent = remotes:WaitForChild("ReturnToLobby")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -2972,6 +3975,9 @@ local BANNER_STYLES = {
 	summit = { color = COLORS.gold, pitch = 1.0 },
 	heart = { color = COLORS.pink, pitch = 0.8 },
 	clear = { color = COLORS.green, pitch = 1.05 },
+	cleared = { color = COLORS.green, pitch = 1.05 },
+	timeup = { color = COLORS.red, pitch = 0.72 },
+	start = { color = COLORS.gold, pitch = 1.1 },
 	new = { color = COLORS.cyan, pitch = 1.2 },
 }
 
@@ -3013,6 +4019,20 @@ local function formatNumber(value)
 		formatted = "-" .. formatted
 	end
 	return formatted
+end
+
+local function colorToHex(color)
+	return string.format(
+		"#%02X%02X%02X",
+		math.clamp(math.floor(color.R * 255 + 0.5), 0, 255),
+		math.clamp(math.floor(color.G * 255 + 0.5), 0, 255),
+		math.clamp(math.floor(color.B * 255 + 0.5), 0, 255)
+	)
+end
+
+local function formatTime(seconds)
+	seconds = math.max(0, math.floor(seconds or 0))
+	return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
 end
 
 local function playSound(soundId, volume, pitch)
@@ -3234,6 +4254,56 @@ local heartLabel = new("TextLabel", {
 	Text = "Heart: hidden",
 }, progressPanel)
 addTextConstraint(heartLabel, 11, 8)
+
+-- Top-centre: run timer / lobby status pill.
+local timerPill = new("Frame", {
+	Name = "TimerPill",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 14),
+	Size = UDim2.new(0, 150, 0, 58),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.1,
+	BorderSizePixel = 0,
+}, hud)
+addCorner(timerPill, 16)
+local timerStroke = addStroke(timerPill, COLORS.cyan, 1.5, 0.35)
+
+local timerTitle = new("TextLabel", {
+	Name = "TimerTitle",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 8, 0, 6),
+	Size = UDim2.new(1, -16, 0, 13),
+	Font = Enum.Font.GothamBold,
+	TextSize = 10,
+	TextColor3 = COLORS.cyan,
+	Text = "LOBBY",
+}, timerPill)
+
+local timerValue = new("TextLabel", {
+	Name = "TimerValue",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 8, 0, 18),
+	Size = UDim2.new(1, -16, 0, 26),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 24,
+	TextScaled = true,
+	TextColor3 = COLORS.white,
+	Text = "READY",
+}, timerPill)
+addTextConstraint(timerValue, 24, 16)
+
+local timerSub = new("TextLabel", {
+	Name = "TimerSub",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 8, 0, 43),
+	Size = UDim2.new(1, -16, 0, 11),
+	Font = Enum.Font.Gotham,
+	TextSize = 9,
+	TextScaled = true,
+	TextColor3 = COLORS.muted,
+	Text = "Pick a difficulty pad",
+}, timerPill)
+addTextConstraint(timerSub, 9, 7)
 
 local helpButton = new("TextButton", {
 	Name = "HelpButton",
@@ -3774,25 +4844,25 @@ else
 	mineRowText = '<font color="#FFBE50"><b>MINE</b></font>  Hold left click on any mountain block within reach.'
 end
 
-addHelpRow(mineRowText, 1)
 addHelpRow(
-	'<font color="#78EB96"><b>SELL</b></font>  Walk up to the Ore Smelter at camp. Your ore sells automatically.',
-	2
+	'<font color="#C892FF"><b>LOBBY</b></font>  Step into the glowing circle to roll the Mystery Case, or use a difficulty pad to start a run.',
+	1
 )
+addHelpRow(mineRowText, 2)
 addHelpRow(
-	'<font color="#FFBE50"><b>UPGRADE</b></font>  Visit the Pickaxe Forge, Backpack Tent and Boots Stand around camp.',
+	'<font color="#78EB96"><b>SELL</b></font>  Walk up to the Ore Smelter at camp. It smokes and sells your ore automatically.',
 	3
 )
 addHelpRow(
-	'<font color="#6EE1FF"><b>SUMMIT</b></font>  Climb the mountain to the glowing flag for +$150, once per mountain.',
+	'<font color="#FFBE50"><b>UPGRADE</b></font>  Start with a Wooden Pickaxe. Buy Stone, Iron, Gold, Crystal and Diamond at the Forge, plus bigger backpacks and boots at camp.',
 	4
 )
 addHelpRow(
-	'<font color="#FF70A4"><b>MOUNTAIN HEART</b></font>  A legendary block worth $1,500, buried deep in the mountain\'s core.',
+	'<font color="#6EE1FF"><b>TIMER</b></font>  Easy 30:00, Medium 20:00, Hard 15:00. When time runs out, your results show the cash you earned and the % of the mountain you destroyed.',
 	5
 )
 addHelpRow(
-	'<font color="#78EB96"><b>CLEAR THE MOUNTAIN</b></font>  Mine every last block for +$500 and a fresh mountain to dig.',
+	'<font color="#FF70A4"><b>SUMMIT &amp; HEART</b></font>  Climb to the summit flag for +$150. Find the Mountain Heart for $1,500.',
 	6
 )
 
@@ -3805,7 +4875,7 @@ local modalFootnote = new("TextLabel", {
 	TextSize = 12,
 	TextColor3 = COLORS.muted,
 	TextWrapped = true,
-	Text = "First upgrades: Iron Pickaxe $150  |  Leather Pack $100  |  Climber's Boots $120",
+	Text = "Mystery Case: $150 per roll - Cash, More Cash, A Lot of Cash, Lucky Charm (+25% next run) or Time Boost (+60s next run).",
 	ZIndex = 42,
 }, modalCard)
 
@@ -3825,6 +4895,516 @@ local modalButton = new("TextButton", {
 }, modalCard)
 addCorner(modalButton, 12)
 addStroke(modalButton, COLORS.white, 1.5, 0.55)
+
+-- ===========================================================================
+-- Results overlay (shown when a run ends)
+-- ===========================================================================
+
+local resultsOverlay = new("Frame", {
+	Name = "ResultsOverlay",
+	Size = UDim2.new(1, 0, 1, 0),
+	BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+	BackgroundTransparency = 0.45,
+	BorderSizePixel = 0,
+	Visible = false,
+	Active = true,
+	ZIndex = 46,
+}, hud)
+
+local resultsCard = new("Frame", {
+	Name = "ResultsCard",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0, 560, 0, 500),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.02,
+	BorderSizePixel = 0,
+	ZIndex = 47,
+}, resultsOverlay)
+addCorner(resultsCard, 22)
+local resultsStroke = addStroke(resultsCard, COLORS.gold, 1.8, 0.3)
+
+local resultsTitle = new("TextLabel", {
+	Name = "ResultsTitle",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 20, 0, 10),
+	Size = UDim2.new(1, -40, 0, 30),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 28,
+	TextScaled = true,
+	TextColor3 = COLORS.gold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "RUN COMPLETE!",
+	ZIndex = 48,
+}, resultsCard)
+addTextConstraint(resultsTitle, 28, 18)
+
+local resultsSubtitle = new("TextLabel", {
+	Name = "ResultsSubtitle",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 20, 0, 42),
+	Size = UDim2.new(1, -40, 0, 16),
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextScaled = true,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "EASY RUN - 30:00",
+	ZIndex = 48,
+}, resultsCard)
+addTextConstraint(resultsSubtitle, 12, 8)
+
+local resultsBody = new("ScrollingFrame", {
+	Name = "ResultsBody",
+	Position = UDim2.new(0, 20, 0, 64),
+	Size = UDim2.new(1, -40, 1, -70),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollBarThickness = 3,
+	ScrollBarImageColor3 = COLORS.gold,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	ZIndex = 48,
+}, resultsCard)
+new("UIListLayout", {
+	FillDirection = Enum.FillDirection.Vertical,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Padding = UDim.new(0, 8),
+}, resultsBody)
+
+local resultsCashCard = new("Frame", {
+	Size = UDim2.new(1, -8, 0, 84),
+	BackgroundColor3 = COLORS.row,
+	BackgroundTransparency = 0.35,
+	BorderSizePixel = 0,
+	LayoutOrder = 1,
+	ZIndex = 49,
+}, resultsBody)
+addCorner(resultsCashCard, 14)
+new("TextLabel", {
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 8),
+	Size = UDim2.new(1, -32, 0, 14),
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "CASH EARNED THIS RUN",
+	ZIndex = 50,
+}, resultsCashCard)
+local resultsCash = new("TextLabel", {
+	Name = "ResultsCash",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 24),
+	Size = UDim2.new(1, -32, 0, 48),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 40,
+	TextScaled = true,
+	TextColor3 = COLORS.green,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "+$0",
+	ZIndex = 50,
+}, resultsCashCard)
+addTextConstraint(resultsCash, 40, 24)
+
+local resultsPercentCard = new("Frame", {
+	Size = UDim2.new(1, -8, 0, 84),
+	BackgroundColor3 = COLORS.row,
+	BackgroundTransparency = 0.35,
+	BorderSizePixel = 0,
+	LayoutOrder = 2,
+	ZIndex = 49,
+}, resultsBody)
+addCorner(resultsPercentCard, 14)
+new("TextLabel", {
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 8),
+	Size = UDim2.new(1, -32, 0, 14),
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "MOUNTAIN DESTROYED",
+	ZIndex = 50,
+}, resultsPercentCard)
+local resultsPercent = new("TextLabel", {
+	Name = "ResultsPercent",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 22),
+	Size = UDim2.new(0.5, -16, 0, 38),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 32,
+	TextScaled = true,
+	TextColor3 = COLORS.cyan,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "0.0%",
+	ZIndex = 50,
+}, resultsPercentCard)
+addTextConstraint(resultsPercent, 32, 20)
+local resultsPercentBarBg = new("Frame", {
+	Position = UDim2.new(0, 16, 0, 66),
+	Size = UDim2.new(1, -32, 0, 8),
+	BackgroundColor3 = Color3.fromRGB(12, 12, 20),
+	BackgroundTransparency = 0.15,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+	ZIndex = 50,
+}, resultsPercentCard)
+addCorner(resultsPercentBarBg, 4)
+local resultsPercentFill = new("Frame", {
+	Size = UDim2.new(0, 0, 1, 0),
+	BackgroundColor3 = COLORS.cyan,
+	BorderSizePixel = 0,
+	ZIndex = 51,
+}, resultsPercentBarBg)
+addCorner(resultsPercentFill, 4)
+
+local resultsBreakdown = new("TextLabel", {
+	Name = "ResultsBreakdown",
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, -8, 0, 120),
+	Font = Enum.Font.Gotham,
+	TextSize = 13,
+	TextColor3 = COLORS.text,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextWrapped = true,
+	Text = "",
+	LayoutOrder = 3,
+	ZIndex = 49,
+}, resultsBody)
+
+local resultsButton = new("TextButton", {
+	Name = "ResultsButton",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -18),
+	Size = UDim2.new(1, -40, 0, 44),
+	BackgroundColor3 = COLORS.gold,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 15,
+	TextScaled = true,
+	TextColor3 = COLORS.ink,
+	Text = "COLLECT & RETURN TO LOBBY",
+	ZIndex = 48,
+}, resultsCard)
+addCorner(resultsButton, 12)
+addStroke(resultsButton, COLORS.white, 1.5, 0.55)
+addTextConstraint(resultsButton, 15, 11)
+
+-- ===========================================================================
+-- Mystery Case overlay (opens when standing in the lobby circle)
+-- ===========================================================================
+
+local caseOverlay = new("Frame", {
+	Name = "CaseOverlay",
+	Size = UDim2.new(1, 0, 1, 0),
+	BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+	BackgroundTransparency = 0.45,
+	BorderSizePixel = 0,
+	Visible = false,
+	Active = true,
+	ZIndex = 44,
+}, hud)
+
+local caseCard = new("Frame", {
+	Name = "CaseCard",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0, 620, 0, 540),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.02,
+	BorderSizePixel = 0,
+	ZIndex = 45,
+}, caseOverlay)
+addCorner(caseCard, 22)
+addStroke(caseCard, COLORS.purple, 1.8, 0.3)
+
+local caseTitle = new("TextLabel", {
+	Name = "CaseTitle",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 20, 0, 14),
+	Size = UDim2.new(1, -210, 0, 30),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 26,
+	TextScaled = true,
+	TextColor3 = COLORS.purple,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "MYSTERY CASE",
+	ZIndex = 46,
+}, caseCard)
+addTextConstraint(caseTitle, 26, 16)
+
+local caseCash = new("TextLabel", {
+	Name = "CaseCash",
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -58, 0, 16),
+	Size = UDim2.new(0, 144, 0, 26),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 22,
+	TextColor3 = COLORS.gold,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "$0",
+	ZIndex = 46,
+}, caseCard)
+
+local caseCloseButton = new("TextButton", {
+	Name = "CaseCloseButton",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -14, 0, 12),
+	Size = UDim2.new(0, 34, 0, 34),
+	BackgroundColor3 = COLORS.row,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 16,
+	TextColor3 = COLORS.white,
+	Text = "X",
+	ZIndex = 46,
+}, caseCard)
+addCorner(caseCloseButton, 17)
+
+local caseSubtitle = new("TextLabel", {
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 20, 0, 44),
+	Size = UDim2.new(1, -40, 0, 14),
+	Font = Enum.Font.Gotham,
+	TextSize = 12,
+	TextScaled = true,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Roll for cash or a boost - $150 per roll",
+	ZIndex = 46,
+}, caseCard)
+addTextConstraint(caseSubtitle, 12, 8)
+
+local caseBody = new("ScrollingFrame", {
+	Name = "CaseBody",
+	Position = UDim2.new(0, 20, 0, 64),
+	Size = UDim2.new(1, -40, 1, -62),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollBarThickness = 3,
+	ScrollBarImageColor3 = COLORS.purple,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	ZIndex = 46,
+}, caseCard)
+new("UIListLayout", {
+	FillDirection = Enum.FillDirection.Vertical,
+	HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Padding = UDim.new(0, 8),
+}, caseBody)
+
+local caseVisual = new("Frame", {
+	Name = "CaseVisual",
+	Size = UDim2.new(0, 190, 0, 116),
+	BackgroundTransparency = 1,
+	LayoutOrder = 1,
+	ZIndex = 47,
+}, caseBody)
+
+local caseBox = new("Frame", {
+	Name = "CaseBox",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0, 150, 0, 92),
+	BackgroundColor3 = Color3.fromRGB(48, 50, 64),
+	BorderSizePixel = 0,
+	ZIndex = 48,
+}, caseVisual)
+addCorner(caseBox, 12)
+addStroke(caseBox, COLORS.gold, 2.5, 0.1)
+
+local caseLidVisual = new("Frame", {
+	Name = "CaseLidVisual",
+	Position = UDim2.new(0, -5, 0, -14),
+	Size = UDim2.new(1, 10, 0, 34),
+	BackgroundColor3 = COLORS.gold,
+	BorderSizePixel = 0,
+	ZIndex = 49,
+}, caseBox)
+addCorner(caseLidVisual, 8)
+
+for _, bandX in ipairs({ 0.2, 0.76 }) do
+	new("Frame", {
+		Position = UDim2.new(bandX, 0, 0, 0),
+		Size = UDim2.new(0, 12, 1, 0),
+		BackgroundColor3 = COLORS.gold,
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
+		ZIndex = 49,
+	}, caseBox)
+end
+
+local caseLockVisual = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 4),
+	Size = UDim2.new(0, 36, 0, 36),
+	BackgroundColor3 = COLORS.cyan,
+	BorderSizePixel = 0,
+	ZIndex = 50,
+}, caseBox)
+addCorner(caseLockVisual, 18)
+addStroke(caseLockVisual, COLORS.ink, 2, 0.2)
+local caseLockCore = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0, 12, 0, 12),
+	BackgroundColor3 = COLORS.white,
+	BorderSizePixel = 0,
+	ZIndex = 51,
+}, caseLockVisual)
+addCorner(caseLockCore, 6)
+
+local caseRollButton = new("TextButton", {
+	Name = "CaseRollButton",
+	Size = UDim2.new(0, 280, 0, 46),
+	BackgroundColor3 = COLORS.gold,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 16,
+	TextScaled = true,
+	TextColor3 = COLORS.ink,
+	Text = "ROLL - $150",
+	LayoutOrder = 2,
+	ZIndex = 47,
+}, caseBody)
+addCorner(caseRollButton, 12)
+addStroke(caseRollButton, COLORS.white, 1.5, 0.55)
+addTextConstraint(caseRollButton, 16, 12)
+
+local caseResultBanner = new("Frame", {
+	Name = "CaseResultBanner",
+	Size = UDim2.new(1, -8, 0, 58),
+	BackgroundColor3 = COLORS.row,
+	BackgroundTransparency = 0.2,
+	BorderSizePixel = 0,
+	Visible = false,
+	LayoutOrder = 3,
+	ZIndex = 47,
+}, caseBody)
+addCorner(caseResultBanner, 12)
+local caseResultStroke = addStroke(caseResultBanner, COLORS.gold, 1.6, 0.25)
+local caseResultTitle = new("TextLabel", {
+	Name = "CaseResultTitle",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 10, 0, 6),
+	Size = UDim2.new(1, -20, 0, 22),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 18,
+	TextScaled = true,
+	TextColor3 = COLORS.gold,
+	Text = "YOU GOT: CASH",
+	ZIndex = 48,
+}, caseResultBanner)
+addTextConstraint(caseResultTitle, 18, 12)
+local caseResultSub = new("TextLabel", {
+	Name = "CaseResultSub",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 10, 0, 29),
+	Size = UDim2.new(1, -20, 0, 20),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextScaled = true,
+	TextColor3 = COLORS.white,
+	Text = "+$200",
+	ZIndex = 48,
+}, caseResultBanner)
+addTextConstraint(caseResultSub, 13, 9)
+
+local caseBoosts = new("TextLabel", {
+	Name = "CaseBoosts",
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, -8, 0, 20),
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextColor3 = COLORS.purple,
+	Text = "Lucky Charms: 0  |  Time Boosts: 0",
+	LayoutOrder = 4,
+	ZIndex = 47,
+}, caseBody)
+
+local caseRewardsHeader = new("TextLabel", {
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, -8, 0, 16),
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "POSSIBLE REWARDS",
+	LayoutOrder = 5,
+	ZIndex = 47,
+}, caseBody)
+
+for index, reward in ipairs(Shared.Case.Rewards) do
+	local row = new("Frame", {
+		Size = UDim2.new(1, -8, 0, 32),
+		BackgroundColor3 = COLORS.row,
+		BackgroundTransparency = 0.45,
+		BorderSizePixel = 0,
+		LayoutOrder = 5 + index,
+		ZIndex = 47,
+	}, caseBody)
+	addCorner(row, 8)
+	local dot = new("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 10, 0.5, 0),
+		Size = UDim2.new(0, 10, 0, 10),
+		BackgroundColor3 = reward.Color,
+		BorderSizePixel = 0,
+		ZIndex = 48,
+	}, row)
+	addCorner(dot, 5)
+	local text = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 28, 0, 0),
+		Size = UDim2.new(1, -92, 1, 0),
+		Font = Enum.Font.Gotham,
+		TextSize = 13,
+		TextScaled = true,
+		TextColor3 = COLORS.text,
+		RichText = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = string.format(
+			'<font color="%s"><b>%s</b></font>  -  %s',
+			colorToHex(reward.Color),
+			reward.Name,
+			reward.Blurb
+		),
+		ZIndex = 48,
+	}, row)
+	addTextConstraint(text, 13, 9)
+	local odds = new("TextLabel", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 0),
+		Size = UDim2.new(0, 56, 1, 0),
+		Font = Enum.Font.GothamBold,
+		TextSize = 13,
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Text = tostring(reward.Weight) .. "%",
+		ZIndex = 48,
+	}, row)
+end
+
+local caseFooter = new("TextLabel", {
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -14),
+	Size = UDim2.new(1, -40, 0, 16),
+	Font = Enum.Font.Gotham,
+	TextSize = 11,
+	TextColor3 = COLORS.muted,
+	Text = "Step out of the circle or press X to close",
+	ZIndex = 46,
+}, caseCard)
 
 -- ===========================================================================
 -- Responsive layout
@@ -3849,8 +5429,14 @@ local function updateLayout()
 	progressPanel.Size = UDim2.new(0, progressW, 0, 72)
 	helpButton.Position = UDim2.new(1, -14, 0, 94)
 
+	-- Timer pill sits between the two top panels on wide screens and drops
+	-- below them on narrow phones so nothing overlaps.
+	local wideTop = vp.X >= 760
+	timerPill.Position = wideTop and UDim2.new(0.5, 0, 0, 14) or UDim2.new(0.5, 0, 0, 94)
+
 	toastWidth = math.clamp(vp.X - 32, 280, 460)
 	toastContainer.Size = UDim2.new(0, toastWidth, 0, 10)
+	toastContainer.Position = UDim2.new(0.5, 0, 0, wideTop and 102 or 142)
 
 	local reserve = touchControls and 236 or 24
 	local centerShift = touchControls and -48 or 0
@@ -3871,6 +5457,11 @@ local function updateLayout()
 	local cardHeight = math.min(446, vp.Y - 24)
 	modalFootnote.Visible = cardHeight >= 330
 	modalBody.Size = UDim2.new(1, -40, 1, cardHeight >= 330 and -166 or -130)
+
+	local resultsHeight = math.min(520, vp.Y - 24)
+	resultsCard.Size = UDim2.new(0, math.min(560, vp.X - 28), 0, resultsHeight)
+	resultsTitle.TextSize = vp.X < 620 and 24 or 28
+	caseCard.Size = UDim2.new(0, math.min(620, vp.X - 28), 0, math.min(560, vp.Y - 24))
 end
 
 local function bindLayoutCamera()
@@ -3927,6 +5518,41 @@ local function burst(position, color, count, speedMin, speedMax, size, lifeMin, 
 	holder.Parent = fxFolder
 	emitter:Emit(math.min(count, 30))
 	Debris:AddItem(holder, (lifeMax or 0.5) + 0.35)
+end
+
+local function smokeBurst(position)
+	local holder = Instance.new("Part")
+	holder.Name = "SmeltSmoke"
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.Transparency = 1
+	holder.Size = Vector3.new(0.2, 0.2, 0.2)
+	holder.CFrame = CFrame.new(position)
+
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Rate = 0
+	emitter.Lifetime = NumberRange.new(1.1, 2.2)
+	emitter.Speed = NumberRange.new(4, 8)
+	emitter.SpreadAngle = Vector2.new(25, 25)
+	emitter.Acceleration = Vector3.new(0, 5, 0)
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.0),
+		NumberSequenceKeypoint.new(0.5, 2.0),
+		NumberSequenceKeypoint.new(1, 3.6),
+	})
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.3),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Color = ColorSequence.new(Color3.fromRGB(214, 218, 228))
+	emitter.LightEmission = 0
+	emitter.LightInfluence = 0.6
+	emitter.Parent = holder
+	holder.Parent = fxFolder
+	emitter:Emit(20)
+	Debris:AddItem(holder, 2.8)
 end
 
 local function spawnChips(center, baseColor, oreKey, count)
@@ -4085,6 +5711,16 @@ local function handleFX(data)
 			burst(position, COLORS.gold, 26, 14, 26, 0.52, 0.5, 0.95)
 			burst(position, COLORS.cyan, 20, 10, 20, 0.44, 0.5, 0.95)
 		end
+	elseif kind == "Smelt" then
+		if typeof(data.Position) == "Vector3" then
+			smokeBurst(data.Position)
+		end
+		playSound(SOUND_BREAK, 0.22, 0.5)
+	elseif kind == "CaseBurst" then
+		local color = typeof(data.Color) == "Color3" and data.Color or COLORS.gold
+		if typeof(data.Position) == "Vector3" then
+			burst(data.Position, color, 28, 12, 24, 0.5, 0.45, 0.85)
+		end
 	elseif kind == "Banner" then
 		showBanner(data.Title, data.Subtitle, data.Theme)
 	end
@@ -4187,6 +5823,7 @@ else
 	equipHintText = "Equip your Pickaxe from the hotbar to mine"
 end
 local fullHintText = "Backpack full! Walk to the Ore Smelter at camp to sell."
+local lobbyHintText = "Step into the glowing circle for the Mystery Case  |  Pick a difficulty pad to start"
 
 local lastHintText = ""
 local lastTargetKey = ""
@@ -4521,6 +6158,223 @@ local function updateTargetPanel(block)
 	highlight.Enabled = true
 end
 
+-- ===========================================================================
+-- Timer pill, Mystery Case overlay and Results overlay logic
+-- ===========================================================================
+
+local timerKey = ""
+local caseRollBusy = false
+local resultsVisible = false
+
+local function difficultyStyle(key)
+	return Shared.Difficulties[key] or { Name = "RUN", Color = COLORS.cyan, Multiplier = 1 }
+end
+
+local function refreshTimerPill()
+	local phase = ReplicatedStorage:GetAttribute("Phase") or "Lobby"
+	local timeLeft = ReplicatedStorage:GetAttribute("TimeLeft") or 0
+	local diffKey = ReplicatedStorage:GetAttribute("RunDifficulty") or ""
+	local timeBonus = ReplicatedStorage:GetAttribute("TimeBonus") or 0
+	local runCharm = player:GetAttribute("RunCharm") or 0
+
+	local title, value, sub, accent, valueColor
+	if phase == "Running" then
+		local diff = difficultyStyle(diffKey)
+		title = diff.Name .. " RUN"
+		value = formatTime(timeLeft)
+		accent = diff.Color
+		valueColor = COLORS.white
+		local bits = {}
+		if runCharm > 0 then
+			table.insert(bits, string.format("Lucky +%d%%", math.floor(runCharm * 100 + 0.5)))
+		end
+		if timeBonus > 0 then
+			table.insert(bits, "Time +" .. formatTime(timeBonus))
+		end
+		sub = #bits > 0 and table.concat(bits, "  |  ") or "Mine, sell, upgrade!"
+		if timeLeft <= 60 then
+			title = diff.Name .. " - HURRY!"
+			accent = COLORS.red
+			valueColor = COLORS.red
+		end
+	elseif phase == "Starting" then
+		local diff = difficultyStyle(diffKey)
+		title = "GET READY"
+		value = formatTime(timeLeft)
+		sub = diff.Name .. " run starting..."
+		accent = diff.Color
+		valueColor = COLORS.white
+	elseif phase == "Results" then
+		title = "RUN OVER"
+		value = "0:00"
+		sub = "Check your results!"
+		accent = COLORS.gold
+		valueColor = COLORS.gold
+	else
+		title = "LOBBY"
+		value = "READY"
+		sub = "Pick a difficulty pad"
+		accent = COLORS.cyan
+		valueColor = COLORS.white
+	end
+
+	local key = table.concat({ phase, tostring(timeLeft), diffKey, tostring(timeBonus), tostring(runCharm) }, "|")
+	if key == timerKey then
+		return
+	end
+	timerKey = key
+	timerTitle.Text = title
+	timerTitle.TextColor3 = accent
+	timerStroke.Color = accent
+	timerValue.Text = value
+	timerValue.TextColor3 = valueColor
+	timerSub.Text = sub
+end
+
+local function refreshCaseUI()
+	local coins = getStatsValues()
+	local charms = player:GetAttribute("Charms") or 0
+	local timeBoosts = player:GetAttribute("TimeBoosts") or 0
+	local cost = Shared.Case.RollCost
+	caseCash.Text = "$" .. formatNumber(coins)
+	caseBoosts.Text = string.format(
+		"Lucky Charms: %d (+%d%% next run)  |  Time Boosts: %d (+%ds next run)",
+		charms,
+		charms * 25,
+		timeBoosts,
+		timeBoosts * 60
+	)
+	if coins >= cost then
+		caseRollButton.Text = string.format("ROLL - $%s", formatNumber(cost))
+		caseRollButton.BackgroundColor3 = COLORS.gold
+		caseRollButton.TextColor3 = COLORS.ink
+	else
+		caseRollButton.Text = string.format("NEED $%s TO ROLL", formatNumber(cost))
+		caseRollButton.BackgroundColor3 = COLORS.row
+		caseRollButton.TextColor3 = COLORS.muted
+	end
+end
+
+local function attemptCaseRoll()
+	if caseRollBusy then
+		return
+	end
+	local coins = getStatsValues()
+	local cost = Shared.Case.RollCost
+	if coins < cost then
+		showToast(string.format("Need $%d to roll the Mystery Case (you have $%d).", cost, coins), "warn")
+		return
+	end
+	caseRollBusy = true
+	CaseRollEvent:FireServer()
+	task.delay(0.6, function()
+		caseRollBusy = false
+	end)
+end
+
+caseRollButton.Activated:Connect(attemptCaseRoll)
+caseCloseButton.Activated:Connect(function()
+	caseOverlay.Visible = false
+end)
+
+CaseOpenEvent.OnClientEvent:Connect(function()
+	modalOverlay.Visible = false
+	caseOverlay.Visible = true
+	caseResultBanner.Visible = false
+	caseRollBusy = false
+	refreshCaseUI()
+	playSound(SOUND_HIT, 0.18, 1.3)
+end)
+
+CaseCloseEvent.OnClientEvent:Connect(function()
+	caseOverlay.Visible = false
+end)
+
+CaseResultEvent.OnClientEvent:Connect(function(data)
+	if type(data) ~= "table" then
+		return
+	end
+	local color = typeof(data.Color) == "Color3" and data.Color or COLORS.gold
+	caseResultBanner.Visible = true
+	caseResultStroke.Color = color
+	caseResultTitle.Text = "YOU GOT: " .. string.upper(data.Name or "REWARD")
+	caseResultTitle.TextColor3 = color
+
+	local blurb = data.Blurb or ""
+	if data.Kind == "cash" then
+		blurb = "+$" .. formatNumber(data.Amount or 0) .. " added to your cash!"
+	elseif data.Kind == "charm" then
+		blurb = "Next run: +25% ore cash per charm!"
+	elseif data.Kind == "time" then
+		blurb = "Next run: +60 seconds per Time Boost!"
+	end
+	caseResultSub.Text = blurb
+
+	caseBox.Rotation = 7
+	TweenService:Create(caseBox, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Rotation = 0 })
+		:Play()
+	refreshCaseUI()
+	playSound(data.Kind == "cash" and SOUND_COIN or SOUND_UPGRADE, 0.45, data.Kind == "ALotOfCash" and 1.2 or 1)
+	showToast(string.format("Mystery Case: %s - %s", data.Name or "Reward", blurb), "info")
+	caseRollBusy = false
+end)
+
+RunResultsEvent.OnClientEvent:Connect(function(data)
+	if type(data) ~= "table" then
+		return
+	end
+	resultsVisible = true
+	modalOverlay.Visible = false
+	caseOverlay.Visible = false
+	local cleared = data.Reason == "cleared"
+	resultsTitle.Text = cleared and "MOUNTAIN CLEARED!" or "RUN COMPLETE!"
+	resultsTitle.TextColor3 = cleared and COLORS.green or COLORS.gold
+	resultsStroke.Color = cleared and COLORS.green or COLORS.gold
+	resultsSubtitle.Text = string.format(
+		"%s RUN  -  %s  -  %sx cash",
+		data.Difficulty or "RUN",
+		formatTime(data.Duration or 0),
+		tostring(data.Multiplier or 1)
+	)
+	resultsCash.Text = "+$" .. formatNumber(data.Cash or 0)
+	local percent = math.clamp(tonumber(data.Percent) or 0, 0, 100)
+	resultsPercent.Text = string.format("%.1f%%", percent)
+	resultsPercentFill.Size = UDim2.new(percent / 100, 0, 1, 0)
+
+	local lines = {}
+	table.insert(lines, string.format("Blocks mined by you: %s", formatNumber(data.BlocksMined or 0)))
+	table.insert(lines, string.format("Mountain size: %s blocks", formatNumber(data.BlocksTotal or 0)))
+	if (data.AutoSold or 0) > 0 then
+		table.insert(lines, string.format("Backpack auto-sold at finish: +$%s", formatNumber(data.AutoSold)))
+	end
+	if (data.CharmBonus or 0) > 0 then
+		table.insert(lines, string.format("Lucky Charm bonus: +%d%% ore cash", math.floor(data.CharmBonus * 100 + 0.5)))
+	end
+	if (data.TimeBonus or 0) > 0 then
+		table.insert(lines, string.format("Time Boost added: +%s", formatTime(data.TimeBonus)))
+	end
+	if (data.ClearBonus or 0) > 0 then
+		table.insert(lines, string.format("Mountain clear bonus: +$%s", formatNumber(data.ClearBonus)))
+	end
+	table.insert(lines, cleared and "Result: 100% cleared - bonus paid!" or "Result: timer ran out.")
+	resultsBreakdown.Text = table.concat(lines, "\n")
+	resultsBreakdown.Size = UDim2.new(1, -8, 0, 26 * #lines + 14)
+
+	resultsOverlay.Visible = true
+	playSound(cleared and SOUND_UPGRADE or SOUND_BREAK, 0.45, cleared and 1.05 or 0.65)
+end)
+
+ResultsCloseEvent.OnClientEvent:Connect(function()
+	resultsVisible = false
+	resultsOverlay.Visible = false
+end)
+
+resultsButton.Activated:Connect(function()
+	resultsVisible = false
+	resultsOverlay.Visible = false
+	ReturnToLobbyEvent:FireServer()
+end)
+
 -- First-time help card.
 modalOverlay.Visible = true
 
@@ -4533,8 +6387,15 @@ local mineCooldown = 0
 RunService.RenderStepped:Connect(function(deltaTime)
 	bindLayoutCamera()
 	refreshTopHud()
+	refreshTimerPill()
+	if caseOverlay.Visible then
+		refreshCaseUI()
+	end
 
 	mineCooldown = math.max(0, mineCooldown - deltaTime)
+
+	local phase = ReplicatedStorage:GetAttribute("Phase") or "Lobby"
+	local running = phase == "Running"
 
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -4547,14 +6408,14 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	local useCenterAim = touchHeld or gamepadHeld or preferTouch
 
 	local station = nil
-	if alive and character and character:FindFirstChild("HumanoidRootPart") then
+	if running and alive and character and character:FindFirstChild("HumanoidRootPart") then
 		station = describeStation(character)
 	end
 	updateStationPanel(station)
 
 	local targetBlock = nil
 	local hitPos = nil
-	if alive and hasPickaxe and not bagFull then
+	if running and alive and hasPickaxe and not bagFull then
 		targetBlock, hitPos = findTarget(character, useCenterAim)
 	end
 	updateTargetPanel(targetBlock)
@@ -4565,9 +6426,15 @@ RunService.RenderStepped:Connect(function(deltaTime)
 		hintPill.Visible = false
 	elseif station then
 		hintPill.Visible = false
+	elseif phase == "Results" then
+		hintPill.Visible = false
 	else
 		hintPill.Visible = true
-		if bagFull and alive and hasPickaxe then
+		if phase == "Lobby" then
+			hintText = lobbyHintText
+		elseif phase == "Starting" then
+			hintText = "Get ready - the run starts in a moment!"
+		elseif bagFull and alive and hasPickaxe then
 			hintText = fullHintText
 		else
 			hintText = (alive and not hasPickaxe) and equipHintText or defaultHintText
@@ -4578,7 +6445,7 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	end
 
 	-- Hold-to-mine: fire at the client's swing rate; the server validates everything.
-	if held and targetBlock and hasPickaxe and alive and mineCooldown <= 0 then
+	if running and held and targetBlock and hasPickaxe and alive and mineCooldown <= 0 then
 		local tierIndex = player:GetAttribute("PickTier") or 1
 		local tier = Shared.Pickaxes[tierIndex] or Shared.Pickaxes[1]
 		MineEvent:FireServer(targetBlock, hitPos)

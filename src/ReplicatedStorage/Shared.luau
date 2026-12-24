@@ -1,41 +1,144 @@
 --[[
 	Shared - configuration and content tables used by both the server and the client.
 
-	Everything about ores, pickaxes, backpacks, boots and camp locations lives
-	here, so balancing the game only means editing this one file.
+	Everything about ores, pickaxes, backpacks, boots, run difficulties, the
+	lobby Mystery Case and world locations lives here, so balancing the game
+	only means editing this one file.
 ]]
 
 local Shared = {}
 
 Shared.Config = {
 	BlockSize = 5,
-	GridRadius = 12, -- columns span -12..12 (a 25 x 25 footprint, clipped to a circle)
-	PeakHeight = 22, -- blocks tall; 22 * 5 = 110 studs above the valley floor
+	GridRadius = 18, -- columns span -18..18 (a 37 x 37 footprint, clipped to a circle)
+	PeakHeight = 32, -- blocks tall; 32 * 5 = 160 studs above the valley floor
 	CenterX = 0,
-	CenterZ = -8,
+	CenterZ = -40, -- keeps the mountain's front edge at z = 52.5, just past the trail
 	Reach = 20, -- how far from your character a block can be mined
 	SellRadius = 15, -- walk this close to the smelter (covers the camp path) and ore sells automatically
 	SummitRadius = 10.5,
 	SummitReward = 150,
 	ClearBonus = 500,
-	RebuildDelay = 6,
 	SaveInterval = 45,
-	HeartLayer = 11, -- layer where the Mountain Heart hides in the central column
+	HeartLayer = 17, -- layer where the Mountain Heart hides in the central column
+	StartCountdown = 5, -- seconds between choosing a difficulty and the timer starting
+	ResultsDuration = 12, -- seconds the results screen stays before auto-returning to the lobby
 }
 
--- Where the camp buildings and the summit sit in the world. The server builds
--- them here and the client uses the same points to show camp hints.
+-- Where the arena camp buildings and the summit sit. The server builds them
+-- here and the client uses the same points to show camp hints.
 Shared.Locations = {
-	Spawn = Vector3.new(0, 4, 93),
+	Spawn = Vector3.new(0, 4.5, 93),
 	Smelter = Vector3.new(14, 0, 80),
 	Forge = Vector3.new(-14, 0, 80),
 	Backpacks = Vector3.new(-24, 0, 92),
 	Boots = Vector3.new(24, 0, 92),
-	Summit = Vector3.new(0, 113, -8),
+	Summit = Vector3.new(0, 163, -40),
+}
+
+-- The lobby is a separate plaza south of the arena. Players wait here between
+-- runs, roll the Mystery Case and choose a difficulty.
+Shared.Lobby = {
+	Center = Vector3.new(0, 1, 190),
+	Spawn = Vector3.new(0, 4.5, 206),
+	Case = Vector3.new(17, 1, 194), -- off to the right of the spawn-to-pads path
+	CaseRadius = 6.5,
+	Pads = {
+		Easy = Vector3.new(-14, 1, 176),
+		Medium = Vector3.new(0, 1, 172),
+		Hard = Vector3.new(14, 1, 176),
+	},
+}
+
+-- Less time = harder = bigger cash multiplier. The timer counts down from the
+-- listed minutes (plus any Time Boosts the player who starts the run owns).
+Shared.Difficulties = {
+	Easy = {
+		Key = "Easy",
+		Name = "EASY",
+		Minutes = 30,
+		Seconds = 1800,
+		Multiplier = 1.0,
+		Color = Color3.fromRGB(120, 235, 150),
+		Blurb = "relaxed dig",
+	},
+	Medium = {
+		Key = "Medium",
+		Name = "MEDIUM",
+		Minutes = 20,
+		Seconds = 1200,
+		Multiplier = 1.25,
+		Color = Color3.fromRGB(255, 190, 80),
+		Blurb = "1.25x cash",
+	},
+	Hard = {
+		Key = "Hard",
+		Name = "HARD",
+		Minutes = 15,
+		Seconds = 900,
+		Multiplier = 1.6,
+		Color = Color3.fromRGB(255, 108, 118),
+		Blurb = "1.6x cash",
+	},
+}
+
+Shared.DifficultyOrder = { "Easy", "Medium", "Hard" }
+
+-- The lobby Mystery Case. Each roll costs RollCost and picks one reward using
+-- the weights below (they add up to 100, so a weight is also its % chance).
+Shared.Case = {
+	RollCost = 150,
+	Rewards = {
+		{
+			Key = "Cash",
+			Name = "Cash",
+			Kind = "cash",
+			Amount = 200,
+			Weight = 40,
+			Color = Color3.fromRGB(120, 235, 150),
+			Blurb = "+$200",
+		},
+		{
+			Key = "MoreCash",
+			Name = "More Cash",
+			Kind = "cash",
+			Amount = 500,
+			Weight = 27,
+			Color = Color3.fromRGB(110, 225, 255),
+			Blurb = "+$500",
+		},
+		{
+			Key = "ALotOfCash",
+			Name = "A Lot of Cash",
+			Kind = "cash",
+			Amount = 1500,
+			Weight = 13,
+			Color = Color3.fromRGB(255, 190, 80),
+			Blurb = "+$1,500",
+		},
+		{
+			Key = "LuckyCharm",
+			Name = "Lucky Charm",
+			Kind = "charm",
+			Amount = 1,
+			Weight = 12,
+			Color = Color3.fromRGB(204, 146, 255),
+			Blurb = "Next run: +25% ore cash",
+		},
+		{
+			Key = "TimeBoost",
+			Name = "Time Boost",
+			Kind = "time",
+			Amount = 60,
+			Weight = 8,
+			Color = Color3.fromRGB(255, 112, 164),
+			Blurb = "Next run: +60 seconds",
+		},
+	},
 }
 
 -- Every breakable block type. "Value" is what one block sells for, "Hardness"
--- is how many hits it takes with a Rusty Pickaxe (damage 1).
+-- is how many hits it takes with a Wooden Pickaxe (damage 1).
 Shared.Blocks = {
 	Dirt = {
 		Name = "Dirt",
@@ -72,7 +175,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(46, 48, 56),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Slate,
-		Nuggets = 3,
+		Nuggets = 2,
 		Shard = false,
 	},
 	Iron = {
@@ -84,7 +187,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(214, 146, 92),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Metal,
-		Nuggets = 3,
+		Nuggets = 2,
 		Shard = false,
 	},
 	Gold = {
@@ -96,7 +199,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(255, 202, 64),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Metal,
-		Nuggets = 3,
+		Nuggets = 2,
 		Shard = false,
 	},
 	Amethyst = {
@@ -108,7 +211,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(186, 100, 255),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Neon,
-		Nuggets = 3,
+		Nuggets = 2,
 		Shard = true,
 	},
 	Diamond = {
@@ -120,7 +223,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(112, 238, 255),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Neon,
-		Nuggets = 3,
+		Nuggets = 2,
 		Shard = true,
 	},
 	Heart = {
@@ -138,44 +241,52 @@ Shared.Blocks = {
 	},
 }
 
--- Index 1 is the starting tier; each next entry is bought at its station.
+-- Index 1 is the starting tier; each next entry is bought at the Pickaxe Forge.
 Shared.Pickaxes = {
 	{
-		Name = "Rusty Pickaxe",
+		Name = "Wooden Pickaxe",
 		Cost = 0,
 		Damage = 1,
 		Cooldown = 0.42,
-		HeadColor = Color3.fromRGB(164, 112, 74),
-		HeadMaterial = Enum.Material.Metal,
+		HeadColor = Color3.fromRGB(176, 124, 74),
+		HeadMaterial = Enum.Material.Wood,
+	},
+	{
+		Name = "Stone Pickaxe",
+		Cost = 100,
+		Damage = 2,
+		Cooldown = 0.4,
+		HeadColor = Color3.fromRGB(156, 160, 170),
+		HeadMaterial = Enum.Material.Slate,
 	},
 	{
 		Name = "Iron Pickaxe",
-		Cost = 150,
-		Damage = 2,
-		Cooldown = 0.4,
+		Cost = 300,
+		Damage = 3,
+		Cooldown = 0.36,
 		HeadColor = Color3.fromRGB(200, 206, 218),
 		HeadMaterial = Enum.Material.Metal,
 	},
 	{
 		Name = "Gold Pickaxe",
-		Cost = 400,
-		Damage = 3,
-		Cooldown = 0.35,
+		Cost = 750,
+		Damage = 4,
+		Cooldown = 0.33,
 		HeadColor = Color3.fromRGB(255, 200, 62),
 		HeadMaterial = Enum.Material.Metal,
 	},
 	{
 		Name = "Crystal Pickaxe",
-		Cost = 900,
-		Damage = 5,
-		Cooldown = 0.31,
+		Cost = 1600,
+		Damage = 6,
+		Cooldown = 0.3,
 		HeadColor = Color3.fromRGB(188, 104, 255),
 		HeadMaterial = Enum.Material.Neon,
 	},
 	{
 		Name = "Diamond Pickaxe",
-		Cost = 2000,
-		Damage = 8,
+		Cost = 3500,
+		Damage = 9,
 		Cooldown = 0.27,
 		HeadColor = Color3.fromRGB(112, 238, 255),
 		HeadMaterial = Enum.Material.Neon,

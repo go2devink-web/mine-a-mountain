@@ -51,3 +51,52 @@
 2. Playtest the physical climb to the summit and the auto-sell radius; tune jump values or reach if needed.
 3. Publish the place to Roblox and record the live URL here.
 4. Optional polish: moving clouds, campfire crackle/music, daily challenges, cosmetic trails, extra biome.
+
+## 2026-12-24 (later) - Round-based update v2: Wooden pickaxe, giant mountain, timer, results, Mystery Case lobby
+
+**Asked:** start with a wooden pickaxe then stone; smelting should smoke; make the mountain "really really really really big"; add a timer counting down from 30, 20 or 15 minutes depending on difficulty; when time runs out end the run with a UI showing cash earned and % of the mountain destroyed; add a lobby circle with a crate/case that opens a UI when you step in and lets you roll with cash for Cash, More Cash, A Lot of Cash and two non-cash rewards.
+
+**Decided:**
+
+- Difficulty mapping: **Easy 30:00 (1.0x)**, **Medium 20:00 (1.25x)**, **Hard 15:00 (1.6x)** - less time means harder and pays more per ore. Run timer is shared by everyone on the server; the player who presses the pad is the starter.
+- Pickaxe line extended to **Wooden (free) -> Stone ($100) -> Iron ($300) -> Gold ($750) -> Crystal ($1,600) -> Diamond ($3,500)**. Wooden uses Wood material; Stone uses Slate; Iron/Gold Metal; Crystal/Diamond Neon. Damage 1/2/3/4/6/9, cooldown 0.42/0.40/0.36/0.33/0.30/0.27.
+- Mountain grown from radius 12 / 22 blocks tall (~4,000 blocks) to **radius 18 / 32 blocks tall**: 37 x 37 footprint clipped to a circle, 185 studs wide, 160 studs tall, about **13,000 blocks** and ~21,700 parts including nuggets. Center moved to `(0, -40)` so the front face stays at `z = 52.5` beside the camp trail. Nuggets per ore block reduced 3 -> 2 (Heart stays 5) to keep the part count reasonable. Heart layer moved from 11 to **17**.
+- Lobby built as a separate round plaza at `(0, 190)`, z 158..234, connected only by teleport. Spawn is at `(0, 206)`. Mystery Case circle is at `(17, 194)` with radius 6.5, **off to the right** so walking from spawn to the difficulty pads never opens the case UI by accident. Pads at `(-14, 176)`, `(0, 172)`, `(14, 176)`. Big live status board at `(0, 164)`.
+- Mystery Case: roll cost **$150**; outcomes Cash +$200 (40%), More Cash +$500 (27%), A Lot of Cash +$1,500 (13%), **Lucky Charm** (+25% ore cash next run, stacks, consumed on entering a run, 12%), **Time Boost** (+60s on the next run you start, stacks, consumed only when you are the starter, 8%). Stepping into the circle opens the case UI and tweens the gold lid open; stepping out closes both. The UI shows cash, roll button, owned charms/boosts, five reward odds and a result banner; rolling wiggles the UI crate and fires a particle burst.
+- Run state machine on the server: `Lobby -> Starting (5s) -> Running -> Results (12s or all returned) -> Lobby`. Fresh mountain generated at server start and after each Results phase. Joining mid-Starting/Running teleports the player into the arena camp and includes them in results; joining in Lobby/Results puts them in the lobby.
+- Results: timer hits zero or mountain hits 100% cleared -> mining/upgrades/smelter disabled, remaining backpack auto-sold at difficulty x charm multiplier (including the Heart), clear bonus +$500 if cleared, `RunResults` payload per participant, results overlay showing cash earned, % of mountain destroyed with a bar, and breakdown (blocks mined, auto-sold bag, Lucky Charm bonus, Time Boost added, clear bonus, outcome). Button returns to lobby; 12s auto-return; phase stays Results until every participant returns.
+- Smelter smoke: idle smoke rate 2; selling ore (auto-sell or end-of-run auto-sell) boosts chimney smoke to 42, flares the furnace light (brightness 3 -> 6, range 20 -> 26), broadcasts `Smelt`, clients spawn 20 rising smoke puffs, then the smoke settles back after 2.5s.
+- Timer pill top-centre: `LOBBY / READY`, `GET READY / 0:05`, `EASY RUN / 30:00` (with bonus chips), `HURRY!` + red under 60 seconds, `RUN OVER / 0:00`. On viewports under 760 px wide it drops below the top panels and toasts move down.
+
+**Built/changed:**
+
+- `Shared.luau`: new Config values (GridRadius 18, PeakHeight 32, CenterZ -40, HeartLayer 17, StartCountdown 5, ResultsDuration 12); `Shared.Lobby`; `Shared.Difficulties` + `DifficultyOrder`; `Shared.Case` rewards; 6 pickaxes starting Wooden/Stone; nuggets 2; Summit location `(0, 163, -40)`.
+- `Main.server.luau`: new remotes `CaseRoll`, `CaseOpen`, `CaseClose`, `CaseResult`, `RunResults`, `ResultsClose`, `ReturnToLobby`; run-state variables and helpers (`formatTime`, `updatePhaseAttributes`, teleport helpers, case lid helpers, `triggerSmelt`, `updateLobbyBoard`, `orePayout`, `pickCaseReward`, `preparePlayerForRun`, `clearRunFields`); `startRun`/`beginRunning`/`endRun`/`finishResults` replacing the old auto-rebuild; `CaseRollEvent` + `ReturnToLobbyEvent` handlers; `buildLobby` (plaza, gold rim, purple case circle, gold-lidded case with trims/lock/glow, three difficulty pads + prompts + billboards, live board, spawn pad + only SpawnLocation, lanterns, corner trees, invisible walls); smelter `smelterFx` smoke boost; widened arena boundary walls (x ±102, z -160..118) for the bigger mountain; removed arena SpawnLocation; lobby teleport logic in `onCharacterAdded`/`onPlayerAdded`; new 0.2s heartbeat driving phases, timer, smoke reset, auto-sell, summit, case-circle detection and board updates; save schema adds `charms` and `timeBoosts`.
+- `Client.client.luau`: new remotes; `BANNER_STYLES` for start/timeup/cleared; `formatTime`/`colorToHex`; timer pill; `Smelt` smoke burst + `CaseBurst` FX; Results overlay (title, subtitle, cash card, percent card with bar, breakdown, collect button); Mystery Case overlay (UI crate, roll button, result banner, charm/boost counts, reward odds list, close button); event handlers for case open/close/result, results, results close; live timer/case refresh; phase-aware main loop (mining only while Running, lobby/starting/results hints); updated help card and footnote; responsive layout for timer pill, toasts, results card and case card; overlays auto-close help modal.
+- `README.md` rewritten for v2; `build/build_rbxlx.py` unchanged (repacked place).
+
+**Verified:**
+
+- `luau-compile` exit 0 for Shared, server, client; `stylua --check` clean; API dump check clean (enums/classes/properties/methods valid).
+- `python build/build_rbxlx.py` verifies embedded scripts byte-identical; `rojo build` succeeds.
+- Offline mock playthrough (real three scripts): **352 desktop checks** and **46 mobile/small-screen checks** passing (398 total). Covered giant mountain stats, lobby guards, Wooden Pickaxe, case circle/lid open-close, affordability + all five case rewards, Easy 30:00 run, target/mining, timer countdown, smelter smoke boost + reset, full bag + big sale, Wooden -> Stone -> Iron -> Gold upgrades, backpack/boots upgrades, summit, Heart, natural timer expiry -> results UI -> return -> fresh mountain, Hard run with rolled charms/time boosts + payout math + HURRY state + cleared hook + clear bonus + multi-player return, persistence/rejoin, death/respawn, mid-run join, DataStore-off fallback, mobile MINE/touch mining/case overlay, and 844x390 + 568x320 layouts.
+
+**Bugs caught and fixed during this update:**
+
+- Missing `local resultsStroke` in the Results overlay made the client crash as soon as a run ended (caught by the mock on natural timer expiry).
+- Time Boost rewards added `reward.Amount` (60) to `TimeBoosts` instead of 1; would have added 60x60s = an hour of extra timer per boost. Fixed to +1 per Time Boost.
+- Starting countdown could begin before all players finished saving/teleporting if DataStore yielded; `startEndsAt` is now set after the prep loop and the timer loop waits for it.
+- Difficulty prompt text used `EASY Run (30:00)`; now `Easy Run (30:00)`.
+- Lobby case circle originally sat directly between spawn and the Medium pad, popping the case UI open while walking to a pad; moved to `(17, 194)` off the path.
+- Lobby lantern posts at `(±24, 168/212)` were outside the 30-stud plaza (floating); moved to `(±20, 170/210)` on the plaza.
+
+**Published:**
+
+- https://github.com/go2devink-web/mine-a-mountain (public) - v2 pushed to `main`.
+
+**Next:**
+
+1. Open `MineAMountain.rbxlx` in Studio, F5: test lobby case, all three pads, a timer run, Results return, and the 22k-part mountain load/frame rate on desktop + phone.
+2. Tune balance: first Stone Pickaxe ($100) + bag ($100) + boots ($120) vs early sale income; case odds; difficulty multipliers.
+3. Publish the place to Roblox and record the live URL here.
+4. Optional: case-opening multi-roll sequence, cosmetic pickaxe skins, more non-cash rewards, cave biome.

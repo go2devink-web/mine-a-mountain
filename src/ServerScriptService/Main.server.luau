@@ -1,14 +1,16 @@
 --[[
 	Mine a Mountain - server
 
-	Builds the whole world at run time (valley, camp, voxel mountain, summit
-	flag), then runs the mining loop:
+	Builds the whole world at run time (valley, arena camp, lobby, voxel
+	mountain, summit flag), then runs the round-based mining loop:
 
-		mine blocks -> haul ore to the Smelter -> upgrade at camp -> dig deeper
-		-> climb the summit -> find the Mountain Heart -> clear the mountain
+		Lobby (roll the Mystery Case, pick a difficulty pad)
+		-> Starting countdown -> Running (30 / 20 / 15 minute timer)
+		-> Results (cash earned + % of mountain destroyed)
+		-> back to Lobby with a fresh mountain
 
-	Every block is a real, anchored Part. When the mountain is completely
-	excavated a new one rises with fresh ore veins and a new Mountain Heart.
+	Every block is a real, anchored Part. The mountain is about 13,000 blocks
+	and is regenerated between runs with fresh ore veins and a new Heart.
 ]]
 
 local Players = game:GetService("Players")
@@ -49,6 +51,34 @@ local NotifyEvent = Instance.new("RemoteEvent")
 NotifyEvent.Name = "Notify"
 NotifyEvent.Parent = remotes
 
+local CaseRollEvent = Instance.new("RemoteEvent")
+CaseRollEvent.Name = "CaseRoll"
+CaseRollEvent.Parent = remotes
+
+local CaseOpenEvent = Instance.new("RemoteEvent")
+CaseOpenEvent.Name = "CaseOpen"
+CaseOpenEvent.Parent = remotes
+
+local CaseCloseEvent = Instance.new("RemoteEvent")
+CaseCloseEvent.Name = "CaseClose"
+CaseCloseEvent.Parent = remotes
+
+local CaseResultEvent = Instance.new("RemoteEvent")
+CaseResultEvent.Name = "CaseResult"
+CaseResultEvent.Parent = remotes
+
+local RunResultsEvent = Instance.new("RemoteEvent")
+RunResultsEvent.Name = "RunResults"
+RunResultsEvent.Parent = remotes
+
+local ResultsCloseEvent = Instance.new("RemoteEvent")
+ResultsCloseEvent.Name = "ResultsClose"
+ResultsCloseEvent.Parent = remotes
+
+local ReturnToLobbyEvent = Instance.new("RemoteEvent")
+ReturnToLobbyEvent.Name = "ReturnToLobby"
+ReturnToLobbyEvent.Parent = remotes
+
 -- ===========================================================================
 -- State
 -- ===========================================================================
@@ -62,13 +92,33 @@ local blockInfo = {} -- [BasePart] = { Ore, Hp, MaxHp }
 
 local worldFolder
 local stationPrompts = {}
+local difficultyPrompts = {}
+local lobbyBoardSubtitle = nil
+local caseLid = nil
+local caseLidClosed = nil
+local caseLidOpen = nil
+local caseLidIsOpen = false
+local smelterFx = nil
 
 local store = nil
 local currentRun = 1
-local rebuilding = false
 local heartFound = false
 local blocksRemaining = 0
 local blocksTotal = 0
+
+-- Run / lobby state machine: "Lobby" -> "Starting" -> "Running" -> "Results" -> "Lobby"
+local phase = "Lobby"
+local selectedDifficulty = nil
+local runDuration = 0
+local runTimeBonus = 0
+local startEndsAt = 0
+local runEndsAt = 0
+local resultsEndsAt = 0
+local lastBoardText = ""
+local lastBoardUpdate = 0
+
+local caseInside = {} -- [Player] = true while standing in the lobby case circle
+local lastRoll = {} -- [Player] = os.clock() of the last case roll
 
 do
 	local ok, result = pcall(function()
@@ -135,9 +185,18 @@ local function defaultProfile()
 		OresMined = 0,
 		BlocksMined = 0,
 		Trips = 0,
+		Charms = 0,
+		TimeBoosts = 0,
 		Bag = {},
 		BagCount = 0,
 		SummitRun = 0,
+		-- Per-run fields (never saved)
+		RunCash = 0,
+		RunBlocks = 0,
+		RunOres = 0,
+		RunCharm = 0,
+		InRun = false,
+		Returned = false,
 	}
 end
 
@@ -167,6 +226,8 @@ local function profileFromSave(data)
 	profile.OresMined = clampInt(data.oresMined, 0, 1000000000, 0)
 	profile.BlocksMined = clampInt(data.blocksMined, 0, 1000000000, 0)
 	profile.Trips = clampInt(data.trips, 0, 1000000, 0)
+	profile.Charms = clampInt(data.charms, 0, 99, 0)
+	profile.TimeBoosts = clampInt(data.timeBoosts, 0, 99, 0)
 	return profile
 end
 
@@ -181,6 +242,8 @@ local function savePayload(profile)
 		oresMined = profile.OresMined,
 		blocksMined = profile.BlocksMined,
 		trips = profile.Trips,
+		charms = profile.Charms,
+		timeBoosts = profile.TimeBoosts,
 	}
 end
 
@@ -235,6 +298,9 @@ local function updateStats(player, profile)
 	player:SetAttribute("BagTier", profile.BagTier)
 	player:SetAttribute("BootsTier", profile.BootsTier)
 	player:SetAttribute("BagValue", Shared.bagValue(profile.Bag))
+	player:SetAttribute("Charms", profile.Charms)
+	player:SetAttribute("TimeBoosts", profile.TimeBoosts)
+	player:SetAttribute("RunCharm", profile.RunCharm)
 end
 
 local function updateMountainAttributes()
@@ -242,6 +308,184 @@ local function updateMountainAttributes()
 	ReplicatedStorage:SetAttribute("BlocksTotal", blocksTotal)
 	ReplicatedStorage:SetAttribute("Generation", currentRun)
 	ReplicatedStorage:SetAttribute("HeartFound", heartFound)
+end
+
+local function formatTime(seconds)
+	seconds = math.max(0, math.floor(seconds))
+	return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
+end
+
+local function updatePhaseAttributes()
+	ReplicatedStorage:SetAttribute("Phase", phase)
+	ReplicatedStorage:SetAttribute("RunDifficulty", selectedDifficulty and selectedDifficulty.Key or "")
+	ReplicatedStorage:SetAttribute("RunDuration", runDuration)
+	ReplicatedStorage:SetAttribute("TimeBonus", runTimeBonus)
+	if phase == "Lobby" or phase == "Results" then
+		ReplicatedStorage:SetAttribute("TimeLeft", 0)
+	end
+end
+
+local ARENA_SPAWN_CF = CFrame.lookAt(Shared.Locations.Spawn, Shared.Locations.Spawn + Vector3.new(0, 0, -23))
+local LOBBY_SPAWN_CF = CFrame.lookAt(Shared.Lobby.Spawn, Shared.Lobby.Spawn + Vector3.new(0, 0, -16))
+
+local function teleportCharacter(player, cf)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		pcall(function()
+			player:LoadCharacter()
+		end)
+		character = player.Character
+		root = character and character:FindFirstChild("HumanoidRootPart")
+	end
+	if character and root then
+		character:PivotTo(cf)
+	end
+end
+
+local function teleportToArena(player)
+	teleportCharacter(player, ARENA_SPAWN_CF)
+end
+
+local function teleportToLobby(player)
+	teleportCharacter(player, LOBBY_SPAWN_CF)
+end
+
+local function setCaseLid(open)
+	if not caseLid or not caseLidClosed or not caseLidOpen then
+		return
+	end
+	if caseLidIsOpen == open then
+		return
+	end
+	caseLidIsOpen = open
+	local target = open and caseLidOpen or caseLidClosed
+	local tween = TweenService:Create(
+		caseLid,
+		TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+		{ CFrame = target }
+	)
+	tween:Play()
+end
+
+local function updateCaseLid()
+	local anyInside = false
+	for _, inside in pairs(caseInside) do
+		if inside then
+			anyInside = true
+			break
+		end
+	end
+	setCaseLid(anyInside)
+end
+
+local function closeAllCases()
+	for player in pairs(caseInside) do
+		CaseCloseEvent:FireClient(player)
+	end
+	caseInside = {}
+	updateCaseLid()
+end
+
+local function triggerSmelt()
+	if not smelterFx then
+		return
+	end
+	smelterFx.smeltUntil = os.clock() + 2.5
+	smelterFx.smoke.Rate = 42
+	smelterFx.fireLight.Brightness = 6
+	smelterFx.fireLight.Range = 26
+	FXEvent:FireAllClients({ Kind = "Smelt", Position = smelterFx.chimneyPos })
+end
+
+local function updateLobbyBoard(force)
+	if not lobbyBoardSubtitle then
+		return
+	end
+	local now = os.clock()
+	if not force and now - lastBoardUpdate < 0.25 then
+		return
+	end
+	lastBoardUpdate = now
+	local text
+	if phase == "Lobby" then
+		text = "Pick a difficulty pad to start a run"
+	elseif phase == "Starting" then
+		local diff = selectedDifficulty
+		if startEndsAt <= 0 then
+			text = "Preparing the run..."
+		else
+			text = string.format(
+				"%s run starting in %ds...",
+				diff and diff.Name or "RUN",
+				math.max(0, math.ceil(startEndsAt - now))
+			)
+		end
+	elseif phase == "Running" then
+		local diff = selectedDifficulty
+		text = string.format("%s run - %s left", diff and diff.Name or "RUN", formatTime(math.max(0, runEndsAt - now)))
+	else
+		text = "Run over - returning to the lobby soon"
+	end
+	if text ~= lastBoardText then
+		lastBoardText = text
+		lobbyBoardSubtitle.Text = text
+	end
+end
+
+local function allReturned()
+	for _, profile in pairs(profiles) do
+		if profile.InRun and not profile.Returned then
+			return false
+		end
+	end
+	return true
+end
+
+local function orePayout(profile, baseValue)
+	local mult = selectedDifficulty and selectedDifficulty.Multiplier or 1
+	local charm = 1 + (profile.RunCharm or 0)
+	return math.floor(baseValue * mult * charm + 0.5)
+end
+
+local function pickCaseReward()
+	local total = 0
+	for _, reward in ipairs(Shared.Case.Rewards) do
+		total += reward.Weight
+	end
+	local roll = math.random(1, total)
+	local acc = 0
+	for _, reward in ipairs(Shared.Case.Rewards) do
+		acc += reward.Weight
+		if roll <= acc then
+			return reward
+		end
+	end
+	return Shared.Case.Rewards[1]
+end
+
+local function preparePlayerForRun(player, profile)
+	profile.InRun = true
+	profile.Returned = false
+	profile.RunCash = 0
+	profile.RunBlocks = 0
+	profile.RunOres = 0
+	local charms = profile.Charms or 0
+	profile.RunCharm = charms * 0.25
+	if charms > 0 then
+		profile.Charms = 0
+		saveProfile(player)
+	end
+	updateStats(player, profile)
+end
+
+local function clearRunFields(profile)
+	profile.InRun = false
+	profile.Returned = false
+	profile.RunCash = 0
+	profile.RunBlocks = 0
+	profile.RunOres = 0
+	profile.RunCharm = 0
 end
 
 -- ===========================================================================
@@ -432,17 +676,22 @@ end
 -- ===========================================================================
 
 local function sellOre(player, profile)
-	if not profile or profile.BagCount <= 0 then
+	if phase ~= "Running" or not profile or not profile.InRun or profile.BagCount <= 0 then
 		return false
 	end
 	local count = profile.BagCount
-	local value = Shared.bagValue(profile.Bag)
+	local baseValue = Shared.bagValue(profile.Bag)
+	local payout = orePayout(profile, baseValue)
 
 	profile.Bag = {}
 	profile.BagCount = 0
-	profile.Coins += value
+	profile.Coins += payout
+	profile.RunCash += payout
 	profile.Trips += 1
 	updateStats(player, profile)
+
+	-- The Smelter puffs smoke and flares up whenever ore is sold.
+	triggerSmelt()
 
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -450,12 +699,12 @@ local function sellOre(player, profile)
 		FXEvent:FireAllClients({
 			Kind = "Sell",
 			Position = root.Position + Vector3.new(0, 7, 0),
-			Amount = value,
+			Amount = payout,
 		})
 	end
 
-	if value > 0 then
-		notify(player, string.format("Sold %d ore for $%d!", count, value), "sale")
+	if payout > 0 then
+		notify(player, string.format("Sold %d ore for $%d!", count, payout), "sale")
 	end
 	saveProfile(player)
 	return true
@@ -464,6 +713,10 @@ end
 local function tryUpgradePickaxe(player)
 	local profile = profiles[player]
 	if not profile then
+		return
+	end
+	if phase ~= "Running" or not profile.InRun then
+		notify(player, "Upgrades only work during a mining run.", "warn")
 		return
 	end
 	local nextTier = Shared.Pickaxes[profile.PickTier + 1]
@@ -500,6 +753,10 @@ local function tryUpgradeBackpack(player)
 	if not profile then
 		return
 	end
+	if phase ~= "Running" or not profile.InRun then
+		notify(player, "Upgrades only work during a mining run.", "warn")
+		return
+	end
 	local nextTier = Shared.Backpacks[profile.BagTier + 1]
 	if not nextTier then
 		notify(player, "Your backpack is already maxed out!", "info")
@@ -530,6 +787,10 @@ end
 local function tryUpgradeBoots(player)
 	local profile = profiles[player]
 	if not profile then
+		return
+	end
+	if phase ~= "Running" or not profile.InRun then
+		notify(player, "Upgrades only work during a mining run.", "warn")
 		return
 	end
 	local nextTier = Shared.Boots[profile.BootsTier + 1]
@@ -921,8 +1182,12 @@ local function generateMountain(seed)
 	updateMountainAttributes()
 end
 
--- Forward declaration: breakBlock below can finish the mountain.
-local handleMountainCleared
+-- Forward declarations: breakBlock can finish the run, and the run state
+-- machine calls back into world helpers defined later.
+local endRun
+local finishResults
+local startRun
+local beginRunning
 
 local function resolveHit(block, hitPos)
 	local localPos = block.CFrame:PointToObjectSpace(hitPos)
@@ -944,6 +1209,8 @@ local function breakBlock(block, info, player, profile)
 	profile.BagCount += 1
 	profile.OresMined += 1
 	profile.BlocksMined += 1
+	profile.RunBlocks += 1
+	profile.RunOres += 1
 
 	local center = block.Position
 	local color = block.Color
@@ -971,17 +1238,19 @@ local function breakBlock(block, info, player, profile)
 			),
 			"heart"
 		)
-	elseif blocksRemaining <= 0 then
+	end
+
+	if blocksRemaining <= 0 then
 		task.spawn(function()
-			if handleMountainCleared then
-				handleMountainCleared()
+			if endRun then
+				endRun("cleared")
 			end
 		end)
 	end
 end
 
 local function onMine(player, target, hitPos)
-	if rebuilding then
+	if phase ~= "Running" then
 		return
 	end
 	if typeof(target) ~= "Instance" or not target:IsA("BasePart") then
@@ -992,7 +1261,7 @@ local function onMine(player, target, hitPos)
 		return
 	end
 	local profile = profiles[player]
-	if not profile then
+	if not profile or not profile.InRun then
 		return
 	end
 
@@ -1050,66 +1319,211 @@ local function onMine(player, target, hitPos)
 	end
 end
 
-handleMountainCleared = function()
-	if rebuilding then
+-- Ends the current run (timer hit zero or the mountain was cleared). Bags are
+-- auto-sold so nothing is lost, the clear bonus is paid when relevant, and
+-- every participant gets a RunResults payload for the results screen.
+endRun = function(reason)
+	if phase ~= "Running" then
 		return
 	end
-	rebuilding = true
+	phase = "Results"
+	resultsEndsAt = os.clock() + Config.ResultsDuration
 
-	for _, player in ipairs(Players:GetPlayers()) do
-		local profile = profiles[player]
-		if profile then
-			profile.Coins += Config.ClearBonus
+	local diff = selectedDifficulty or Shared.Difficulties.Easy
+	local percent = 0
+	if blocksTotal > 0 then
+		percent = math.clamp((blocksTotal - blocksRemaining) / blocksTotal, 0, 1)
+	end
+	local clearBonus = (reason == "cleared") and Config.ClearBonus or 0
+	local anyAutoSold = false
+
+	local snapshot = {}
+	for player, profile in pairs(profiles) do
+		table.insert(snapshot, { player = player, profile = profile })
+	end
+
+	for _, entry in ipairs(snapshot) do
+		local player = entry.player
+		local profile = entry.profile
+		if profiles[player] == profile and profile.InRun then
+			local autoSold = 0
+			if profile.BagCount > 0 then
+				local baseValue = Shared.bagValue(profile.Bag)
+				if baseValue > 0 then
+					autoSold = orePayout(profile, baseValue)
+					profile.Coins += autoSold
+					profile.RunCash += autoSold
+					profile.Trips += 1
+					anyAutoSold = true
+				end
+				profile.Bag = {}
+				profile.BagCount = 0
+			end
+			if clearBonus > 0 then
+				profile.Coins += clearBonus
+				profile.RunCash += clearBonus
+			end
+
 			updateStats(player, profile)
 			saveProfile(player)
+
+			RunResultsEvent:FireClient(player, {
+				Reason = reason,
+				Difficulty = diff.Name,
+				DifficultyKey = diff.Key,
+				Multiplier = diff.Multiplier,
+				Cash = profile.RunCash,
+				Percent = percent * 100,
+				BlocksMined = profile.RunBlocks,
+				BlocksTotal = blocksTotal,
+				CharmBonus = profile.RunCharm or 0,
+				TimeBonus = runTimeBonus,
+				ClearBonus = clearBonus,
+				AutoSold = autoSold,
+				Duration = runDuration,
+			})
 		end
 	end
 
-	announce(
-		"MOUNTAIN CLEARED!",
-		string.format(
-			"Every miner earned $%d - a fresh mountain rises in %d seconds",
-			Config.ClearBonus,
-			Config.RebuildDelay
-		),
-		"clear"
-	)
+	if anyAutoSold then
+		triggerSmelt()
+	end
 
-	-- Send everyone back to camp before the mountain vanishes under their feet.
-	for _, player in ipairs(Players:GetPlayers()) do
-		if profiles[player] then
-			pcall(function()
-				player:LoadCharacter()
-			end)
+	updatePhaseAttributes()
+	updateLobbyBoard(true)
+
+	if reason == "cleared" then
+		announce(
+			"MOUNTAIN CLEARED!",
+			string.format("100%% destroyed! Every miner earned a $%d clear bonus.", Config.ClearBonus),
+			"cleared"
+		)
+	else
+		announce(
+			"TIME'S UP!",
+			string.format("%s run over - %.1f%% of the mountain destroyed!", diff.Name, percent * 100),
+			"timeup"
+		)
+	end
+end
+
+-- Called when the results screen is done (everyone returned or the timer ran
+-- out). Sends everyone to the lobby and grows a fresh mountain for the next run.
+finishResults = function()
+	if phase ~= "Results" then
+		return
+	end
+	phase = "Lobby"
+	selectedDifficulty = nil
+	runDuration = 0
+	runTimeBonus = 0
+	closeAllCases()
+
+	local snapshot = {}
+	for player, profile in pairs(profiles) do
+		table.insert(snapshot, { player = player, profile = profile })
+	end
+	for _, entry in ipairs(snapshot) do
+		local player = entry.player
+		local profile = entry.profile
+		if profiles[player] == profile then
+			clearRunFields(profile)
+			updateStats(player, profile)
+			ResultsCloseEvent:FireClient(player)
+			teleportToLobby(player)
 		end
 	end
-
-	task.wait(0.75)
-	local mountain = worldFolder:FindFirstChild("Mountain")
-	if mountain then
-		mountain:Destroy()
-	end
-	blockInfo = {}
-	blocksRemaining = 0
-	updateMountainAttributes()
-
-	task.wait(math.max(0.5, Config.RebuildDelay - 0.75))
 
 	currentRun += 1
 	heartFound = false
 	generateMountain(makeSeed())
-	rebuilding = false
+	updatePhaseAttributes()
+	updateLobbyBoard(true)
+	announce("LOBBY OPEN", "Roll the Mystery Case or pick a difficulty pad for the next run!", "new")
+end
 
-	announce("A FRESH MOUNTAIN RISES", "New ore veins and a new Mountain Heart. Grab your pickaxe!", "new")
+-- Starts a run from the lobby. The player who triggered the pad is the starter;
+-- their Time Boosts are consumed and added to this run's timer.
+startRun = function(player, difficultyKey)
+	if phase ~= "Lobby" then
+		notify(player, "Wait for the current run to finish.", "warn")
+		return
+	end
+	local diff = Shared.Difficulties[difficultyKey]
+	local starterProfile = profiles[player]
+	if not diff or not starterProfile then
+		return
+	end
+
+	local boosts = starterProfile.TimeBoosts or 0
+	runTimeBonus = boosts * 60
+	if boosts > 0 then
+		starterProfile.TimeBoosts = 0
+		updateStats(player, starterProfile)
+		saveProfile(player)
+	end
+
+	selectedDifficulty = diff
+	runDuration = diff.Seconds + runTimeBonus
+	phase = "Starting"
+	startEndsAt = 0 -- set after everyone is prepped and teleported (no countdown race)
+	closeAllCases()
+
+	local snapshot = {}
+	for p, prof in pairs(profiles) do
+		table.insert(snapshot, { player = p, profile = prof })
+	end
+	for _, entry in ipairs(snapshot) do
+		local p = entry.player
+		local prof = entry.profile
+		if profiles[p] == prof then
+			preparePlayerForRun(p, prof)
+			teleportToArena(p)
+		end
+	end
+
+	startEndsAt = os.clock() + Config.StartCountdown
+	updatePhaseAttributes()
+	ReplicatedStorage:SetAttribute("TimeLeft", Config.StartCountdown)
+	updateLobbyBoard(true)
+
+	local boostText = runTimeBonus > 0 and string.format(" (+%s time boost)", formatTime(runTimeBonus)) or ""
+	announce(
+		diff.Name .. " RUN STARTING",
+		string.format("%d minutes%s - get ready to dig!", diff.Minutes, boostText),
+		"start"
+	)
+end
+
+beginRunning = function()
+	if phase ~= "Starting" then
+		return
+	end
+	phase = "Running"
+	runEndsAt = os.clock() + runDuration
+	updatePhaseAttributes()
+	ReplicatedStorage:SetAttribute("TimeLeft", math.ceil(runDuration))
+	updateLobbyBoard(true)
+
+	local diff = selectedDifficulty or Shared.Difficulties.Easy
+	announce(
+		"RUN STARTED!",
+		string.format("%s run - %s on the clock. Mine, sell, upgrade!", diff.Name, formatTime(runDuration)),
+		"start"
+	)
 end
 
 local function claimSummit(player, profile)
+	if phase ~= "Running" or not profile.InRun then
+		return
+	end
 	if profile.SummitRun == currentRun then
 		return
 	end
 	profile.SummitRun = currentRun
 	profile.Summits += 1
 	profile.Coins += Config.SummitReward
+	profile.RunCash += Config.SummitReward
 	updateStats(player, profile)
 	saveProfile(player)
 
@@ -1232,6 +1646,7 @@ local function addBillboard(adornee, title, subtitle, width, accent, maxDistance
 	stroke.Parent = frame
 
 	local titleLabel = Instance.new("TextLabel")
+	titleLabel.Name = "Title"
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.Position = UDim2.new(0, 8, 0, 7)
 	titleLabel.Size = UDim2.new(1, -16, 0, 26)
@@ -1242,6 +1657,7 @@ local function addBillboard(adornee, title, subtitle, width, accent, maxDistance
 	titleLabel.Parent = frame
 
 	local subLabel = Instance.new("TextLabel")
+	subLabel.Name = "Subtitle"
 	subLabel.BackgroundTransparency = 1
 	subLabel.Position = UDim2.new(0, 8, 0, 32)
 	subLabel.Size = UDim2.new(1, -16, 0, 22)
@@ -1313,12 +1729,13 @@ local function buildEnvironment(parent)
 		CastShadow = false,
 	})
 
-	-- Invisible walls keep everyone in the playable valley.
+	-- Invisible walls keep everyone in the playable arena valley. The mountain
+	-- is 185 studs wide and reaches z = -132.5, so the arena is much larger now.
 	local wallColor = Color3.fromRGB(1, 1, 1)
 	newPart(parent, {
 		Name = "BoundaryWest",
-		Size = Vector3.new(4, 200, 236),
-		CFrame = CFrame.new(-87, 90, 12),
+		Size = Vector3.new(4, 220, 300),
+		CFrame = CFrame.new(-102, 100, -15),
 		Color = wallColor,
 		Transparency = 1,
 		CanQuery = false,
@@ -1328,8 +1745,8 @@ local function buildEnvironment(parent)
 	})
 	newPart(parent, {
 		Name = "BoundaryEast",
-		Size = Vector3.new(4, 200, 236),
-		CFrame = CFrame.new(87, 90, 12),
+		Size = Vector3.new(4, 220, 300),
+		CFrame = CFrame.new(102, 100, -15),
 		Color = wallColor,
 		Transparency = 1,
 		CanQuery = false,
@@ -1339,8 +1756,8 @@ local function buildEnvironment(parent)
 	})
 	newPart(parent, {
 		Name = "BoundaryNorth",
-		Size = Vector3.new(178, 200, 4),
-		CFrame = CFrame.new(0, 90, -92),
+		Size = Vector3.new(208, 220, 4),
+		CFrame = CFrame.new(0, 100, -160),
 		Color = wallColor,
 		Transparency = 1,
 		CanQuery = false,
@@ -1350,8 +1767,8 @@ local function buildEnvironment(parent)
 	})
 	newPart(parent, {
 		Name = "BoundarySouth",
-		Size = Vector3.new(178, 200, 4),
-		CFrame = CFrame.new(0, 90, 118),
+		Size = Vector3.new(208, 220, 4),
+		CFrame = CFrame.new(0, 100, 118),
 		Color = wallColor,
 		Transparency = 1,
 		CanQuery = false,
@@ -1392,21 +1809,6 @@ local function buildSpawn(folder)
 		CanCollide = false,
 		CastShadow = false,
 	})
-
-	-- Invisible SpawnLocation that points new campers at the mountain.
-	local spawnLocation = Instance.new("SpawnLocation")
-	spawnLocation.Name = "CampSpawn"
-	spawnLocation.Anchored = true
-	spawnLocation.Size = Vector3.new(10, 1, 10)
-	spawnLocation.CFrame = CFrame.lookAt(Vector3.new(0, 1.05, 93), Vector3.new(0, 1.05, 72))
-	spawnLocation.Transparency = 1
-	spawnLocation.CanCollide = false
-	spawnLocation.CanQuery = false
-	spawnLocation.CanTouch = false
-	spawnLocation.Neutral = true
-	spawnLocation.Duration = 0
-	spawnLocation.Enabled = true
-	spawnLocation.Parent = folder
 
 	-- Four lantern posts on the corners.
 	local corners = {
@@ -1535,7 +1937,7 @@ local function buildSmelter(folder)
 		makeAnchor(folder, Vector3.new(x - 1.6, 14.35, z - 1.2), "SmokeAnchor", Vector3.new(0.5, 0.5, 0.5))
 	local smoke = Instance.new("ParticleEmitter")
 	smoke.Name = "Smoke"
-	smoke.Rate = 7
+	smoke.Rate = 2 -- idle wisp; triggerSmelt() cranks this up when ore is sold
 	smoke.Lifetime = NumberRange.new(1.8, 3.2)
 	smoke.Speed = NumberRange.new(2.5, 4.5)
 	smoke.SpreadAngle = Vector2.new(10, 10)
@@ -1552,6 +1954,14 @@ local function buildSmelter(folder)
 	smoke.Color = ColorSequence.new(Color3.fromRGB(214, 218, 228))
 	smoke.LightInfluence = 0.6
 	smoke.Parent = smokeAnchor
+
+	smelterFx = {
+		smoke = smoke,
+		fireLight = fireLight,
+		fire = fire,
+		chimneyPos = Vector3.new(x - 1.6, 14.4, z - 1.2),
+		smeltUntil = 0,
+	}
 
 	-- A little glowing selling grate in front of the furnace.
 	newPart(folder, {
@@ -2288,6 +2698,320 @@ local function buildScenery(parent)
 	end
 end
 
+local function buildLobby(folder)
+	local lobby = Shared.Lobby
+	local cx, cz = lobby.Center.X, lobby.Center.Z
+	local rng = Random.new(4242)
+	local gold = Color3.fromRGB(255, 196, 70)
+	local purple = Color3.fromRGB(186, 100, 255)
+
+	-- Round stone plaza with a gold rim.
+	cylinder(folder, Vector3.new(cx, 0.5, cz), 1.0, 60, Color3.fromRGB(88, 94, 112), Enum.Material.Slate, UPRIGHT)
+	cylinder(folder, Vector3.new(cx, 1.01, cz), 0.04, 58, gold, Enum.Material.Metal, UPRIGHT, { CanCollide = false })
+	cylinder(
+		folder,
+		Vector3.new(cx, 1.03, cz),
+		0.04,
+		55,
+		Color3.fromRGB(104, 110, 128),
+		Enum.Material.Slate,
+		UPRIGHT,
+		{ CanCollide = false }
+	)
+
+	local caseX, caseZ = lobby.Case.X, lobby.Case.Z
+
+	-- Glowing case circle: step inside to open the Mystery Case UI.
+	cylinder(folder, Vector3.new(caseX, 1.07, caseZ), 0.04, 14, purple, Enum.Material.Neon, UPRIGHT, {
+		CanCollide = false,
+		CastShadow = false,
+	})
+	cylinder(
+		folder,
+		Vector3.new(caseX, 1.09, caseZ),
+		0.04,
+		12.4,
+		Color3.fromRGB(34, 30, 50),
+		Enum.Material.Slate,
+		UPRIGHT,
+		{
+			CanCollide = false,
+		}
+	)
+	for i = 0, 3 do
+		local angle = i * math.pi * 0.5 + math.pi * 0.25
+		cylinder(
+			folder,
+			Vector3.new(caseX + math.cos(angle) * 6.9, 1.55, caseZ + math.sin(angle) * 6.9),
+			0.9,
+			0.32,
+			purple,
+			Enum.Material.Neon,
+			UPRIGHT,
+			{ CastShadow = false }
+		)
+	end
+
+	-- The Mystery Case itself: dark metal base, gold lid, glowing lock and interior.
+	newPart(folder, {
+		Name = "CaseBase",
+		Size = Vector3.new(3.4, 2.0, 2.4),
+		CFrame = CFrame.new(caseX, 2.15, caseZ),
+		Color = Color3.fromRGB(48, 50, 64),
+		Material = Enum.Material.Metal,
+	})
+	caseLidClosed = CFrame.new(caseX, 3.5, caseZ)
+	caseLidOpen = CFrame.new(caseX, 3.15, caseZ - 1.25) * CFrame.Angles(math.rad(-70), 0, 0) * CFrame.new(0, 0.35, 1.25)
+	caseLid = newPart(folder, {
+		Name = "CaseLid",
+		Size = Vector3.new(3.5, 0.7, 2.5),
+		CFrame = caseLidClosed,
+		Color = gold,
+		Material = Enum.Material.Metal,
+	})
+	caseLidIsOpen = false
+
+	for _, sx in ipairs({ -1, 1 }) do
+		for _, sz in ipairs({ -1, 1 }) do
+			newPart(folder, {
+				Name = "CaseTrim",
+				Size = Vector3.new(0.28, 2.05, 0.28),
+				CFrame = CFrame.new(caseX + sx * 1.62, 2.15, caseZ + sz * 1.12),
+				Color = gold,
+				Material = Enum.Material.Metal,
+			})
+		end
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		newPart(folder, {
+			Name = "CaseHandle",
+			Size = Vector3.new(0.25, 0.5, 1.0),
+			CFrame = CFrame.new(caseX + sx * 1.82, 2.3, caseZ),
+			Color = Color3.fromRGB(38, 40, 52),
+			Material = Enum.Material.Metal,
+		})
+	end
+	newPart(folder, {
+		Name = "CaseLock",
+		Size = Vector3.new(0.9, 0.9, 0.22),
+		CFrame = CFrame.new(caseX, 2.55, caseZ + 1.25),
+		Color = Color3.fromRGB(110, 225, 255),
+		Material = Enum.Material.Neon,
+		CastShadow = false,
+	})
+	newPart(folder, {
+		Name = "CaseLockCore",
+		Size = Vector3.new(0.34, 0.34, 0.26),
+		CFrame = CFrame.new(caseX, 2.55, caseZ + 1.26),
+		Color = Color3.fromRGB(255, 255, 255),
+		Material = Enum.Material.Neon,
+		CastShadow = false,
+	})
+	local glow = newPart(folder, {
+		Name = "CaseGlow",
+		Size = Vector3.new(2.8, 0.2, 1.8),
+		CFrame = CFrame.new(caseX, 3.18, caseZ),
+		Color = Color3.fromRGB(255, 224, 130),
+		Material = Enum.Material.Neon,
+		CastShadow = false,
+	})
+	local glowLight = Instance.new("PointLight")
+	glowLight.Color = Color3.fromRGB(255, 210, 110)
+	glowLight.Range = 14
+	glowLight.Brightness = 2.5
+	glowLight.Shadows = false
+	glowLight.Parent = glow
+
+	local caseSignAnchor = makeAnchor(folder, Vector3.new(caseX, 8.4, caseZ), "CaseSignAnchor")
+	addBillboard(caseSignAnchor, "MYSTERY CASE", "Step into the circle - $150 per roll", 290, purple, 150)
+
+	-- Three difficulty pads: Easy 30:00, Medium 20:00, Hard 15:00.
+	for _, key in ipairs(Shared.DifficultyOrder) do
+		local diff = Shared.Difficulties[key]
+		local pad = lobby.Pads[key]
+		cylinder(folder, Vector3.new(pad.X, 1.07, pad.Z), 0.04, 6.6, diff.Color, Enum.Material.Neon, UPRIGHT, {
+			CanCollide = false,
+			CastShadow = false,
+		})
+		cylinder(
+			folder,
+			Vector3.new(pad.X, 1.09, pad.Z),
+			0.04,
+			5.6,
+			Color3.fromRGB(30, 28, 44),
+			Enum.Material.Slate,
+			UPRIGHT,
+			{
+				CanCollide = false,
+			}
+		)
+		local promptAnchor = makeAnchor(folder, Vector3.new(pad.X, 3.2, pad.Z), diff.Name .. "PadPromptAnchor")
+		difficultyPrompts[key] = makePrompt(promptAnchor, key .. " Run (" .. diff.Minutes .. ":00)", "Start Run", 9)
+		local signAnchor = makeAnchor(folder, Vector3.new(pad.X, 6.4, pad.Z), diff.Name .. "PadSignAnchor")
+		addBillboard(
+			signAnchor,
+			diff.Name .. " - " .. diff.Minutes .. ":00",
+			string.format("%sx cash - %s", diff.Multiplier, diff.Blurb),
+			220,
+			diff.Color,
+			110
+		)
+	end
+
+	-- Big lobby board with a live status line.
+	local boardZ = 164
+	for _, side in ipairs({ -1, 1 }) do
+		newPart(folder, {
+			Name = "LobbyBoardPost",
+			Size = Vector3.new(0.6, 7.2, 0.6),
+			CFrame = CFrame.new(cx + side * 7.4, 4.6, boardZ),
+			Color = Color3.fromRGB(92, 64, 42),
+			Material = Enum.Material.Wood,
+		})
+	end
+	newPart(folder, {
+		Name = "LobbyBoard",
+		Size = Vector3.new(15.4, 5.2, 0.5),
+		CFrame = CFrame.new(cx, 7.4, boardZ),
+		Color = Color3.fromRGB(30, 28, 44),
+		Material = Enum.Material.Slate,
+	})
+	for _, trimY in ipairs({ 10.0, 4.8 }) do
+		newPart(folder, {
+			Name = "LobbyBoardTrim",
+			Size = Vector3.new(15.8, 0.25, 0.6),
+			CFrame = CFrame.new(cx, trimY, boardZ),
+			Color = gold,
+			Material = Enum.Material.Neon,
+			CastShadow = false,
+		})
+	end
+	local boardAnchor = makeAnchor(folder, Vector3.new(cx, 7.4, boardZ + 1.2), "LobbyBoardSignAnchor")
+	local boardGui =
+		addBillboard(boardAnchor, "MINE A MOUNTAIN", "Pick a difficulty pad to start a run", 430, gold, 220)
+	local boardCard = boardGui:FindFirstChild("Card")
+	lobbyBoardSubtitle = boardCard and boardCard:FindFirstChild("Subtitle") or nil
+
+	-- Spawn pad and the only SpawnLocation (players are teleported to the arena
+	-- camp when a run starts and back here when it ends).
+	cylinder(folder, Vector3.new(cx, 1.07, 206), 0.04, 10.6, gold, Enum.Material.Metal, UPRIGHT, { CanCollide = false })
+	cylinder(
+		folder,
+		Vector3.new(cx, 1.09, 206),
+		0.04,
+		9.6,
+		Color3.fromRGB(112, 120, 140),
+		Enum.Material.Slate,
+		UPRIGHT,
+		{
+			CanCollide = false,
+		}
+	)
+	local spawnLocation = Instance.new("SpawnLocation")
+	spawnLocation.Name = "LobbySpawn"
+	spawnLocation.Anchored = true
+	spawnLocation.Size = Vector3.new(8, 1, 8)
+	spawnLocation.CFrame = CFrame.lookAt(Vector3.new(cx, 1.5, 206), Vector3.new(cx, 1.5, 190))
+	spawnLocation.Transparency = 1
+	spawnLocation.CanCollide = false
+	spawnLocation.CanQuery = false
+	spawnLocation.CanTouch = false
+	spawnLocation.Neutral = true
+	spawnLocation.Duration = 0
+	spawnLocation.Enabled = true
+	spawnLocation.Parent = folder
+
+	-- Lantern posts around the plaza.
+	local lanternSpots = {
+		Vector3.new(-20, 0, 170),
+		Vector3.new(20, 0, 170),
+		Vector3.new(-20, 0, 210),
+		Vector3.new(20, 0, 210),
+	}
+	for index, spot in ipairs(lanternSpots) do
+		newPart(folder, {
+			Name = "LobbyPost",
+			Size = Vector3.new(0.5, 4.2, 0.5),
+			CFrame = CFrame.new(spot.X, 3.1, spot.Z),
+			Color = Color3.fromRGB(92, 64, 42),
+			Material = Enum.Material.Wood,
+		})
+		local lantern = newPart(folder, {
+			Name = "LobbyLantern",
+			Size = Vector3.new(0.85, 0.85, 0.85),
+			CFrame = CFrame.new(spot.X, 5.35, spot.Z),
+			Color = Color3.fromRGB(255, 200, 110),
+			Material = Enum.Material.Neon,
+			CastShadow = false,
+		})
+		newPart(folder, {
+			Name = "LobbyLanternCap",
+			Size = Vector3.new(1.05, 0.2, 1.05),
+			CFrame = CFrame.new(spot.X, 5.87, spot.Z),
+			Color = Color3.fromRGB(44, 44, 54),
+			Material = Enum.Material.Slate,
+		})
+		if index >= 3 then
+			local light = Instance.new("PointLight")
+			light.Color = Color3.fromRGB(255, 186, 110)
+			light.Range = 20
+			light.Brightness = 1.6
+			light.Shadows = false
+			light.Parent = lantern
+		end
+	end
+
+	-- Corner trees and invisible walls around the lobby.
+	for _, spot in ipairs({ { -29, 163 }, { 29, 163 }, { -29, 221 }, { 29, 221 } }) do
+		buildTree(folder, spot[1], spot[2], 0.95, rng)
+	end
+	local wallColor = Color3.fromRGB(1, 1, 1)
+	newPart(folder, {
+		Name = "LobbyWallWest",
+		Size = Vector3.new(4, 120, 80),
+		CFrame = CFrame.new(-34, 60, 196),
+		Color = wallColor,
+		Transparency = 1,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+		Material = Enum.Material.SmoothPlastic,
+	})
+	newPart(folder, {
+		Name = "LobbyWallEast",
+		Size = Vector3.new(4, 120, 80),
+		CFrame = CFrame.new(34, 60, 196),
+		Color = wallColor,
+		Transparency = 1,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+		Material = Enum.Material.SmoothPlastic,
+	})
+	newPart(folder, {
+		Name = "LobbyWallNorth",
+		Size = Vector3.new(72, 120, 4),
+		CFrame = CFrame.new(0, 60, 158),
+		Color = wallColor,
+		Transparency = 1,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+		Material = Enum.Material.SmoothPlastic,
+	})
+	newPart(folder, {
+		Name = "LobbyWallSouth",
+		Size = Vector3.new(72, 120, 4),
+		CFrame = CFrame.new(0, 60, 234),
+		Color = wallColor,
+		Transparency = 1,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+		Material = Enum.Material.SmoothPlastic,
+	})
+end
+
 local function buildSummit(folder)
 	local sx, sz = CX, CZ
 	local topY = Peak * B
@@ -2394,6 +3118,10 @@ local function buildWorld()
 	summit.Name = "Summit"
 	summit.Parent = root
 
+	local lobby = Instance.new("Folder")
+	lobby.Name = "Lobby"
+	lobby.Parent = root
+
 	buildLighting()
 	buildEnvironment(environment)
 	buildSpawn(camp)
@@ -2406,6 +3134,7 @@ local function buildWorld()
 	buildCampfire(camp)
 	buildTrail(camp)
 	buildScenery(scenery)
+	buildLobby(lobby)
 	buildSummit(summit)
 
 	return root
@@ -2419,6 +3148,8 @@ currentRun = 1
 heartFound = false
 worldFolder = buildWorld()
 generateMountain(makeSeed())
+updatePhaseAttributes()
+updateLobbyBoard(true)
 
 -- ===========================================================================
 -- Prompts
@@ -2427,6 +3158,10 @@ generateMountain(makeSeed())
 stationPrompts.Smelter.Triggered:Connect(function(player)
 	local profile = profiles[player]
 	if not profile then
+		return
+	end
+	if phase ~= "Running" or not profile.InRun then
+		notify(player, "The Smelter only runs during a mining run.", "warn")
 		return
 	end
 	if profile.BagCount > 0 then
@@ -2454,13 +3189,94 @@ stationPrompts.Boots.Triggered:Connect(function(player)
 	end
 end)
 
+for key, prompt in pairs(difficultyPrompts) do
+	prompt.Triggered:Connect(function(player)
+		if profiles[player] then
+			startRun(player, key)
+		end
+	end)
+end
+
 -- ===========================================================================
--- Player lifecycle
+-- Remotes
 -- ===========================================================================
 
 MineEvent.OnServerEvent:Connect(function(player, target, hitPos)
 	onMine(player, target, hitPos)
 end)
+
+CaseRollEvent.OnServerEvent:Connect(function(player)
+	local profile = profiles[player]
+	if not profile then
+		return
+	end
+	if phase ~= "Lobby" and phase ~= "Results" then
+		notify(player, "The Mystery Case only works in the lobby.", "warn")
+		return
+	end
+	if not caseInside[player] then
+		notify(player, "Step into the glowing circle to use the Mystery Case.", "warn")
+		return
+	end
+	local now = os.clock()
+	if now - (lastRoll[player] or 0) < 0.5 then
+		return
+	end
+	local cost = Shared.Case.RollCost
+	if profile.Coins < cost then
+		notify(player, string.format("Need $%d to roll the case (you have $%d).", cost, profile.Coins), "warn")
+		return
+	end
+
+	lastRoll[player] = now
+	profile.Coins -= cost
+	local reward = pickCaseReward()
+	if reward.Kind == "cash" then
+		profile.Coins += reward.Amount
+	elseif reward.Kind == "charm" then
+		profile.Charms = math.min(99, (profile.Charms or 0) + reward.Amount)
+	elseif reward.Kind == "time" then
+		-- Each Time Boost is one +60s boost for the next run the player starts.
+		profile.TimeBoosts = math.min(99, (profile.TimeBoosts or 0) + 1)
+	end
+	updateStats(player, profile)
+	saveProfile(player)
+
+	CaseResultEvent:FireClient(player, {
+		Key = reward.Key,
+		Name = reward.Name,
+		Kind = reward.Kind,
+		Amount = reward.Amount,
+		Blurb = reward.Blurb,
+		Color = reward.Color,
+		Coins = profile.Coins,
+		Charms = profile.Charms,
+		TimeBoosts = profile.TimeBoosts,
+	})
+	FXEvent:FireAllClients({
+		Kind = "CaseBurst",
+		Position = Shared.Lobby.Case + Vector3.new(0, 4, 0),
+		Color = reward.Color,
+	})
+end)
+
+ReturnToLobbyEvent.OnServerEvent:Connect(function(player)
+	local profile = profiles[player]
+	if not profile then
+		return
+	end
+	if phase == "Results" and profile.InRun then
+		profile.Returned = true
+		teleportToLobby(player)
+		if allReturned() then
+			finishResults()
+		end
+	end
+end)
+
+-- ===========================================================================
+-- Player lifecycle
+-- ===========================================================================
 
 local function onCharacterAdded(player, character)
 	local profile = profiles[player]
@@ -2479,6 +3295,14 @@ local function onCharacterAdded(player, character)
 
 		applyBoots(player, profile)
 		givePickaxe(player, profile, true)
+
+		-- SpawnLocation lives in the lobby; move the character to the arena
+		-- camp whenever a run is starting or running.
+		if (phase == "Starting" or phase == "Running") and profile.InRun then
+			teleportCharacter(player, ARENA_SPAWN_CF)
+		else
+			teleportCharacter(player, LOBBY_SPAWN_CF)
+		end
 
 		local function scheduleRespawn()
 			task.delay(2, function()
@@ -2510,6 +3334,15 @@ local function onPlayerAdded(player)
 	end
 
 	profiles[player] = profile
+
+	-- Joining mid-run puts you straight into the action; otherwise you start
+	-- in the lobby.
+	if phase == "Starting" or phase == "Running" then
+		preparePlayerForRun(player, profile)
+	else
+		clearRunFields(profile)
+		profile.Returned = true
+	end
 
 	local leaderstats = Instance.new("Folder")
 	leaderstats.Name = "leaderstats"
@@ -2553,6 +3386,9 @@ local function onPlayerRemoving(player)
 	loading[player] = nil
 	lastMine[player] = nil
 	lastWarn[player] = nil
+	lastRoll[player] = nil
+	caseInside[player] = nil
+	updateCaseLid()
 	local tween = swingTweens[player]
 	if tween then
 		tween:Cancel()
@@ -2580,48 +3416,97 @@ end)
 -- Background loops
 -- ===========================================================================
 
--- Auto-sell at the Smelter and summit claims.
+-- Run timer, phase transitions, smelter smoke, auto-sell, summit claims and
+-- the lobby case circle all run from this one 0.2s heartbeat.
 task.spawn(function()
 	while true do
-		task.wait(0.25)
-		if not rebuilding then
-			local smelterPos = Shared.Locations.Smelter
-			local summitLoc = Shared.Locations.Summit
-			local summitTop = Peak * B
+		task.wait(0.2)
+		local now = os.clock()
 
-			local snapshot = {}
-			for player, profile in pairs(profiles) do
-				table.insert(snapshot, { player = player, profile = profile })
+		if phase == "Starting" then
+			if startEndsAt > 0 then
+				ReplicatedStorage:SetAttribute("TimeLeft", math.max(0, math.ceil(startEndsAt - now)))
+				if now >= startEndsAt then
+					beginRunning()
+				end
 			end
+		elseif phase == "Running" then
+			local left = math.max(0, runEndsAt - now)
+			ReplicatedStorage:SetAttribute("TimeLeft", math.ceil(left))
+			if left <= 0 then
+				endRun("time")
+			end
+		elseif phase == "Results" then
+			if now >= resultsEndsAt or allReturned() then
+				finishResults()
+			end
+		end
 
-			for _, entry in ipairs(snapshot) do
-				local player = entry.player
-				local profile = entry.profile
-				if profiles[player] == profile then
-					local character = player.Character
-					local root = character and character:FindFirstChild("HumanoidRootPart")
-					local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-					if root and humanoid and humanoid.Health > 0 then
-						local position = root.Position
+		-- Smelter smoke settles back to its idle wisp after a sale.
+		if smelterFx and smelterFx.smeltUntil > 0 and now >= smelterFx.smeltUntil then
+			smelterFx.smeltUntil = 0
+			smelterFx.smoke.Rate = 2
+			smelterFx.fireLight.Brightness = 3
+			smelterFx.fireLight.Range = 20
+		end
 
-						if profile.BagCount > 0 then
-							if
-								inXZRadius(position, smelterPos, Config.SellRadius)
-								and math.abs(position.Y - smelterPos.Y) < 14
-							then
-								sellOre(player, profile)
-							end
+		local smelterPos = Shared.Locations.Smelter
+		local summitLoc = Shared.Locations.Summit
+		local summitTop = Peak * B
+		local casePos = Shared.Lobby.Case
+		local caseRadius = Shared.Lobby.CaseRadius
+
+		local snapshot = {}
+		for player, profile in pairs(profiles) do
+			table.insert(snapshot, { player = player, profile = profile })
+		end
+
+		for _, entry in ipairs(snapshot) do
+			local player = entry.player
+			local profile = entry.profile
+			if profiles[player] == profile then
+				local character = player.Character
+				local root = character and character:FindFirstChild("HumanoidRootPart")
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+				if root and humanoid and humanoid.Health > 0 then
+					local position = root.Position
+
+					if phase == "Running" and profile.InRun then
+						if
+							profile.BagCount > 0
+							and inXZRadius(position, smelterPos, Config.SellRadius)
+							and math.abs(position.Y - smelterPos.Y) < 14
+						then
+							sellOre(player, profile)
 						end
 
-						if profile.SummitRun ~= currentRun and position.Y >= summitTop - 1.5 then
-							if inXZRadius(position, summitLoc, Config.SummitRadius) then
-								claimSummit(player, profile)
-							end
+						if
+							profile.SummitRun ~= currentRun
+							and position.Y >= summitTop - 1.5
+							and inXZRadius(position, summitLoc, Config.SummitRadius)
+						then
+							claimSummit(player, profile)
 						end
+					end
+
+					local canUseCase = phase == "Lobby" or phase == "Results"
+					local inside = canUseCase
+						and inXZRadius(position, casePos, caseRadius)
+						and math.abs(position.Y - casePos.Y) < 8
+					if inside and not caseInside[player] then
+						caseInside[player] = true
+						CaseOpenEvent:FireClient(player)
+						updateCaseLid()
+					elseif not inside and caseInside[player] then
+						caseInside[player] = nil
+						CaseCloseEvent:FireClient(player)
+						updateCaseLid()
 					end
 				end
 			end
 		end
+
+		updateLobbyBoard(false)
 	end
 end)
 

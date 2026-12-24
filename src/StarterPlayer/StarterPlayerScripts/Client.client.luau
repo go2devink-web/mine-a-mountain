@@ -28,6 +28,13 @@ local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local MineEvent = remotes:WaitForChild("MineBlock")
 local FXEvent = remotes:WaitForChild("FX")
 local NotifyEvent = remotes:WaitForChild("Notify")
+local CaseRollEvent = remotes:WaitForChild("CaseRoll")
+local CaseOpenEvent = remotes:WaitForChild("CaseOpen")
+local CaseCloseEvent = remotes:WaitForChild("CaseClose")
+local CaseResultEvent = remotes:WaitForChild("CaseResult")
+local RunResultsEvent = remotes:WaitForChild("RunResults")
+local ResultsCloseEvent = remotes:WaitForChild("ResultsClose")
+local ReturnToLobbyEvent = remotes:WaitForChild("ReturnToLobby")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -72,6 +79,9 @@ local BANNER_STYLES = {
 	summit = { color = COLORS.gold, pitch = 1.0 },
 	heart = { color = COLORS.pink, pitch = 0.8 },
 	clear = { color = COLORS.green, pitch = 1.05 },
+	cleared = { color = COLORS.green, pitch = 1.05 },
+	timeup = { color = COLORS.red, pitch = 0.72 },
+	start = { color = COLORS.gold, pitch = 1.1 },
 	new = { color = COLORS.cyan, pitch = 1.2 },
 }
 
@@ -113,6 +123,20 @@ local function formatNumber(value)
 		formatted = "-" .. formatted
 	end
 	return formatted
+end
+
+local function colorToHex(color)
+	return string.format(
+		"#%02X%02X%02X",
+		math.clamp(math.floor(color.R * 255 + 0.5), 0, 255),
+		math.clamp(math.floor(color.G * 255 + 0.5), 0, 255),
+		math.clamp(math.floor(color.B * 255 + 0.5), 0, 255)
+	)
+end
+
+local function formatTime(seconds)
+	seconds = math.max(0, math.floor(seconds or 0))
+	return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
 end
 
 local function playSound(soundId, volume, pitch)
@@ -334,6 +358,56 @@ local heartLabel = new("TextLabel", {
 	Text = "Heart: hidden",
 }, progressPanel)
 addTextConstraint(heartLabel, 11, 8)
+
+-- Top-centre: run timer / lobby status pill.
+local timerPill = new("Frame", {
+	Name = "TimerPill",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 14),
+	Size = UDim2.new(0, 150, 0, 58),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.1,
+	BorderSizePixel = 0,
+}, hud)
+addCorner(timerPill, 16)
+local timerStroke = addStroke(timerPill, COLORS.cyan, 1.5, 0.35)
+
+local timerTitle = new("TextLabel", {
+	Name = "TimerTitle",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 8, 0, 6),
+	Size = UDim2.new(1, -16, 0, 13),
+	Font = Enum.Font.GothamBold,
+	TextSize = 10,
+	TextColor3 = COLORS.cyan,
+	Text = "LOBBY",
+}, timerPill)
+
+local timerValue = new("TextLabel", {
+	Name = "TimerValue",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 8, 0, 18),
+	Size = UDim2.new(1, -16, 0, 26),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 24,
+	TextScaled = true,
+	TextColor3 = COLORS.white,
+	Text = "READY",
+}, timerPill)
+addTextConstraint(timerValue, 24, 16)
+
+local timerSub = new("TextLabel", {
+	Name = "TimerSub",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 8, 0, 43),
+	Size = UDim2.new(1, -16, 0, 11),
+	Font = Enum.Font.Gotham,
+	TextSize = 9,
+	TextScaled = true,
+	TextColor3 = COLORS.muted,
+	Text = "Pick a difficulty pad",
+}, timerPill)
+addTextConstraint(timerSub, 9, 7)
 
 local helpButton = new("TextButton", {
 	Name = "HelpButton",
@@ -874,25 +948,25 @@ else
 	mineRowText = '<font color="#FFBE50"><b>MINE</b></font>  Hold left click on any mountain block within reach.'
 end
 
-addHelpRow(mineRowText, 1)
 addHelpRow(
-	'<font color="#78EB96"><b>SELL</b></font>  Walk up to the Ore Smelter at camp. Your ore sells automatically.',
-	2
+	'<font color="#C892FF"><b>LOBBY</b></font>  Step into the glowing circle to roll the Mystery Case, or use a difficulty pad to start a run.',
+	1
 )
+addHelpRow(mineRowText, 2)
 addHelpRow(
-	'<font color="#FFBE50"><b>UPGRADE</b></font>  Visit the Pickaxe Forge, Backpack Tent and Boots Stand around camp.',
+	'<font color="#78EB96"><b>SELL</b></font>  Walk up to the Ore Smelter at camp. It smokes and sells your ore automatically.',
 	3
 )
 addHelpRow(
-	'<font color="#6EE1FF"><b>SUMMIT</b></font>  Climb the mountain to the glowing flag for +$150, once per mountain.',
+	'<font color="#FFBE50"><b>UPGRADE</b></font>  Start with a Wooden Pickaxe. Buy Stone, Iron, Gold, Crystal and Diamond at the Forge, plus bigger backpacks and boots at camp.',
 	4
 )
 addHelpRow(
-	'<font color="#FF70A4"><b>MOUNTAIN HEART</b></font>  A legendary block worth $1,500, buried deep in the mountain\'s core.',
+	'<font color="#6EE1FF"><b>TIMER</b></font>  Easy 30:00, Medium 20:00, Hard 15:00. When time runs out, your results show the cash you earned and the % of the mountain you destroyed.',
 	5
 )
 addHelpRow(
-	'<font color="#78EB96"><b>CLEAR THE MOUNTAIN</b></font>  Mine every last block for +$500 and a fresh mountain to dig.',
+	'<font color="#FF70A4"><b>SUMMIT &amp; HEART</b></font>  Climb to the summit flag for +$150. Find the Mountain Heart for $1,500.',
 	6
 )
 
@@ -905,7 +979,7 @@ local modalFootnote = new("TextLabel", {
 	TextSize = 12,
 	TextColor3 = COLORS.muted,
 	TextWrapped = true,
-	Text = "First upgrades: Iron Pickaxe $150  |  Leather Pack $100  |  Climber's Boots $120",
+	Text = "Mystery Case: $150 per roll - Cash, More Cash, A Lot of Cash, Lucky Charm (+25% next run) or Time Boost (+60s next run).",
 	ZIndex = 42,
 }, modalCard)
 
@@ -925,6 +999,516 @@ local modalButton = new("TextButton", {
 }, modalCard)
 addCorner(modalButton, 12)
 addStroke(modalButton, COLORS.white, 1.5, 0.55)
+
+-- ===========================================================================
+-- Results overlay (shown when a run ends)
+-- ===========================================================================
+
+local resultsOverlay = new("Frame", {
+	Name = "ResultsOverlay",
+	Size = UDim2.new(1, 0, 1, 0),
+	BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+	BackgroundTransparency = 0.45,
+	BorderSizePixel = 0,
+	Visible = false,
+	Active = true,
+	ZIndex = 46,
+}, hud)
+
+local resultsCard = new("Frame", {
+	Name = "ResultsCard",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0, 560, 0, 500),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.02,
+	BorderSizePixel = 0,
+	ZIndex = 47,
+}, resultsOverlay)
+addCorner(resultsCard, 22)
+local resultsStroke = addStroke(resultsCard, COLORS.gold, 1.8, 0.3)
+
+local resultsTitle = new("TextLabel", {
+	Name = "ResultsTitle",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 20, 0, 10),
+	Size = UDim2.new(1, -40, 0, 30),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 28,
+	TextScaled = true,
+	TextColor3 = COLORS.gold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "RUN COMPLETE!",
+	ZIndex = 48,
+}, resultsCard)
+addTextConstraint(resultsTitle, 28, 18)
+
+local resultsSubtitle = new("TextLabel", {
+	Name = "ResultsSubtitle",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 20, 0, 42),
+	Size = UDim2.new(1, -40, 0, 16),
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextScaled = true,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "EASY RUN - 30:00",
+	ZIndex = 48,
+}, resultsCard)
+addTextConstraint(resultsSubtitle, 12, 8)
+
+local resultsBody = new("ScrollingFrame", {
+	Name = "ResultsBody",
+	Position = UDim2.new(0, 20, 0, 64),
+	Size = UDim2.new(1, -40, 1, -70),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollBarThickness = 3,
+	ScrollBarImageColor3 = COLORS.gold,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	ZIndex = 48,
+}, resultsCard)
+new("UIListLayout", {
+	FillDirection = Enum.FillDirection.Vertical,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Padding = UDim.new(0, 8),
+}, resultsBody)
+
+local resultsCashCard = new("Frame", {
+	Size = UDim2.new(1, -8, 0, 84),
+	BackgroundColor3 = COLORS.row,
+	BackgroundTransparency = 0.35,
+	BorderSizePixel = 0,
+	LayoutOrder = 1,
+	ZIndex = 49,
+}, resultsBody)
+addCorner(resultsCashCard, 14)
+new("TextLabel", {
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 8),
+	Size = UDim2.new(1, -32, 0, 14),
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "CASH EARNED THIS RUN",
+	ZIndex = 50,
+}, resultsCashCard)
+local resultsCash = new("TextLabel", {
+	Name = "ResultsCash",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 24),
+	Size = UDim2.new(1, -32, 0, 48),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 40,
+	TextScaled = true,
+	TextColor3 = COLORS.green,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "+$0",
+	ZIndex = 50,
+}, resultsCashCard)
+addTextConstraint(resultsCash, 40, 24)
+
+local resultsPercentCard = new("Frame", {
+	Size = UDim2.new(1, -8, 0, 84),
+	BackgroundColor3 = COLORS.row,
+	BackgroundTransparency = 0.35,
+	BorderSizePixel = 0,
+	LayoutOrder = 2,
+	ZIndex = 49,
+}, resultsBody)
+addCorner(resultsPercentCard, 14)
+new("TextLabel", {
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 8),
+	Size = UDim2.new(1, -32, 0, 14),
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "MOUNTAIN DESTROYED",
+	ZIndex = 50,
+}, resultsPercentCard)
+local resultsPercent = new("TextLabel", {
+	Name = "ResultsPercent",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 22),
+	Size = UDim2.new(0.5, -16, 0, 38),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 32,
+	TextScaled = true,
+	TextColor3 = COLORS.cyan,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "0.0%",
+	ZIndex = 50,
+}, resultsPercentCard)
+addTextConstraint(resultsPercent, 32, 20)
+local resultsPercentBarBg = new("Frame", {
+	Position = UDim2.new(0, 16, 0, 66),
+	Size = UDim2.new(1, -32, 0, 8),
+	BackgroundColor3 = Color3.fromRGB(12, 12, 20),
+	BackgroundTransparency = 0.15,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+	ZIndex = 50,
+}, resultsPercentCard)
+addCorner(resultsPercentBarBg, 4)
+local resultsPercentFill = new("Frame", {
+	Size = UDim2.new(0, 0, 1, 0),
+	BackgroundColor3 = COLORS.cyan,
+	BorderSizePixel = 0,
+	ZIndex = 51,
+}, resultsPercentBarBg)
+addCorner(resultsPercentFill, 4)
+
+local resultsBreakdown = new("TextLabel", {
+	Name = "ResultsBreakdown",
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, -8, 0, 120),
+	Font = Enum.Font.Gotham,
+	TextSize = 13,
+	TextColor3 = COLORS.text,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextWrapped = true,
+	Text = "",
+	LayoutOrder = 3,
+	ZIndex = 49,
+}, resultsBody)
+
+local resultsButton = new("TextButton", {
+	Name = "ResultsButton",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -18),
+	Size = UDim2.new(1, -40, 0, 44),
+	BackgroundColor3 = COLORS.gold,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 15,
+	TextScaled = true,
+	TextColor3 = COLORS.ink,
+	Text = "COLLECT & RETURN TO LOBBY",
+	ZIndex = 48,
+}, resultsCard)
+addCorner(resultsButton, 12)
+addStroke(resultsButton, COLORS.white, 1.5, 0.55)
+addTextConstraint(resultsButton, 15, 11)
+
+-- ===========================================================================
+-- Mystery Case overlay (opens when standing in the lobby circle)
+-- ===========================================================================
+
+local caseOverlay = new("Frame", {
+	Name = "CaseOverlay",
+	Size = UDim2.new(1, 0, 1, 0),
+	BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+	BackgroundTransparency = 0.45,
+	BorderSizePixel = 0,
+	Visible = false,
+	Active = true,
+	ZIndex = 44,
+}, hud)
+
+local caseCard = new("Frame", {
+	Name = "CaseCard",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0, 620, 0, 540),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.02,
+	BorderSizePixel = 0,
+	ZIndex = 45,
+}, caseOverlay)
+addCorner(caseCard, 22)
+addStroke(caseCard, COLORS.purple, 1.8, 0.3)
+
+local caseTitle = new("TextLabel", {
+	Name = "CaseTitle",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 20, 0, 14),
+	Size = UDim2.new(1, -210, 0, 30),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 26,
+	TextScaled = true,
+	TextColor3 = COLORS.purple,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "MYSTERY CASE",
+	ZIndex = 46,
+}, caseCard)
+addTextConstraint(caseTitle, 26, 16)
+
+local caseCash = new("TextLabel", {
+	Name = "CaseCash",
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -58, 0, 16),
+	Size = UDim2.new(0, 144, 0, 26),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 22,
+	TextColor3 = COLORS.gold,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "$0",
+	ZIndex = 46,
+}, caseCard)
+
+local caseCloseButton = new("TextButton", {
+	Name = "CaseCloseButton",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -14, 0, 12),
+	Size = UDim2.new(0, 34, 0, 34),
+	BackgroundColor3 = COLORS.row,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 16,
+	TextColor3 = COLORS.white,
+	Text = "X",
+	ZIndex = 46,
+}, caseCard)
+addCorner(caseCloseButton, 17)
+
+local caseSubtitle = new("TextLabel", {
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 20, 0, 44),
+	Size = UDim2.new(1, -40, 0, 14),
+	Font = Enum.Font.Gotham,
+	TextSize = 12,
+	TextScaled = true,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Roll for cash or a boost - $150 per roll",
+	ZIndex = 46,
+}, caseCard)
+addTextConstraint(caseSubtitle, 12, 8)
+
+local caseBody = new("ScrollingFrame", {
+	Name = "CaseBody",
+	Position = UDim2.new(0, 20, 0, 64),
+	Size = UDim2.new(1, -40, 1, -62),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollBarThickness = 3,
+	ScrollBarImageColor3 = COLORS.purple,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	ZIndex = 46,
+}, caseCard)
+new("UIListLayout", {
+	FillDirection = Enum.FillDirection.Vertical,
+	HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Padding = UDim.new(0, 8),
+}, caseBody)
+
+local caseVisual = new("Frame", {
+	Name = "CaseVisual",
+	Size = UDim2.new(0, 190, 0, 116),
+	BackgroundTransparency = 1,
+	LayoutOrder = 1,
+	ZIndex = 47,
+}, caseBody)
+
+local caseBox = new("Frame", {
+	Name = "CaseBox",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0, 150, 0, 92),
+	BackgroundColor3 = Color3.fromRGB(48, 50, 64),
+	BorderSizePixel = 0,
+	ZIndex = 48,
+}, caseVisual)
+addCorner(caseBox, 12)
+addStroke(caseBox, COLORS.gold, 2.5, 0.1)
+
+local caseLidVisual = new("Frame", {
+	Name = "CaseLidVisual",
+	Position = UDim2.new(0, -5, 0, -14),
+	Size = UDim2.new(1, 10, 0, 34),
+	BackgroundColor3 = COLORS.gold,
+	BorderSizePixel = 0,
+	ZIndex = 49,
+}, caseBox)
+addCorner(caseLidVisual, 8)
+
+for _, bandX in ipairs({ 0.2, 0.76 }) do
+	new("Frame", {
+		Position = UDim2.new(bandX, 0, 0, 0),
+		Size = UDim2.new(0, 12, 1, 0),
+		BackgroundColor3 = COLORS.gold,
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
+		ZIndex = 49,
+	}, caseBox)
+end
+
+local caseLockVisual = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 4),
+	Size = UDim2.new(0, 36, 0, 36),
+	BackgroundColor3 = COLORS.cyan,
+	BorderSizePixel = 0,
+	ZIndex = 50,
+}, caseBox)
+addCorner(caseLockVisual, 18)
+addStroke(caseLockVisual, COLORS.ink, 2, 0.2)
+local caseLockCore = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0, 12, 0, 12),
+	BackgroundColor3 = COLORS.white,
+	BorderSizePixel = 0,
+	ZIndex = 51,
+}, caseLockVisual)
+addCorner(caseLockCore, 6)
+
+local caseRollButton = new("TextButton", {
+	Name = "CaseRollButton",
+	Size = UDim2.new(0, 280, 0, 46),
+	BackgroundColor3 = COLORS.gold,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 16,
+	TextScaled = true,
+	TextColor3 = COLORS.ink,
+	Text = "ROLL - $150",
+	LayoutOrder = 2,
+	ZIndex = 47,
+}, caseBody)
+addCorner(caseRollButton, 12)
+addStroke(caseRollButton, COLORS.white, 1.5, 0.55)
+addTextConstraint(caseRollButton, 16, 12)
+
+local caseResultBanner = new("Frame", {
+	Name = "CaseResultBanner",
+	Size = UDim2.new(1, -8, 0, 58),
+	BackgroundColor3 = COLORS.row,
+	BackgroundTransparency = 0.2,
+	BorderSizePixel = 0,
+	Visible = false,
+	LayoutOrder = 3,
+	ZIndex = 47,
+}, caseBody)
+addCorner(caseResultBanner, 12)
+local caseResultStroke = addStroke(caseResultBanner, COLORS.gold, 1.6, 0.25)
+local caseResultTitle = new("TextLabel", {
+	Name = "CaseResultTitle",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 10, 0, 6),
+	Size = UDim2.new(1, -20, 0, 22),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 18,
+	TextScaled = true,
+	TextColor3 = COLORS.gold,
+	Text = "YOU GOT: CASH",
+	ZIndex = 48,
+}, caseResultBanner)
+addTextConstraint(caseResultTitle, 18, 12)
+local caseResultSub = new("TextLabel", {
+	Name = "CaseResultSub",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 10, 0, 29),
+	Size = UDim2.new(1, -20, 0, 20),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextScaled = true,
+	TextColor3 = COLORS.white,
+	Text = "+$200",
+	ZIndex = 48,
+}, caseResultBanner)
+addTextConstraint(caseResultSub, 13, 9)
+
+local caseBoosts = new("TextLabel", {
+	Name = "CaseBoosts",
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, -8, 0, 20),
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextColor3 = COLORS.purple,
+	Text = "Lucky Charms: 0  |  Time Boosts: 0",
+	LayoutOrder = 4,
+	ZIndex = 47,
+}, caseBody)
+
+local caseRewardsHeader = new("TextLabel", {
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, -8, 0, 16),
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "POSSIBLE REWARDS",
+	LayoutOrder = 5,
+	ZIndex = 47,
+}, caseBody)
+
+for index, reward in ipairs(Shared.Case.Rewards) do
+	local row = new("Frame", {
+		Size = UDim2.new(1, -8, 0, 32),
+		BackgroundColor3 = COLORS.row,
+		BackgroundTransparency = 0.45,
+		BorderSizePixel = 0,
+		LayoutOrder = 5 + index,
+		ZIndex = 47,
+	}, caseBody)
+	addCorner(row, 8)
+	local dot = new("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 10, 0.5, 0),
+		Size = UDim2.new(0, 10, 0, 10),
+		BackgroundColor3 = reward.Color,
+		BorderSizePixel = 0,
+		ZIndex = 48,
+	}, row)
+	addCorner(dot, 5)
+	local text = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 28, 0, 0),
+		Size = UDim2.new(1, -92, 1, 0),
+		Font = Enum.Font.Gotham,
+		TextSize = 13,
+		TextScaled = true,
+		TextColor3 = COLORS.text,
+		RichText = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = string.format(
+			'<font color="%s"><b>%s</b></font>  -  %s',
+			colorToHex(reward.Color),
+			reward.Name,
+			reward.Blurb
+		),
+		ZIndex = 48,
+	}, row)
+	addTextConstraint(text, 13, 9)
+	local odds = new("TextLabel", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 0),
+		Size = UDim2.new(0, 56, 1, 0),
+		Font = Enum.Font.GothamBold,
+		TextSize = 13,
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Text = tostring(reward.Weight) .. "%",
+		ZIndex = 48,
+	}, row)
+end
+
+local caseFooter = new("TextLabel", {
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -14),
+	Size = UDim2.new(1, -40, 0, 16),
+	Font = Enum.Font.Gotham,
+	TextSize = 11,
+	TextColor3 = COLORS.muted,
+	Text = "Step out of the circle or press X to close",
+	ZIndex = 46,
+}, caseCard)
 
 -- ===========================================================================
 -- Responsive layout
@@ -949,8 +1533,14 @@ local function updateLayout()
 	progressPanel.Size = UDim2.new(0, progressW, 0, 72)
 	helpButton.Position = UDim2.new(1, -14, 0, 94)
 
+	-- Timer pill sits between the two top panels on wide screens and drops
+	-- below them on narrow phones so nothing overlaps.
+	local wideTop = vp.X >= 760
+	timerPill.Position = wideTop and UDim2.new(0.5, 0, 0, 14) or UDim2.new(0.5, 0, 0, 94)
+
 	toastWidth = math.clamp(vp.X - 32, 280, 460)
 	toastContainer.Size = UDim2.new(0, toastWidth, 0, 10)
+	toastContainer.Position = UDim2.new(0.5, 0, 0, wideTop and 102 or 142)
 
 	local reserve = touchControls and 236 or 24
 	local centerShift = touchControls and -48 or 0
@@ -971,6 +1561,11 @@ local function updateLayout()
 	local cardHeight = math.min(446, vp.Y - 24)
 	modalFootnote.Visible = cardHeight >= 330
 	modalBody.Size = UDim2.new(1, -40, 1, cardHeight >= 330 and -166 or -130)
+
+	local resultsHeight = math.min(520, vp.Y - 24)
+	resultsCard.Size = UDim2.new(0, math.min(560, vp.X - 28), 0, resultsHeight)
+	resultsTitle.TextSize = vp.X < 620 and 24 or 28
+	caseCard.Size = UDim2.new(0, math.min(620, vp.X - 28), 0, math.min(560, vp.Y - 24))
 end
 
 local function bindLayoutCamera()
@@ -1027,6 +1622,41 @@ local function burst(position, color, count, speedMin, speedMax, size, lifeMin, 
 	holder.Parent = fxFolder
 	emitter:Emit(math.min(count, 30))
 	Debris:AddItem(holder, (lifeMax or 0.5) + 0.35)
+end
+
+local function smokeBurst(position)
+	local holder = Instance.new("Part")
+	holder.Name = "SmeltSmoke"
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.Transparency = 1
+	holder.Size = Vector3.new(0.2, 0.2, 0.2)
+	holder.CFrame = CFrame.new(position)
+
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Rate = 0
+	emitter.Lifetime = NumberRange.new(1.1, 2.2)
+	emitter.Speed = NumberRange.new(4, 8)
+	emitter.SpreadAngle = Vector2.new(25, 25)
+	emitter.Acceleration = Vector3.new(0, 5, 0)
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.0),
+		NumberSequenceKeypoint.new(0.5, 2.0),
+		NumberSequenceKeypoint.new(1, 3.6),
+	})
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.3),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Color = ColorSequence.new(Color3.fromRGB(214, 218, 228))
+	emitter.LightEmission = 0
+	emitter.LightInfluence = 0.6
+	emitter.Parent = holder
+	holder.Parent = fxFolder
+	emitter:Emit(20)
+	Debris:AddItem(holder, 2.8)
 end
 
 local function spawnChips(center, baseColor, oreKey, count)
@@ -1185,6 +1815,16 @@ local function handleFX(data)
 			burst(position, COLORS.gold, 26, 14, 26, 0.52, 0.5, 0.95)
 			burst(position, COLORS.cyan, 20, 10, 20, 0.44, 0.5, 0.95)
 		end
+	elseif kind == "Smelt" then
+		if typeof(data.Position) == "Vector3" then
+			smokeBurst(data.Position)
+		end
+		playSound(SOUND_BREAK, 0.22, 0.5)
+	elseif kind == "CaseBurst" then
+		local color = typeof(data.Color) == "Color3" and data.Color or COLORS.gold
+		if typeof(data.Position) == "Vector3" then
+			burst(data.Position, color, 28, 12, 24, 0.5, 0.45, 0.85)
+		end
 	elseif kind == "Banner" then
 		showBanner(data.Title, data.Subtitle, data.Theme)
 	end
@@ -1287,6 +1927,7 @@ else
 	equipHintText = "Equip your Pickaxe from the hotbar to mine"
 end
 local fullHintText = "Backpack full! Walk to the Ore Smelter at camp to sell."
+local lobbyHintText = "Step into the glowing circle for the Mystery Case  |  Pick a difficulty pad to start"
 
 local lastHintText = ""
 local lastTargetKey = ""
@@ -1621,6 +2262,223 @@ local function updateTargetPanel(block)
 	highlight.Enabled = true
 end
 
+-- ===========================================================================
+-- Timer pill, Mystery Case overlay and Results overlay logic
+-- ===========================================================================
+
+local timerKey = ""
+local caseRollBusy = false
+local resultsVisible = false
+
+local function difficultyStyle(key)
+	return Shared.Difficulties[key] or { Name = "RUN", Color = COLORS.cyan, Multiplier = 1 }
+end
+
+local function refreshTimerPill()
+	local phase = ReplicatedStorage:GetAttribute("Phase") or "Lobby"
+	local timeLeft = ReplicatedStorage:GetAttribute("TimeLeft") or 0
+	local diffKey = ReplicatedStorage:GetAttribute("RunDifficulty") or ""
+	local timeBonus = ReplicatedStorage:GetAttribute("TimeBonus") or 0
+	local runCharm = player:GetAttribute("RunCharm") or 0
+
+	local title, value, sub, accent, valueColor
+	if phase == "Running" then
+		local diff = difficultyStyle(diffKey)
+		title = diff.Name .. " RUN"
+		value = formatTime(timeLeft)
+		accent = diff.Color
+		valueColor = COLORS.white
+		local bits = {}
+		if runCharm > 0 then
+			table.insert(bits, string.format("Lucky +%d%%", math.floor(runCharm * 100 + 0.5)))
+		end
+		if timeBonus > 0 then
+			table.insert(bits, "Time +" .. formatTime(timeBonus))
+		end
+		sub = #bits > 0 and table.concat(bits, "  |  ") or "Mine, sell, upgrade!"
+		if timeLeft <= 60 then
+			title = diff.Name .. " - HURRY!"
+			accent = COLORS.red
+			valueColor = COLORS.red
+		end
+	elseif phase == "Starting" then
+		local diff = difficultyStyle(diffKey)
+		title = "GET READY"
+		value = formatTime(timeLeft)
+		sub = diff.Name .. " run starting..."
+		accent = diff.Color
+		valueColor = COLORS.white
+	elseif phase == "Results" then
+		title = "RUN OVER"
+		value = "0:00"
+		sub = "Check your results!"
+		accent = COLORS.gold
+		valueColor = COLORS.gold
+	else
+		title = "LOBBY"
+		value = "READY"
+		sub = "Pick a difficulty pad"
+		accent = COLORS.cyan
+		valueColor = COLORS.white
+	end
+
+	local key = table.concat({ phase, tostring(timeLeft), diffKey, tostring(timeBonus), tostring(runCharm) }, "|")
+	if key == timerKey then
+		return
+	end
+	timerKey = key
+	timerTitle.Text = title
+	timerTitle.TextColor3 = accent
+	timerStroke.Color = accent
+	timerValue.Text = value
+	timerValue.TextColor3 = valueColor
+	timerSub.Text = sub
+end
+
+local function refreshCaseUI()
+	local coins = getStatsValues()
+	local charms = player:GetAttribute("Charms") or 0
+	local timeBoosts = player:GetAttribute("TimeBoosts") or 0
+	local cost = Shared.Case.RollCost
+	caseCash.Text = "$" .. formatNumber(coins)
+	caseBoosts.Text = string.format(
+		"Lucky Charms: %d (+%d%% next run)  |  Time Boosts: %d (+%ds next run)",
+		charms,
+		charms * 25,
+		timeBoosts,
+		timeBoosts * 60
+	)
+	if coins >= cost then
+		caseRollButton.Text = string.format("ROLL - $%s", formatNumber(cost))
+		caseRollButton.BackgroundColor3 = COLORS.gold
+		caseRollButton.TextColor3 = COLORS.ink
+	else
+		caseRollButton.Text = string.format("NEED $%s TO ROLL", formatNumber(cost))
+		caseRollButton.BackgroundColor3 = COLORS.row
+		caseRollButton.TextColor3 = COLORS.muted
+	end
+end
+
+local function attemptCaseRoll()
+	if caseRollBusy then
+		return
+	end
+	local coins = getStatsValues()
+	local cost = Shared.Case.RollCost
+	if coins < cost then
+		showToast(string.format("Need $%d to roll the Mystery Case (you have $%d).", cost, coins), "warn")
+		return
+	end
+	caseRollBusy = true
+	CaseRollEvent:FireServer()
+	task.delay(0.6, function()
+		caseRollBusy = false
+	end)
+end
+
+caseRollButton.Activated:Connect(attemptCaseRoll)
+caseCloseButton.Activated:Connect(function()
+	caseOverlay.Visible = false
+end)
+
+CaseOpenEvent.OnClientEvent:Connect(function()
+	modalOverlay.Visible = false
+	caseOverlay.Visible = true
+	caseResultBanner.Visible = false
+	caseRollBusy = false
+	refreshCaseUI()
+	playSound(SOUND_HIT, 0.18, 1.3)
+end)
+
+CaseCloseEvent.OnClientEvent:Connect(function()
+	caseOverlay.Visible = false
+end)
+
+CaseResultEvent.OnClientEvent:Connect(function(data)
+	if type(data) ~= "table" then
+		return
+	end
+	local color = typeof(data.Color) == "Color3" and data.Color or COLORS.gold
+	caseResultBanner.Visible = true
+	caseResultStroke.Color = color
+	caseResultTitle.Text = "YOU GOT: " .. string.upper(data.Name or "REWARD")
+	caseResultTitle.TextColor3 = color
+
+	local blurb = data.Blurb or ""
+	if data.Kind == "cash" then
+		blurb = "+$" .. formatNumber(data.Amount or 0) .. " added to your cash!"
+	elseif data.Kind == "charm" then
+		blurb = "Next run: +25% ore cash per charm!"
+	elseif data.Kind == "time" then
+		blurb = "Next run: +60 seconds per Time Boost!"
+	end
+	caseResultSub.Text = blurb
+
+	caseBox.Rotation = 7
+	TweenService:Create(caseBox, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Rotation = 0 })
+		:Play()
+	refreshCaseUI()
+	playSound(data.Kind == "cash" and SOUND_COIN or SOUND_UPGRADE, 0.45, data.Kind == "ALotOfCash" and 1.2 or 1)
+	showToast(string.format("Mystery Case: %s - %s", data.Name or "Reward", blurb), "info")
+	caseRollBusy = false
+end)
+
+RunResultsEvent.OnClientEvent:Connect(function(data)
+	if type(data) ~= "table" then
+		return
+	end
+	resultsVisible = true
+	modalOverlay.Visible = false
+	caseOverlay.Visible = false
+	local cleared = data.Reason == "cleared"
+	resultsTitle.Text = cleared and "MOUNTAIN CLEARED!" or "RUN COMPLETE!"
+	resultsTitle.TextColor3 = cleared and COLORS.green or COLORS.gold
+	resultsStroke.Color = cleared and COLORS.green or COLORS.gold
+	resultsSubtitle.Text = string.format(
+		"%s RUN  -  %s  -  %sx cash",
+		data.Difficulty or "RUN",
+		formatTime(data.Duration or 0),
+		tostring(data.Multiplier or 1)
+	)
+	resultsCash.Text = "+$" .. formatNumber(data.Cash or 0)
+	local percent = math.clamp(tonumber(data.Percent) or 0, 0, 100)
+	resultsPercent.Text = string.format("%.1f%%", percent)
+	resultsPercentFill.Size = UDim2.new(percent / 100, 0, 1, 0)
+
+	local lines = {}
+	table.insert(lines, string.format("Blocks mined by you: %s", formatNumber(data.BlocksMined or 0)))
+	table.insert(lines, string.format("Mountain size: %s blocks", formatNumber(data.BlocksTotal or 0)))
+	if (data.AutoSold or 0) > 0 then
+		table.insert(lines, string.format("Backpack auto-sold at finish: +$%s", formatNumber(data.AutoSold)))
+	end
+	if (data.CharmBonus or 0) > 0 then
+		table.insert(lines, string.format("Lucky Charm bonus: +%d%% ore cash", math.floor(data.CharmBonus * 100 + 0.5)))
+	end
+	if (data.TimeBonus or 0) > 0 then
+		table.insert(lines, string.format("Time Boost added: +%s", formatTime(data.TimeBonus)))
+	end
+	if (data.ClearBonus or 0) > 0 then
+		table.insert(lines, string.format("Mountain clear bonus: +$%s", formatNumber(data.ClearBonus)))
+	end
+	table.insert(lines, cleared and "Result: 100% cleared - bonus paid!" or "Result: timer ran out.")
+	resultsBreakdown.Text = table.concat(lines, "\n")
+	resultsBreakdown.Size = UDim2.new(1, -8, 0, 26 * #lines + 14)
+
+	resultsOverlay.Visible = true
+	playSound(cleared and SOUND_UPGRADE or SOUND_BREAK, 0.45, cleared and 1.05 or 0.65)
+end)
+
+ResultsCloseEvent.OnClientEvent:Connect(function()
+	resultsVisible = false
+	resultsOverlay.Visible = false
+end)
+
+resultsButton.Activated:Connect(function()
+	resultsVisible = false
+	resultsOverlay.Visible = false
+	ReturnToLobbyEvent:FireServer()
+end)
+
 -- First-time help card.
 modalOverlay.Visible = true
 
@@ -1633,8 +2491,15 @@ local mineCooldown = 0
 RunService.RenderStepped:Connect(function(deltaTime)
 	bindLayoutCamera()
 	refreshTopHud()
+	refreshTimerPill()
+	if caseOverlay.Visible then
+		refreshCaseUI()
+	end
 
 	mineCooldown = math.max(0, mineCooldown - deltaTime)
+
+	local phase = ReplicatedStorage:GetAttribute("Phase") or "Lobby"
+	local running = phase == "Running"
 
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -1647,14 +2512,14 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	local useCenterAim = touchHeld or gamepadHeld or preferTouch
 
 	local station = nil
-	if alive and character and character:FindFirstChild("HumanoidRootPart") then
+	if running and alive and character and character:FindFirstChild("HumanoidRootPart") then
 		station = describeStation(character)
 	end
 	updateStationPanel(station)
 
 	local targetBlock = nil
 	local hitPos = nil
-	if alive and hasPickaxe and not bagFull then
+	if running and alive and hasPickaxe and not bagFull then
 		targetBlock, hitPos = findTarget(character, useCenterAim)
 	end
 	updateTargetPanel(targetBlock)
@@ -1665,9 +2530,15 @@ RunService.RenderStepped:Connect(function(deltaTime)
 		hintPill.Visible = false
 	elseif station then
 		hintPill.Visible = false
+	elseif phase == "Results" then
+		hintPill.Visible = false
 	else
 		hintPill.Visible = true
-		if bagFull and alive and hasPickaxe then
+		if phase == "Lobby" then
+			hintText = lobbyHintText
+		elseif phase == "Starting" then
+			hintText = "Get ready - the run starts in a moment!"
+		elseif bagFull and alive and hasPickaxe then
 			hintText = fullHintText
 		else
 			hintText = (alive and not hasPickaxe) and equipHintText or defaultHintText
@@ -1678,7 +2549,7 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	end
 
 	-- Hold-to-mine: fire at the client's swing rate; the server validates everything.
-	if held and targetBlock and hasPickaxe and alive and mineCooldown <= 0 then
+	if running and held and targetBlock and hasPickaxe and alive and mineCooldown <= 0 then
 		local tierIndex = player:GetAttribute("PickTier") or 1
 		local tier = Shared.Pickaxes[tierIndex] or Shared.Pickaxes[1]
 		MineEvent:FireServer(targetBlock, hitPos)

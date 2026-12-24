@@ -1,10 +1,10 @@
 # Mine a Mountain
 
-A complete, self-contained Roblox mining game: **dig anywhere into a 110-stud voxel mountain, haul ore back to camp, upgrade your pickaxe, backpack and boots, climb to the summit flag, hunt the hidden Mountain Heart, and clear the whole mountain to make a fresh one rise.**
+A complete, self-contained Roblox mining game: **meet in a lobby, roll the Mystery Case, pick a 30, 20 or 15-minute run, dig into a 160-stud-tall voxel mountain, haul ore to a smoking Smelter, upgrade your gear, then watch your results screen show the cash you earned and the percent of the mountain you destroyed.**
 
-Zero external assets. Every block, tree, cloud, building, pickaxe, particle and pixel of HUD is built from Luau code at run time.
+Zero external assets. Every block, tree, cloud, building, lobby crate, pickaxe, particle and pixel of HUD is built from Luau code at run time.
 
-![status](https://img.shields.io/badge/status-playable%20v1-ffbe50)
+![status](https://img.shields.io/badge/status-playable%20v2-ffbe50)
 ![engine](https://img.shields.io/badge/engine-Roblox-6ee1ff)
 ![players](https://img.shields.io/badge/players-1%2B%20co--op-78eb96)
 
@@ -16,9 +16,29 @@ Zero external assets. Every block, tree, cloud, building, pickaxe, particle and 
 2. Double-click it. Roblox Studio opens with the whole game inside.
 3. Press **F5** (or click Play). When the **HOW TO PLAY** card appears, click **LET'S DIG**.
 
-That's it. There is nothing else to install and no models or assets to import.
+You start in the lobby. Walk into the glowing purple circle on the right to open the **Mystery Case**, or step up to one of the three colored difficulty pads straight ahead and press its prompt to start a run.
 
-> A `.rbxlx` file is a Roblox **place** - the same kind of file Studio saves. The whole valley, camp, mountain, pickaxe, HUD and game logic live inside it. The first time you play, Studio may ask you to save the place; that is normal.
+> A `.rbxlx` file is a Roblox **place** - the same kind of file Studio saves. The whole world, lobby, mountain, HUD, pickaxe and game logic live inside it. Nothing else needs installing or importing.
+
+---
+
+## The round loop
+
+| Phase | What happens |
+|---|---|
+| **Lobby** | You spawn at `(0, 206)` on the lobby plaza. Step into the glowing circle around the Mystery Case crate to open its roll UI. Pick a difficulty pad when you are ready. |
+| **Get ready** (5s) | Everyone is teleported to the arena camp at the foot of the mountain. The timer pill counts down the 5-second ready check. |
+| **Run** | The timer counts down from **30:00 (Easy)**, **20:00 (Medium)** or **15:00 (Hard)**. Mine, auto-sell at the Smelter, upgrade at camp, climb the summit and hunt the Mountain Heart. |
+| **Results** | When the timer hits zero - or the mountain is 100% cleared early - mining stops, your backpack is auto-sold, any clear bonus is paid, and a results card appears showing **cash earned this run** and **% of the mountain destroyed**, plus a breakdown. |
+| **Back to lobby** | Click **COLLECT & RETURN TO LOBBY** (or wait 12 seconds). Everyone returns to the lobby, a fresh mountain grows with new ore veins and a new Mountain Heart, and the next run can start. |
+
+The top-centre **timer pill** is always visible: in the lobby it says `LOBBY / READY`, during a run it shows the difficulty and `MM:SS`, and under 60 seconds it turns red with `HURRY!`.
+
+### What carries over and what resets
+
+- **Carries over:** coins, pickaxe/backpack/boots tiers, summit count, lifetime stats, and unused Lucky Charms / Time Boosts.
+- **Resets each run:** the mountain (new ore layout and Heart), backpack contents, summit claim for that mountain, and the run's cash/percent counters.
+- **Joining mid-run:** a player who joins while a run is starting or running is teleported straight to the arena camp and included in that run's results.
 
 ---
 
@@ -27,39 +47,57 @@ That's it. There is nothing else to install and no models or assets to import.
 | Action | Desktop | Phone / tablet | Gamepad |
 |---|---|---|---|
 | **Mine** | Hold left click on a mountain block | Aim with the center dot, then hold the **MINE** button | Hold **X** or **R2** while looking at a block |
-| **Sell ore** | Walk close to the **Ore Smelter** at camp - it sells automatically | Same | Same |
+| **Sell ore** | Walk within 15 studs of the **Ore Smelter** at camp - it sells automatically | Same | Same |
 | **Use a camp station** | Press **E** at the on-screen prompt | Tap the on-screen prompt | Press **X** at the prompt |
+| **Start a run / roll the case** | Press **E** at a difficulty pad prompt / step into the case circle | Tap the prompt / step into the circle | Press **X** at the pad prompt |
 | **Equip pickaxe** | It is equipped automatically; press **1** or use the hotbar if you unequip it | Tap the pickaxe slot in the hotbar | Use the hotbar |
 
-The bottom of the screen always tells you what to do next:
-- aiming at a block shows its name, value and health bar
-- standing at a camp station shows the next upgrade and whether you can afford it
-- a full backpack tells you to go to the Smelter
+The bottom of the screen always tells you what to do next: targeting a block shows its name, value and HP bar; standing at a camp station shows the next upgrade and whether you can afford it; a full backpack points you to the Smelter; the lobby hint points you to the case circle and difficulty pads.
 
 ---
 
-## How a session plays
+## Difficulty and rewards
 
-1. **Mine.** Hold click (or MINE) on any block within reach. Blocks crack down hit by hit and burst into debris, sparks, a sound and a floating `+1 [ore]` popup. Your pickaxe swings faster and hits harder as you upgrade it.
-2. **Fill your backpack.** Every broken block takes one backpack slot. When the backpack is full, mining pauses and the hint at the bottom tells you to sell. The backpack bar lives in the top-left panel.
-3. **Sell at camp.** Walk back down the trail. Getting within 15 studs of the **Ore Smelter** sells everything in your backpack automatically and pays coins.
-4. **Upgrade at the three camp stations.**
-   - **Pickaxe Forge** - faster, stronger pickaxes (five tiers, from Rusty to Diamond).
-   - **Backpack Tent** - carry more ore per trip (from 30 up to 220 blocks).
-   - **Boots Stand** - run faster and jump higher (useful for climbing and for hopping between mountain terraces).
-5. **Climb the summit.** The flat 3 x 3 block top of the mountain holds a round stone dais, a glowing flag and a bright beacon you can see from camp. Reach the top and you earn **+$150**, once per mountain per player. Everyone sees a **SUMMIT REACHED!** banner.
-6. **Find the Mountain Heart.** One legendary block worth **$1,500** hides at the centre of the mountain, on layer 11 of 22. It glows, and breaking it sends a burst across the screen with a **MOUNTAIN HEART FOUND!** banner for the whole server. The HUD tracks whether it is still hidden or already found.
-7. **Clear the mountain.** When the last block breaks, every player gets **+$500**, everyone respawns at camp, and a brand new mountain grows six seconds later with fresh ore veins and a new Mountain Heart. The summit reward resets too.
+| Difficulty pad | Timer | Cash multiplier | Notes |
+|---|---|---|---|
+| **EASY** (green pad) | 30:00 | 1.0x | Longest run, relaxed pace |
+| **MEDIUM** (gold pad) | 20:00 | 1.25x | Less time, better ore payouts |
+| **HARD** (red pad) | 15:00 | 1.6x | Shortest run, biggest payout per ore |
 
-The top-right panel tracks **MOUNTAIN EXCAVATED %**, how many blocks are left, and the Heart status.
+- The **cash multiplier** applies to ore sold at the Smelter and to ore auto-sold when a run ends, including the Mountain Heart.
+- **Summit reward** is +$150 (flat) once per player per run.
+- **Clear bonus** is +$500 (flat) to every miner if the mountain is 100% cleared before time runs out; clearing ends the run immediately and goes to Results.
+- **Run cash** on the results screen is the gross cash earned during that run (ore sales + summit + auto-sold backpack + clear bonus). Buying upgrades during the run spends coins from your wallet but does not reduce run cash.
+- All players on the server share the run and the timer. Whoever presses a difficulty pad becomes the **starter**; their Time Boosts are added to that run's timer.
+
+---
+
+## Lobby Mystery Case
+
+The lobby has a glowing purple circle around a gold-lidded crate, off to the right of the path from the spawn pad to the difficulty pads. **Step into the circle** and the lid swings open and the **MYSTERY CASE** UI appears. Step out (or press **X**) to close it.
+
+Each roll costs **$150** and gives exactly one reward:
+
+| Roll result | Chance | What you get |
+|---|---:|---|
+| **Cash** | 40% | +$200 (net +$50 after the roll) |
+| **More Cash** | 27% | +$500 (net +$350) |
+| **A Lot of Cash** | 13% | +$1,500 (net +$1,350) |
+| **Lucky Charm** | 12% | Next run: +25% ore cash per charm (charms stack) |
+| **Time Boost** | 8% | Next run you start: +60 seconds on the timer per boost (boosts stack) |
+
+- **Lucky Charm** is consumed automatically when you enter a run. Example: 2 charms = +50% ore cash for that run. The timer pill shows `Lucky +50%` and the results breakdown lists the bonus.
+- **Time Boost** is consumed only when you are the player who starts the run. Example: 2 boosts = Hard run starts at 17:00 instead of 15:00. If someone else starts the run, your Time Boosts stay saved for the next run you start.
+- Rolling costs coins from your wallet; the case never takes you below $0.
+- The roll UI shows your cash, roll button, owned charms/boosts, the five possible rewards with odds, and a result banner after each roll. All four crate/case states are animated: closed lid, open lid, roll wiggle and a particle burst.
 
 ---
 
 ## Blocks and ores
 
-Ore odds get richer the higher you go and the deeper inside the mountain a block sits, and ores have a small chance to spread into neighbouring stone to form little veins. Every mountain has roughly 4,000 blocks and exactly one Mountain Heart.
+Ore odds get richer the higher you go and the deeper inside the mountain a block sits, and ores have a small chance to spread into neighbouring stone to form little veins. Every mountain is **about 13,000 blocks** and has exactly one Mountain Heart.
 
-| Block | Sells for | HP with Rusty Pick | Where it lives |
+| Block | Sells for | HP with Wooden Pick | Where it lives |
 |---|---:|---:|---|
 | Dirt | $1 | 1 hit | Grass-topped blocks on the lower slopes, plus soil just beneath them |
 | Stone | $2 | 1 hit | Everywhere - the bulk of the mountain |
@@ -68,25 +106,37 @@ Ore odds get richer the higher you go and the deeper inside the mountain a block
 | Gold Ore | $22 | 4 hits | Deeper, higher and nearer the centre of the mountain |
 | Amethyst | $45 | 6 hits | Deep, high or central blocks; grows as neon crystal shards |
 | Diamond | $90 | 9 hits | Rare - deepest, highest, most central rock; neon crystal shards |
-| Mountain Heart | $1,500 | 25 hits | One per mountain, at the exact centre on layer 11 |
+| Mountain Heart | $1,500 | 25 hits | One per mountain, at the exact centre on layer 17 |
 
-A pickaxe's **Damage** is subtracted from a block's remaining HP on every accepted swing. The Rusty Pickaxe does 1 damage, so "HP = hits" for it; an Iron Pickaxe (2 damage) cuts those hit counts roughly in half, and a Diamond Pickaxe (8 damage) cracks even a Mountain Heart in four swings.
+A pickaxe's **Damage** is subtracted from a block's remaining HP on every accepted swing. The Wooden Pickaxe does 1 damage, so "HP = hits" for it. The Stone Pickaxe (2 damage) makes Dirt, Stone and Coal one-hit, Iron and Gold two-hit, Amethyst three-hit, Diamond five-hit and the Heart thirteen-hit.
 
-**Ore visuals:** base blocks use varied stone/dirt colours and materials. Each ore block gets 3 extra ore pieces (5 on the Mountain Heart) placed first on faces that are actually exposed to the outside of the mountain, so veins are visible from the trail before you start digging.
+**Ore visuals:** base blocks use varied stone/dirt colours and materials. Each ore block gets 2 extra ore pieces (5 on the Mountain Heart) placed first on faces that are exposed to the outside of the mountain, so veins are visible from the trail before you start digging and revealed as you dig in.
+
+### How big is the mountain now?
+
+- **37 x 37 column footprint** clipped to a circle (radius 18 blocks = 185 studs wide).
+- **32 blocks tall** = **160 studs** from the valley floor to the summit plateau.
+- About **13,000 breakable blocks** plus about **8,500 ore nuggets/shards**: roughly **21,700 terrain parts**, about 3.3x the block count of v1's mountain.
+- Centre is at `(0, -40)`, so its front face stays at `z = 52.5`, just past the camp trail.
+
+In the offline test seed the generator produced 13,141 blocks: 1,847 coal, 1,444 iron, 665 gold, 205 amethyst, 111 diamond, 583 dirt, 8,285 stone, 1 Heart and 8,549 nuggets. Seeds vary per run.
 
 ---
 
 ## Upgrades
 
-### Pickaxe Forge
+Camp stations only work during a run (they refuse politely in the lobby and on the Results screen). Upgrades you buy are permanent and saved.
 
-| Pickaxe | Cost | Damage | Seconds between swings |
-|---|---:|---:|---:|
-| Rusty Pickaxe | Free (starting tool) | 1 | 0.42 |
-| Iron Pickaxe | $150 | 2 | 0.40 |
-| Gold Pickaxe | $400 | 3 | 0.35 |
-| Crystal Pickaxe | $900 | 5 | 0.31 |
-| Diamond Pickaxe | $2,000 | 8 | 0.27 |
+### Pickaxe Forge - Wooden first, then Stone and beyond
+
+| Pickaxe | Cost | Damage | Seconds between swings | Head look |
+|---|---:|---:|---:|---|
+| Wooden Pickaxe | Free (starting tool) | 1 | 0.42 | Wood material, warm wood colour |
+| Stone Pickaxe | $100 | 2 | 0.40 | Slate material, stone grey |
+| Iron Pickaxe | $300 | 3 | 0.36 | Metal, silver |
+| Gold Pickaxe | $750 | 4 | 0.33 | Metal, gold |
+| Crystal Pickaxe | $1,600 | 6 | 0.30 | Neon purple |
+| Diamond Pickaxe | $3,500 | 9 | 0.27 | Neon cyan |
 
 ### Backpack Tent
 
@@ -107,26 +157,52 @@ A pickaxe's **Damage** is subtracted from a block's remaining HP on every accept
 | Summit Boots | $300 | 24 | 74 |
 | Skyrunner Boots | $650 | 29 | 79 |
 
-Regular Roblox jump power is 50 (about a 6-stud jump). Hiking Boots start at 66 (about an 11-stud jump), which clears the mountain's 5-stud voxel steps and even its 10-stud terraces comfortably; even without boots, 5-stud steps are climbable.
+Regular Roblox jump power is 50 (about a 6-stud jump). Hiking Boots start at 66 (about an 11-stud jump), which clears the mountain's 5-stud voxel steps and its 10-stud terraces comfortably.
 
 ---
 
-## Camp map
+## Smelter smoke
 
-The trail runs straight from the spawn pad toward the mountain, which sits at the centre of the valley `(0, -8)` and reaches `y = 110`.
+The Ore Smelter on the right side of the arena camp is now a proper furnace:
 
-| Place | Position (x, y, z) | What happens there |
-|---|---|---|
-| Spawn pad | (0, 0.6, 93) | You respawn here |
-| Ore Smelter | (14, 0, 80) | Auto-sell within 15 studs; "Sell Ore" prompt |
-| Pickaxe Forge | (-14, 0, 80) | Anvil, glowing firebox, display rack and quench barrel |
-| Backpack Tent | (-24, 0, 92) | A-frame canvas tent with a table of display backpacks |
-| Boots Stand | (24, 0, 92) | Striped-awning stall with boots on the counter |
-| Campfire | (-10.5, 0, 71) | Warm light, embers and two log benches beside the trail |
-| Summit dais | (0, 110, -8) | Flag, beacon, lanterns and a 10.5-stud climb-claim radius |
-| Mountain Heart | (0, 57.5, -8) | Inside the central column on layer 11 |
+- At rest, the chimney gives off a thin wisp of smoke (`ParticleEmitter.Rate = 2`).
+- Whenever ore is sold - by auto-sell at the Smelter or by the backpack auto-sell at the end of a run - the server boosts the chimney smoke to `Rate = 42`, flares the furnace mouth light (brightness 3 -> 6, range 20 -> 26) and broadcasts a `Smelt` effect.
+- Clients spawn a burst of 20 rising grey smoke puffs at the chimney and play a low puff sound.
+- After 2.5 seconds the smoke settles back to its idle wisp.
 
-The camp layout was checked so station slabs, lantern posts, the campfire, trail flagstones and crates do not overlap.
+---
+
+## World layout
+
+```
+                         far snowy mountain range (backdrop)
+        -----------------------------------------------------------------
+        |  ARENA (z -160 .. 118)                                        |
+        |      voxel mountain: centre (0, -40), 185 wide, 160 tall      |
+        |      peak & summit dais: (0, 160..163, -40)                   |
+        |      Mountain Heart: (0, 87.5, -40)                           |
+        |      trail slabs: z 56 .. 84                                  |
+        |      ARENA CAMP (z 71 .. 101):                                |
+        |        Pickaxe Forge (-14, 0, 80)   Ore Smelter (14, 0, 80)   |
+        |        Backpack Tent (-24, 0, 92)   Boots Stand (24, 0, 92)   |
+        |        Campfire (-10.5, 0, 71)      Spawn pad (0, 0.6, 93)    |
+        -----------------------------------------------------------------
+                (invisible arena boundary wall at z = 118)
+                (40 studs of grass - not walkable between areas)
+        -----------------------------------------------------------------
+        |  LOBBY (z 158 .. 234, x -34 .. 34)                            |
+        |      spawn pad (0, 1, 206)  -> SpawnLocation                  |
+        |      Mystery Case circle (17, 1, 194), radius 6.5             |
+        |      Easy pad (-14, 1, 176)                                   |
+        |      Medium pad (0, 1, 172)                                   |
+        |      Hard pad (14, 1, 176)                                    |
+        |      live status board (0, 7.4, 164)                          |
+        |      lanterns at (+-20, 170/210), corner trees                |
+        -----------------------------------------------------------------
+```
+
+- The **case circle is intentionally off to the right** of the straight path from spawn to the difficulty pads, so walking up to a pad never pops the case UI open by accident.
+- The old v1 camp layout check still applies: station slabs, lantern posts, campfire, trail slabs, crates and forge props do not overlap.
 
 ---
 
@@ -137,10 +213,11 @@ Progress is saved with Roblox **DataStoreService** (`MineAMountain_v1`):
 - coins
 - pickaxe tier, backpack tier, boots tier
 - number of summits claimed
+- owned **Lucky Charms** and **Time Boosts**
 - lifetime ore mined, blocks mined and trips sold
-- the backpack itself is **not** saved (it is session-only)
+- the backpack, run cash and the current mountain are **not** saved
 
-If DataStore is unavailable - for example, in Studio with **Enable Studio Access to API Services** turned off, or in a local test - every save/load is wrapped in `pcall` and the game quietly runs as session-only instead of erroring. In a published Roblox experience, progress persists between visits.
+If DataStore is unavailable - for example, in Studio with **Enable Studio Access to API Services** turned off - every load and save is wrapped in `pcall` and the game quietly runs as session-only. In a published Roblox experience, progress persists between visits.
 
 Leaderstats shown in the Roblox player list: **Coins**, **Ore** (current backpack count) and **Summits**.
 
@@ -149,15 +226,15 @@ Leaderstats shown in the Roblox player list: **Coins**, **Ore** (current backpac
 ## Files
 
 ```
-MineAMountain.rbxlx                     <- open this in Roblox Studio (one-click place)
-default.project.json                    <- Rojo project for live-sync editing
-stylua.toml                             <- formatter settings
-build/build_rbxlx.py                    <- packs the three scripts into MineAMountain.rbxlx
-src/ReplicatedStorage/Shared.luau       <- balance tables: blocks, pickaxes, backpacks, boots, locations
-src/ServerScriptService/Main.server.luau<- world builder, mountain generator, mining, economy, saving
-src/StarterPlayer/StarterPlayerScripts/Client.client.luau <- HUD, input, aim highlight, FX, sounds
-README.md                               <- this file
-WORKLOG.md                              <- dated record of what changed and what's next
+MineAMountain.rbxlx                      <- open this in Roblox Studio (one-click place)
+default.project.json                     <- Rojo project for live-sync editing
+stylua.toml                              <- formatter settings
+build/build_rbxlx.py                     <- packs the three scripts into MineAMountain.rbxlx
+src/ReplicatedStorage/Shared.luau        <- balance tables: blocks, pickaxes, backpacks, boots, difficulties, case, locations
+src/ServerScriptService/Main.server.luau <- world + lobby builder, mountain generator, run state machine, case, saving
+src/StarterPlayer/StarterPlayerScripts/Client.client.luau <- HUD, timer pill, case + results UIs, input, FX, sounds
+README.md                                <- this file
+WORKLOG.md                               <- dated record of what changed and what is next
 ```
 
 ### Editing with Rojo (optional)
@@ -180,40 +257,58 @@ The build script validates the XML and checks that the scripts embedded in the `
 
 ### Balancing
 
-Almost everything you would want to tune lives in [`src/ReplicatedStorage/Shared.luau`](src/ReplicatedStorage/Shared.luau): ore values and hardness, pickaxe damage/cost/cooldown, backpack capacities, boot speed/jump, sell radius, summit reward, clear bonus and rebuild delay. Mountain shape and ore odds live in `generateMountain` / `rollOre` in `Main.server.luau`.
+Almost everything you would want to tune lives in [`src/ReplicatedStorage/Shared.luau`](src/ReplicatedStorage/Shared.luau):
+
+- `Config`: mountain size (`GridRadius`, `PeakHeight`, `CenterZ`), run countdown, results duration, summit reward, clear bonus, sell radius
+- `Shared.Lobby`: lobby case circle position/radius and difficulty pad positions
+- `Shared.Difficulties`: timer minutes and cash multiplier per difficulty
+- `Shared.Case`: roll cost and the five reward weights/amounts
+- `Shared.Blocks`, `Shared.Pickaxes`, `Shared.Backpacks`, `Shared.Boots`: values, hardness, damage, cooldown, cost, capacity, speed, jump
+
+Mountain shape and ore odds live in `generateMountain` / `rollOre` in `Main.server.luau`.
 
 ---
 
 ## Verification
 
-This machine does not have Roblox Studio opened during the build, so verification was done with local tools plus an offline mock of Roblox:
+Roblox Studio was not opened while building this update, so verification used local tools plus an offline mock of Roblox that runs the real `Shared`, server and client scripts together:
 
 - **Luau compiler:** all three scripts compile with `luau-compile` (exit 0).
-- **Formatter:** `stylua` runs clean with the repo's `stylua.toml`.
-- **Roblox API check:** every `Enum.*`, class name, property and method used in the three scripts was checked against the Roblox API dump (8 MB, 978 classes, 682 enums). This caught and fixed two real typos: `ProximityPrompt.MaxDistance` -> `MaxActivationDistance`, and `Highlight.OutlineSize` -> `LineThickness`.
-- **Place file:** `python build/build_rbxlx.py` validates the XML and verifies all three embedded scripts are byte-identical to source; `rojo build` also succeeds.
-- **Offline mock playthrough:** the real `Shared`, server and client sources were run together against a mock Roblox runtime: **189 checks** for the desktop flow and **28 checks** for touch/small screens, all passing. Covered:
-  - world and mountain generation (~4,000 blocks, 30 diamonds, 70 amethyst, 166 gold, 398 iron, 528 coal, one Heart in the test seed)
-  - target highlight, target panel, 1-hit Stone, 3-hit Iron with updating HP bar
-  - bag full client hint + server rejection, auto-sell at the Smelter, coins and HUD updates
-  - Pickaxe Forge, Backpack Tent and Boots Stand upgrades, including re-equipping the new pickaxe, stat changes, rejected unaffordable upgrades and empty-smelter prompt
-  - summit claim, no double claim, banner and fade
-  - Mountain Heart mining, `$1,500` payout, banners and HUD state
-  - mountain clear bonus, respawn, rebuild with a new seed/heart, progress reset and re-claimable summit
-  - persistence across rejoin, death/respawn, and DataStore-unavailable fallback
-  - mobile MINE button, center-dot aiming, reticle, shifted bottom panels, and responsive layout at 844x390 and 568x320
-- The mock found and fixed two bugs during the build: a helper returning three values where one CFrame was expected (which broke camp building at run time), and a first-swing cooldown edge case when `os.clock()` starts near zero.
+- **Formatter:** `stylua --check` passes with the repo's `stylua.toml`.
+- **Roblox API check:** every `Enum.*`, class name, property and method used in the scripts was checked against the Roblox API dump (8 MB, 978 classes, 682 enums).
+- **Place file:** `python build/build_rbxlx.py` validates the XML and verifies all embedded scripts are byte-identical to source; `rojo build` also succeeds.
+- **Offline mock playthrough:** **352 desktop checks** and **46 touch/small-screen checks** pass (398 total). Coverage includes:
+  - giant mountain generation (13,141 blocks, 111 diamonds, 205 amethyst, 665 gold, 1,444 iron, 1,847 coal, 1 Heart, 8,549 nuggets), arena camp, lobby, 7 prompts, lobby board status and SpawnLocation in the lobby
+  - Lobby guards (mining, Smelter, Forge all refused in the lobby), Wooden Pickaxe start, Hiking Boots
+  - timer pill states (LOBBY/READY, GET READY 0:05, EASY RUN 30:00, countdown ticks, RUN OVER 0:00, HURRY threshold logic), 5s Starting countdown, Easy 1.0x, Hard 1.6x
+  - Lobby case circle: step-in opens UI and lid, step-out closes both, affordability check, insufficient-cash rejection, all five reward kinds applied correctly, roll banner, case lid animation, `CaseBurst` FX
+  - Stone and Iron mining with the Wooden Pickaxe, target highlight, HP panel updates, full-bag hint + server rejection, big bag sale, **Smelter smoke crank-up to 42 + fire flare + client smoke burst + settle back after 2.5s**
+  - upgrades: Wooden -> Stone ($100) -> Iron -> Gold; Leather -> Miner's -> Expedition packs; Climber's -> Summit boots; rejected unaffordable upgrade; station hint panels
+  - summit claim + no double claim; Mountain Heart find, $1,500 payout, HUD/banner
+  - natural timer expiry -> Results overlay with run cash ($4,362 in the test run), percent destroyed, breakdown, auto-sold Heart, `TIME'S UP!`; mining/Forge/Smelter disabled during Results; return to lobby -> fresh mountain generation -> Generation 2
+  - Hard run with rolled Lucky Charms + Time Boosts: starter's Time Boosts add +60s each, charms consumed per player, charm + 1.6x payout math, cleared-run hook -> clear bonus +$500 and `MOUNTAIN CLEARED!` results; multi-player return flow
+  - persistence of coins, tiers, summits, charms and boosts across rejoin; lobby death/respawn; late join mid-run; DataStore-off fallback
+  - mobile MINE button, center-dot aim, touch mining, case overlay on touch, responsive 844x390 and 568x320 layouts (timer pill drops below top panels on narrow screens, overlays fit small viewports)
+- **Real bugs caught and fixed by this verification:**
+  - `upright(0, 0, 0)` returned three values, breaking `cylinder(...)` during world build (v1 fix kept).
+  - `ProximityPrompt.MaxDistance` -> `MaxActivationDistance`, `Highlight.OutlineSize` -> `LineThickness`.
+  - A missing `local resultsStroke` made the results handler crash when a run ended.
+  - Time Boost rewards stored `reward.Amount` (60) as the boost count, which would have added an hour of extra timer per roll; now one Time Boost = one +60s boost.
+  - The Starting countdown could begin before all players were prepped/teleported if saves yielded; the countdown now starts after the prep loop.
+  - Difficulty prompt text used upper-case names (`EASY Run...`); now `Easy Run (30:00)` etc.
+  - Lobby case circle was originally in the straight line from spawn to the Medium pad, popping the UI open while walking to a pad; moved the case circle to the right side.
+  - Lobby lantern posts at radius 32.6 were outside the 30-stud plaza (floating 1 stud); moved onto the plaza at radius 28.3.
 
-**Not yet done:** a visual playtest inside real Roblox Studio. Physics, camera feel, tool grip angle, lighting and UI rendering should get one quick F5 check on this machine or another one before publishing to Roblox.
+**Not yet done:** a visual playtest inside real Roblox Studio. Physics, camera feel, pickaxe grip angle, the 22k-part mountain's load time/frame rate on real devices, lighting and UI rendering should get one F5 check before publishing to Roblox.
 
 ---
 
 ## Status & next steps
 
-**Status:** playable v1 (2026-12-24). Source, one-click Studio place and docs are complete; not yet published to Roblox or visually playtested in Studio.
+**Status:** playable v2 (2026-12-24). Round-based lobby/case/timer/results loop, bigger mountain, Wooden -> Stone pickaxe progression and smelting smoke are complete; not yet published to Roblox or visually playtested in Studio.
 
 **Suggested next steps:**
-1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5, and play a quick trip: mine, sell, upgrade, climb.
-2. Check the pickaxe grip/swing and the mountain's lighting/materials; tune numbers in `Shared.luau` or `Main.server.luau`.
+1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5, and test: lobby case rolls, Easy/Medium/Hard pads, a full run ending on the timer, and the results return flow.
+2. Watch performance on the first spawn and when a new mountain grows after Results (about 22,000 parts). If it feels heavy on a phone, lower `GridRadius` from 18 to 16 or `PeakHeight` from 32 to 28 in `Shared.Config`.
 3. Publish the place to Roblox and add the live link here.
-4. Future ideas: daily ore challenges, more pickaxe tiers, cosmetic trails, a cave or second mountain biome.
+4. Future ideas: daily case deals, case-opening animation sequence, more non-cash rewards (cosmetic pickaxe skins, trails), cave biome inside the mountain.
