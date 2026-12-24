@@ -1,0 +1,1687 @@
+--[[
+	Mine a Mountain - client
+
+	Owns everything the player sees and touches:
+	  * HUD (coins, backpack, pickaxe, boots, mountain progress, heart status)
+	  * Target highlight + block info panel and the mobile MINE button
+	  * Help card, toasts and big event banners
+	  * Block-breaking particles, debris, floating numbers and sounds
+	  * Input: hold left click (desktop), hold MINE (touch), hold X (gamepad)
+
+	The server decides what actually breaks. This script only suggests a target
+	and asks the server to mine it.
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local SoundService = game:GetService("SoundService")
+local Debris = game:GetService("Debris")
+
+local Shared = require(ReplicatedStorage:WaitForChild("Shared"))
+local Config = Shared.Config
+local Blocks = Shared.Blocks
+
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local MineEvent = remotes:WaitForChild("MineBlock")
+local FXEvent = remotes:WaitForChild("FX")
+local NotifyEvent = remotes:WaitForChild("Notify")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- ===========================================================================
+-- Palette, sounds and tiny helpers
+-- ===========================================================================
+
+local COLORS = {
+	ink = Color3.fromRGB(20, 18, 28),
+	panel = Color3.fromRGB(26, 24, 36),
+	row = Color3.fromRGB(40, 38, 54),
+	text = Color3.fromRGB(245, 246, 252),
+	muted = Color3.fromRGB(176, 182, 202),
+	gold = Color3.fromRGB(255, 190, 80),
+	amber = Color3.fromRGB(255, 150, 60),
+	green = Color3.fromRGB(120, 235, 150),
+	cyan = Color3.fromRGB(110, 225, 255),
+	red = Color3.fromRGB(255, 108, 118),
+	purple = Color3.fromRGB(204, 146, 255),
+	pink = Color3.fromRGB(255, 112, 164),
+	white = Color3.fromRGB(255, 255, 255),
+}
+
+local SOUND_HIT = "rbxasset://sounds/electronicpingshort.wav"
+local SOUND_BREAK = "rbxasset://sounds/switch3.wav"
+local SOUND_COIN = "rbxassetid://131471086248162"
+local SOUND_UPGRADE = "rbxassetid://2686079706"
+
+local TOAST_STYLES = {
+	info = { color = COLORS.cyan },
+	sale = { color = COLORS.green },
+	warn = { color = COLORS.red },
+	upgrade = { color = COLORS.gold },
+	summit = { color = COLORS.purple },
+	heart = { color = COLORS.pink },
+	clear = { color = COLORS.gold },
+	new = { color = COLORS.cyan },
+}
+
+local BANNER_STYLES = {
+	summit = { color = COLORS.gold, pitch = 1.0 },
+	heart = { color = COLORS.pink, pitch = 0.8 },
+	clear = { color = COLORS.green, pitch = 1.05 },
+	new = { color = COLORS.cyan, pitch = 1.2 },
+}
+
+local function new(className, props, parent)
+	local instance = Instance.new(className)
+	for key, value in pairs(props) do
+		instance[key] = value
+	end
+	if parent then
+		instance.Parent = parent
+	end
+	return instance
+end
+
+local function addCorner(instance, radius)
+	return new("UICorner", { CornerRadius = UDim.new(0, radius) }, instance)
+end
+
+local function addStroke(instance, color, thickness, transparency)
+	return new("UIStroke", {
+		Color = color,
+		Thickness = thickness or 1,
+		Transparency = transparency or 0,
+	}, instance)
+end
+
+local function addTextConstraint(label, maxSize, minSize)
+	return new("UITextSizeConstraint", {
+		MaxTextSize = maxSize,
+		MinTextSize = minSize or 9,
+	}, label)
+end
+
+local function formatNumber(value)
+	local text = tostring(math.floor(math.abs(value or 0)))
+	local formatted = text:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	formatted = formatted:gsub("^,", "")
+	if (value or 0) < 0 then
+		formatted = "-" .. formatted
+	end
+	return formatted
+end
+
+local function playSound(soundId, volume, pitch)
+	local sound = Instance.new("Sound")
+	sound.SoundId = soundId
+	sound.Volume = volume or 0.4
+	sound.PlaybackSpeed = pitch or 1
+	sound.Parent = SoundService
+	SoundService:PlayLocalSound(sound)
+	Debris:AddItem(sound, 5)
+end
+
+local isTouch = UserInputService.TouchEnabled
+local isGamepad = UserInputService.GamepadEnabled
+local hasKeyboard = UserInputService.KeyboardEnabled
+local preferTouch = isTouch and not hasKeyboard
+local touchControls = isTouch
+
+-- ===========================================================================
+-- ScreenGui
+-- ===========================================================================
+
+local hud = new("ScreenGui", {
+	Name = "MineAMountainHUD",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = false,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	DisplayOrder = 10,
+}, playerGui)
+
+-- ===========================================================================
+-- Top-left: wallet / gear panel
+-- ===========================================================================
+
+local walletPanel = new("Frame", {
+	Name = "WalletPanel",
+	Position = UDim2.new(0, 14, 0, 14),
+	Size = UDim2.new(0, 300, 0, 92),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.1,
+	BorderSizePixel = 0,
+}, hud)
+addCorner(walletPanel, 18)
+addStroke(walletPanel, COLORS.gold, 1.4, 0.55)
+
+local brandLabel = new("TextLabel", {
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 8),
+	Size = UDim2.new(1, -32, 0, 14),
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextColor3 = COLORS.gold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "MINE A MOUNTAIN",
+}, walletPanel)
+
+local coinLabel = new("TextLabel", {
+	Name = "Coins",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 22),
+	Size = UDim2.new(1, -164, 0, 34),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 30,
+	TextScaled = true,
+	TextColor3 = COLORS.white,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "$0",
+}, walletPanel)
+addTextConstraint(coinLabel, 28, 14)
+
+local oreLabel = new("TextLabel", {
+	Name = "Ore",
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 29),
+	Size = UDim2.new(0, 136, 0, 18),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextColor3 = COLORS.cyan,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "ORE 0 / 30",
+}, walletPanel)
+
+local oreBarBg = new("Frame", {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 51),
+	Size = UDim2.new(0, 124, 0, 8),
+	BackgroundColor3 = Color3.fromRGB(12, 12, 20),
+	BackgroundTransparency = 0.15,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+}, walletPanel)
+addCorner(oreBarBg, 4)
+local oreBarFill = new("Frame", {
+	Size = UDim2.new(0, 0, 1, 0),
+	BackgroundColor3 = COLORS.cyan,
+	BorderSizePixel = 0,
+}, oreBarBg)
+addCorner(oreBarFill, 4)
+
+local pickLabel = new("TextLabel", {
+	Name = "PickaxeName",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 66),
+	Size = UDim2.new(1, -140, 0, 16),
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextScaled = true,
+	TextColor3 = COLORS.gold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Rusty Pickaxe",
+}, walletPanel)
+addTextConstraint(pickLabel, 12, 9)
+
+local bootsLabel = new("TextLabel", {
+	Name = "BootsName",
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 66),
+	Size = UDim2.new(0, 104, 0, 16),
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextScaled = true,
+	TextColor3 = COLORS.green,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "Hiking Boots",
+}, walletPanel)
+addTextConstraint(bootsLabel, 12, 9)
+
+-- ===========================================================================
+-- Top-right: mountain progress panel + help button
+-- ===========================================================================
+
+local progressPanel = new("Frame", {
+	Name = "ProgressPanel",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -14, 0, 14),
+	Size = UDim2.new(0, 356, 0, 72),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.1,
+	BorderSizePixel = 0,
+}, hud)
+addCorner(progressPanel, 18)
+addStroke(progressPanel, COLORS.white, 1.2, 0.78)
+
+local progressTitle = new("TextLabel", {
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 9),
+	Size = UDim2.new(1, -118, 0, 16),
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextScaled = true,
+	TextColor3 = COLORS.gold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "MOUNTAIN EXCAVATED",
+}, progressPanel)
+addTextConstraint(progressTitle, 11, 9)
+
+local progressPercent = new("TextLabel", {
+	Name = "Percent",
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 7),
+	Size = UDim2.new(0, 78, 0, 20),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 16,
+	TextColor3 = COLORS.white,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "0%",
+}, progressPanel)
+
+local progressBarBg = new("Frame", {
+	Position = UDim2.new(0, 16, 0, 31),
+	Size = UDim2.new(1, -32, 0, 10),
+	BackgroundColor3 = Color3.fromRGB(12, 12, 20),
+	BackgroundTransparency = 0.15,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+}, progressPanel)
+addCorner(progressBarBg, 5)
+local progressBarFill = new("Frame", {
+	Size = UDim2.new(0, 0, 1, 0),
+	BackgroundColor3 = COLORS.gold,
+	BorderSizePixel = 0,
+}, progressBarBg)
+addCorner(progressBarFill, 5)
+new("UIGradient", {
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 150, 60)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 214, 96)),
+	}),
+}, progressBarFill)
+
+local blocksLeftLabel = new("TextLabel", {
+	Name = "BlocksLeft",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 47),
+	Size = UDim2.new(1, -146, 0, 16),
+	Font = Enum.Font.Gotham,
+	TextSize = 11,
+	TextScaled = true,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "4,000 blocks left",
+}, progressPanel)
+addTextConstraint(blocksLeftLabel, 11, 8)
+
+local heartLabel = new("TextLabel", {
+	Name = "Heart",
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 47),
+	Size = UDim2.new(0, 104, 0, 16),
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextScaled = true,
+	TextColor3 = COLORS.pink,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "Heart: hidden",
+}, progressPanel)
+addTextConstraint(heartLabel, 11, 8)
+
+local helpButton = new("TextButton", {
+	Name = "HelpButton",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -14, 0, 94),
+	Size = UDim2.new(0, 38, 0, 38),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.08,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 20,
+	TextColor3 = COLORS.gold,
+	Text = "?",
+}, hud)
+addCorner(helpButton, 19)
+addStroke(helpButton, COLORS.gold, 1.5, 0.4)
+
+-- ===========================================================================
+-- Toasts (top centre)
+-- ===========================================================================
+
+local toastWidth = 440
+local toastContainer = new("Frame", {
+	Name = "Toasts",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 102),
+	Size = UDim2.new(0, toastWidth, 0, 10),
+	BackgroundTransparency = 1,
+	AutomaticSize = Enum.AutomaticSize.Y,
+}, hud)
+new("UIListLayout", {
+	FillDirection = Enum.FillDirection.Vertical,
+	HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Padding = UDim.new(0, 6),
+}, toastContainer)
+
+local toastOrder = 0
+local activeToasts = {}
+
+local function removeFromList(list, item)
+	for index, value in ipairs(list) do
+		if value == item then
+			table.remove(list, index)
+			return
+		end
+	end
+end
+
+local function showToast(text, kind)
+	local style = TOAST_STYLES[kind] or TOAST_STYLES.info
+	toastOrder += 1
+
+	local toast = new("Frame", {
+		Name = "Toast_" .. kind,
+		Size = UDim2.new(1, 0, 0, 40),
+		BackgroundColor3 = COLORS.panel,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		LayoutOrder = toastOrder,
+	}, toastContainer)
+	addCorner(toast, 12)
+	local toastStroke = addStroke(toast, style.color, 1.5, 1)
+
+	local dot = new("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 16, 0.5, 0),
+		Size = UDim2.new(0, 9, 0, 9),
+		BackgroundColor3 = style.color,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+	}, toast)
+	addCorner(dot, 5)
+
+	local label = new("TextLabel", {
+		Name = "ToastLabel",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 34, 0, 0),
+		Size = UDim2.new(1, -48, 1, 0),
+		Font = Enum.Font.GothamBold,
+		TextSize = 15,
+		TextScaled = true,
+		TextColor3 = COLORS.white,
+		TextTransparency = 1,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = text,
+	}, toast)
+	addTextConstraint(label, 15, 11)
+
+	table.insert(activeToasts, toast)
+	while #activeToasts > 4 do
+		local oldest = table.remove(activeToasts, 1)
+		if oldest and oldest.Parent then
+			oldest:Destroy()
+		end
+	end
+
+	local inInfo = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(toast, inInfo, { BackgroundTransparency = 0.1 }):Play()
+	TweenService:Create(toastStroke, inInfo, { Transparency = 0.35 }):Play()
+	TweenService:Create(dot, inInfo, { BackgroundTransparency = 0 }):Play()
+	TweenService:Create(label, inInfo, { TextTransparency = 0 }):Play()
+
+	if kind == "warn" then
+		playSound(SOUND_HIT, 0.18, 0.62)
+	elseif kind == "upgrade" or kind == "heart" then
+		playSound(SOUND_UPGRADE, 0.36, kind == "heart" and 0.82 or 1)
+	end
+
+	task.delay(3.2, function()
+		if not toast.Parent then
+			return
+		end
+		local outInfo = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		TweenService:Create(toast, outInfo, { BackgroundTransparency = 1 }):Play()
+		TweenService:Create(toastStroke, outInfo, { Transparency = 1 }):Play()
+		TweenService:Create(dot, outInfo, { BackgroundTransparency = 1 }):Play()
+		TweenService:Create(label, outInfo, { TextTransparency = 1 }):Play()
+		task.wait(0.34)
+		removeFromList(activeToasts, toast)
+		toast:Destroy()
+	end)
+end
+
+-- ===========================================================================
+-- Big centre banner
+-- ===========================================================================
+
+local bannerFrame = new("Frame", {
+	Name = "Banner",
+	AnchorPoint = Vector2.new(0.5, 0.36),
+	Position = UDim2.new(0.5, 0, 0.36, 0),
+	Size = UDim2.new(0, 780, 0, 114),
+	BackgroundColor3 = COLORS.ink,
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	Visible = false,
+}, hud)
+addCorner(bannerFrame, 22)
+local bannerStroke = addStroke(bannerFrame, COLORS.gold, 2, 1)
+
+local bannerTitle = new("TextLabel", {
+	Name = "BannerTitle",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 12),
+	Size = UDim2.new(1, -32, 0, 52),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 44,
+	TextScaled = true,
+	TextColor3 = COLORS.gold,
+	TextTransparency = 1,
+	Text = "",
+}, bannerFrame)
+addTextConstraint(bannerTitle, 44, 22)
+
+local bannerSubtitle = new("TextLabel", {
+	Name = "BannerSubtitle",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 66),
+	Size = UDim2.new(1, -32, 0, 34),
+	Font = Enum.Font.GothamBold,
+	TextSize = 17,
+	TextScaled = true,
+	TextColor3 = COLORS.white,
+	TextTransparency = 1,
+	TextWrapped = true,
+	Text = "",
+}, bannerFrame)
+addTextConstraint(bannerSubtitle, 17, 11)
+
+local bannerToken = 0
+
+local function showBanner(title, subtitle, theme)
+	local style = BANNER_STYLES[theme] or { color = COLORS.gold, pitch = 1 }
+	bannerToken += 1
+	local token = bannerToken
+
+	bannerFrame.Visible = true
+	bannerFrame.BackgroundTransparency = 1
+	bannerStroke.Color = style.color
+	bannerStroke.Transparency = 1
+	bannerTitle.Text = title or ""
+	bannerTitle.TextColor3 = style.color
+	bannerTitle.TextTransparency = 1
+	bannerSubtitle.Text = subtitle or ""
+	bannerSubtitle.TextTransparency = 1
+
+	local inInfo = TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	TweenService:Create(bannerFrame, inInfo, { BackgroundTransparency = 0.14 }):Play()
+	TweenService:Create(bannerStroke, TweenInfo.new(0.25), { Transparency = 0.15 }):Play()
+	TweenService:Create(bannerTitle, TweenInfo.new(0.25), { TextTransparency = 0 }):Play()
+	TweenService:Create(bannerSubtitle, TweenInfo.new(0.25), { TextTransparency = 0 }):Play()
+
+	playSound(SOUND_UPGRADE, 0.5, style.pitch or 1)
+
+	task.delay(3.8, function()
+		if token ~= bannerToken then
+			return
+		end
+		local outInfo = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		TweenService:Create(bannerFrame, outInfo, { BackgroundTransparency = 1 }):Play()
+		TweenService:Create(bannerStroke, outInfo, { Transparency = 1 }):Play()
+		TweenService:Create(bannerTitle, outInfo, { TextTransparency = 1 }):Play()
+		TweenService:Create(bannerSubtitle, outInfo, { TextTransparency = 1 }):Play()
+		task.wait(0.38)
+		if token == bannerToken then
+			bannerFrame.Visible = false
+		end
+	end)
+end
+
+-- ===========================================================================
+-- Bottom panels: hint pill, target block, camp station
+-- ===========================================================================
+
+local hintPill = new("Frame", {
+	Name = "HintPill",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -94),
+	Size = UDim2.new(0, 460, 0, 38),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.16,
+	BorderSizePixel = 0,
+	Visible = true,
+}, hud)
+addCorner(hintPill, 19)
+addStroke(hintPill, COLORS.white, 1, 0.85)
+
+local hintLabel = new("TextLabel", {
+	Name = "Hint",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 0),
+	Size = UDim2.new(1, -32, 1, 0),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextScaled = true,
+	TextColor3 = Color3.fromRGB(232, 234, 244),
+	Text = "",
+}, hintPill)
+addTextConstraint(hintLabel, 13, 10)
+
+local targetPanel = new("Frame", {
+	Name = "TargetPanel",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -94),
+	Size = UDim2.new(0, 400, 0, 66),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.08,
+	BorderSizePixel = 0,
+	Visible = false,
+}, hud)
+addCorner(targetPanel, 18)
+local targetStroke = addStroke(targetPanel, COLORS.cyan, 1.6, 0.3)
+
+local targetIcon = new("Frame", {
+	Position = UDim2.new(0, 14, 0, 14),
+	Size = UDim2.new(0, 38, 0, 38),
+	BackgroundColor3 = COLORS.cyan,
+	BorderSizePixel = 0,
+}, targetPanel)
+addCorner(targetIcon, 10)
+addStroke(targetIcon, COLORS.white, 1.5, 0.45)
+
+local targetName = new("TextLabel", {
+	Name = "TargetName",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 62, 0, 8),
+	Size = UDim2.new(1, -204, 0, 23),
+	Font = Enum.Font.GothamBold,
+	TextSize = 18,
+	TextScaled = true,
+	TextColor3 = COLORS.white,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Block",
+}, targetPanel)
+addTextConstraint(targetName, 18, 13)
+
+local targetMeta = new("TextLabel", {
+	Name = "TargetMeta",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 62, 0, 31),
+	Size = UDim2.new(1, -204, 0, 17),
+	Font = Enum.Font.Gotham,
+	TextSize = 12,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextTruncate = Enum.TextTruncate.AtEnd,
+	Text = "Sells for $1",
+}, targetPanel)
+
+local targetHpLabel = new("TextLabel", {
+	Name = "TargetHp",
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -14, 0, 9),
+	Size = UDim2.new(0, 124, 0, 19),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextColor3 = COLORS.white,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "HP 1 / 1",
+}, targetPanel)
+
+local targetHpBg = new("Frame", {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -14, 0, 34),
+	Size = UDim2.new(0, 118, 0, 9),
+	BackgroundColor3 = Color3.fromRGB(12, 12, 20),
+	BackgroundTransparency = 0.15,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+}, targetPanel)
+addCorner(targetHpBg, 5)
+local targetHpFill = new("Frame", {
+	Size = UDim2.new(1, 0, 1, 0),
+	BackgroundColor3 = COLORS.cyan,
+	BorderSizePixel = 0,
+}, targetHpBg)
+addCorner(targetHpFill, 5)
+
+local stationPanel = new("Frame", {
+	Name = "StationPanel",
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 16, 1, -94),
+	Size = UDim2.new(0, 356, 0, 64),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.08,
+	BorderSizePixel = 0,
+	Visible = false,
+}, hud)
+addCorner(stationPanel, 18)
+local stationStroke = addStroke(stationPanel, COLORS.gold, 1.6, 0.3)
+
+local stationTitle = new("TextLabel", {
+	Name = "StationTitle",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 6),
+	Size = UDim2.new(1, -32, 0, 14),
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextColor3 = COLORS.gold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "PICKAXE FORGE",
+}, stationPanel)
+
+local stationDetail = new("TextLabel", {
+	Name = "StationDetail",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 21),
+	Size = UDim2.new(1, -150, 0, 22),
+	Font = Enum.Font.GothamBold,
+	TextSize = 16,
+	TextScaled = true,
+	TextColor3 = COLORS.white,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Next: Iron Pickaxe",
+}, stationPanel)
+addTextConstraint(stationDetail, 16, 12)
+
+local stationCost = new("TextLabel", {
+	Name = "StationCost",
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 20),
+	Size = UDim2.new(0, 110, 0, 24),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 18,
+	TextColor3 = COLORS.green,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "$150",
+}, stationPanel)
+
+local stationStatus = new("TextLabel", {
+	Name = "StationStatus",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 45),
+	Size = UDim2.new(1, -32, 0, 14),
+	Font = Enum.Font.Gotham,
+	TextSize = 11,
+	TextScaled = true,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "",
+}, stationPanel)
+addTextConstraint(stationStatus, 11, 9)
+
+-- ===========================================================================
+-- Mobile controls: centre reticle + MINE button
+-- ===========================================================================
+
+local reticle = new("Frame", {
+	Name = "Reticle",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0, 9, 0, 9),
+	BackgroundColor3 = COLORS.white,
+	BackgroundTransparency = 0.35,
+	BorderSizePixel = 0,
+	Visible = isTouch,
+	ZIndex = 3,
+}, hud)
+addCorner(reticle, 5)
+addStroke(reticle, COLORS.ink, 2, 0.25)
+
+local mineButton = new("TextButton", {
+	Name = "MineButton",
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -74, 1, -160),
+	Size = UDim2.new(0, 106, 0, 106),
+	BackgroundColor3 = COLORS.gold,
+	BackgroundTransparency = 0.04,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Active = true,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 22,
+	TextColor3 = COLORS.ink,
+	Text = "MINE",
+	Visible = isTouch,
+	ZIndex = 5,
+}, hud)
+addCorner(mineButton, 53)
+addStroke(mineButton, COLORS.white, 3, 0.35)
+
+-- ===========================================================================
+-- Help modal
+-- ===========================================================================
+
+local modalOverlay = new("Frame", {
+	Name = "HelpOverlay",
+	Size = UDim2.new(1, 0, 1, 0),
+	BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+	BackgroundTransparency = 0.45,
+	BorderSizePixel = 0,
+	Visible = false,
+	Active = true,
+	ZIndex = 40,
+}, hud)
+
+local modalCard = new("Frame", {
+	Name = "HelpCard",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0, 550, 0, 440),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.02,
+	BorderSizePixel = 0,
+	ZIndex = 41,
+}, modalOverlay)
+addCorner(modalCard, 22)
+addStroke(modalCard, COLORS.gold, 1.8, 0.3)
+
+local modalTitle = new("TextLabel", {
+	Name = "ModalTitle",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 20, 0, 14),
+	Size = UDim2.new(1, -40, 0, 32),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 26,
+	TextColor3 = COLORS.gold,
+	Text = "HOW TO PLAY",
+	ZIndex = 42,
+}, modalCard)
+
+local modalSubtitle = new("TextLabel", {
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 20, 0, 46),
+	Size = UDim2.new(1, -40, 0, 16),
+	Font = Enum.Font.Gotham,
+	TextSize = 12,
+	TextColor3 = COLORS.muted,
+	Text = "Dig ore, upgrade your gear, chase the Mountain Heart.",
+	ZIndex = 42,
+}, modalCard)
+
+local modalBody = new("ScrollingFrame", {
+	Name = "HelpBody",
+	Position = UDim2.new(0, 20, 0, 70),
+	Size = UDim2.new(1, -40, 1, -166),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollBarThickness = 3,
+	ScrollBarImageColor3 = COLORS.gold,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	ZIndex = 42,
+}, modalCard)
+new("UIListLayout", {
+	FillDirection = Enum.FillDirection.Vertical,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Padding = UDim.new(0, 5),
+}, modalBody)
+
+local function addHelpRow(markup, order)
+	local row = new("Frame", {
+		Size = UDim2.new(1, -8, 0, 40),
+		BackgroundColor3 = COLORS.row,
+		BackgroundTransparency = 0.45,
+		BorderSizePixel = 0,
+		LayoutOrder = order,
+		ZIndex = 43,
+	}, modalBody)
+	addCorner(row, 10)
+	new("Frame", {
+		AnchorPoint = Vector2.new(0, 0),
+		Position = UDim2.new(0, 10, 0, 8),
+		Size = UDim2.new(0, 7, 0, 7),
+		BackgroundColor3 = COLORS.gold,
+		BorderSizePixel = 0,
+		ZIndex = 44,
+	}, row)
+	addCorner(row, 4)
+	local label = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 25, 0, 3),
+		Size = UDim2.new(1, -35, 0, 34),
+		Font = Enum.Font.Gotham,
+		TextSize = 13,
+		TextColor3 = COLORS.text,
+		RichText = true,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		Text = markup,
+		ZIndex = 44,
+	}, row)
+	return label
+end
+
+local mineRowText
+if preferTouch then
+	mineRowText = '<font color="#FFBE50"><b>MINE</b></font>  Aim with the center dot, then hold the MINE button to dig.'
+elseif isGamepad and not hasKeyboard then
+	mineRowText = '<font color="#FFBE50"><b>MINE</b></font>  Hold X (gamepad) while looking at a mountain block.'
+else
+	mineRowText = '<font color="#FFBE50"><b>MINE</b></font>  Hold left click on any mountain block within reach.'
+end
+
+addHelpRow(mineRowText, 1)
+addHelpRow(
+	'<font color="#78EB96"><b>SELL</b></font>  Walk up to the Ore Smelter at camp. Your ore sells automatically.',
+	2
+)
+addHelpRow(
+	'<font color="#FFBE50"><b>UPGRADE</b></font>  Visit the Pickaxe Forge, Backpack Tent and Boots Stand around camp.',
+	3
+)
+addHelpRow(
+	'<font color="#6EE1FF"><b>SUMMIT</b></font>  Climb the mountain to the glowing flag for +$150, once per mountain.',
+	4
+)
+addHelpRow(
+	'<font color="#FF70A4"><b>MOUNTAIN HEART</b></font>  A legendary block worth $1,500, buried deep in the mountain\'s core.',
+	5
+)
+addHelpRow(
+	'<font color="#78EB96"><b>CLEAR THE MOUNTAIN</b></font>  Mine every last block for +$500 and a fresh mountain to dig.',
+	6
+)
+
+local modalFootnote = new("TextLabel", {
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 20, 1, -92),
+	Size = UDim2.new(1, -40, 0, 30),
+	Font = Enum.Font.Gotham,
+	TextSize = 12,
+	TextColor3 = COLORS.muted,
+	TextWrapped = true,
+	Text = "First upgrades: Iron Pickaxe $150  |  Leather Pack $100  |  Climber's Boots $120",
+	ZIndex = 42,
+}, modalCard)
+
+local modalButton = new("TextButton", {
+	Name = "LetsDig",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -20),
+	Size = UDim2.new(0, 200, 0, 42),
+	BackgroundColor3 = COLORS.gold,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 16,
+	TextColor3 = COLORS.ink,
+	Text = "LET'S DIG",
+	ZIndex = 42,
+}, modalCard)
+addCorner(modalButton, 12)
+addStroke(modalButton, COLORS.white, 1.5, 0.55)
+
+-- ===========================================================================
+-- Responsive layout
+-- ===========================================================================
+
+local layoutCamera = nil
+local layoutBinding = nil
+
+local function updateLayout()
+	if not layoutCamera then
+		return
+	end
+	local vp = layoutCamera.ViewportSize
+	if vp.X < 10 or vp.Y < 10 then
+		return
+	end
+
+	local walletW = math.clamp(math.floor(vp.X * 0.335), 238, 300)
+	walletPanel.Size = UDim2.new(0, walletW, 0, 92)
+
+	local progressW = math.clamp(math.floor(vp.X * 0.38), 240, 356)
+	progressPanel.Size = UDim2.new(0, progressW, 0, 72)
+	helpButton.Position = UDim2.new(1, -14, 0, 94)
+
+	toastWidth = math.clamp(vp.X - 32, 280, 460)
+	toastContainer.Size = UDim2.new(0, toastWidth, 0, 10)
+
+	local reserve = touchControls and 236 or 24
+	local centerShift = touchControls and -48 or 0
+	local centerX = UDim2.new(0.5, centerShift, 1, -94)
+
+	hintPill.Size = UDim2.new(0, math.min(460, vp.X - reserve), 0, 38)
+	hintPill.Position = centerX
+	targetPanel.Position = centerX
+	targetPanel.Size = UDim2.new(0, math.min(400, vp.X - reserve), 0, 66)
+	stationPanel.Size = UDim2.new(0, math.min(356, vp.X - reserve), 0, 64)
+	stationPanel.Position = UDim2.new(0, 16, 1, -94)
+
+	bannerFrame.Size = UDim2.new(0, math.min(800, vp.X - 28), 0, 112)
+
+	modalCard.Size = UDim2.new(0, math.min(560, vp.X - 28), 0, math.min(446, vp.Y - 24))
+	modalTitle.TextSize = vp.X < 620 and 22 or 26
+
+	local cardHeight = math.min(446, vp.Y - 24)
+	modalFootnote.Visible = cardHeight >= 330
+	modalBody.Size = UDim2.new(1, -40, 1, cardHeight >= 330 and -166 or -130)
+end
+
+local function bindLayoutCamera()
+	local camera = workspace.CurrentCamera
+	if not camera or camera == layoutCamera then
+		return
+	end
+	if layoutBinding then
+		layoutBinding:Disconnect()
+	end
+	layoutCamera = camera
+	layoutBinding = camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateLayout)
+	updateLayout()
+end
+
+bindLayoutCamera()
+
+-- ===========================================================================
+-- Client-side visual effects
+-- ===========================================================================
+
+local fxFolder = Instance.new("Folder")
+fxFolder.Name = "MineFX_Client"
+fxFolder.Parent = workspace
+
+local function burst(position, color, count, speedMin, speedMax, size, lifeMin, lifeMax)
+	local holder = Instance.new("Part")
+	holder.Name = "FXBurst"
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.Transparency = 1
+	holder.Size = Vector3.new(0.2, 0.2, 0.2)
+	holder.CFrame = CFrame.new(position)
+
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Rate = 0
+	emitter.Lifetime = NumberRange.new(lifeMin or 0.25, lifeMax or 0.5)
+	emitter.Speed = NumberRange.new(speedMin or 8, speedMax or 16)
+	emitter.SpreadAngle = Vector2.new(75, 75)
+	emitter.Acceleration = Vector3.new(0, -28, 0)
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, size or 0.35),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Color = ColorSequence.new(color)
+	emitter.LightEmission = 0.55
+	emitter.Parent = holder
+	holder.Parent = fxFolder
+	emitter:Emit(math.min(count, 30))
+	Debris:AddItem(holder, (lifeMax or 0.5) + 0.35)
+end
+
+local function spawnChips(center, baseColor, oreKey, count)
+	local def = Blocks[oreKey]
+	local accent = def and def.Accent or baseColor
+	for index = 1, count do
+		local chip = Instance.new("Part")
+		chip.Name = "Chip"
+		local size = math.random(45, 95) / 100
+		chip.Size = Vector3.new(size, size * math.random(70, 100) / 100, size)
+		chip.Anchored = false
+		chip.CanCollide = false
+		chip.CanQuery = false
+		chip.CanTouch = false
+		chip.CastShadow = false
+		chip.TopSurface = Enum.SurfaceType.Smooth
+		chip.BottomSurface = Enum.SurfaceType.Smooth
+		chip.Material = def and def.Material or Enum.Material.Slate
+
+		local color = (index % 3 == 0) and accent or baseColor
+		local shade = 0.86 + math.random() * 0.22
+		chip.Color = Color3.new(
+			math.clamp(color.R * shade, 0, 1),
+			math.clamp(color.G * shade, 0, 1),
+			math.clamp(color.B * shade, 0, 1)
+		)
+
+		local offset = Vector3.new(math.random(-18, 18) / 10, math.random(-18, 18) / 10, math.random(-18, 18) / 10)
+		chip.CFrame = CFrame.new(center + offset)
+			* CFrame.Angles(math.random() * 6, math.random() * 6, math.random() * 6)
+		local direction = offset.Magnitude > 0.1 and offset.Unit or Vector3.new(0, 1, 0)
+		chip.AssemblyLinearVelocity = direction * math.random(8, 16) + Vector3.new(0, math.random(10, 17), 0)
+		chip.AssemblyAngularVelocity = Vector3.new(math.random(-8, 8), math.random(-8, 8), math.random(-8, 8))
+		chip.Parent = fxFolder
+		Debris:AddItem(chip, 1.8 + math.random() * 0.6)
+	end
+end
+
+local function floatingText(position, text, color, textSize, riseHeight)
+	local anchor = Instance.new("Part")
+	anchor.Name = "FloatingTextAnchor"
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+	anchor.Transparency = 1
+	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
+	anchor.CFrame = CFrame.new(position)
+	anchor.Parent = fxFolder
+
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "FloatingText"
+	gui.Adornee = anchor
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 0
+	gui.MaxDistance = 130
+	gui.Size = UDim2.new(0, 280, 0, 42)
+	gui.StudsOffset = Vector3.new(0, 0, 0)
+	gui.Parent = anchor
+
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.new(1, 0, 1, 0)
+	label.Font = Enum.Font.GothamBlack
+	label.TextSize = textSize or 18
+	label.TextColor3 = color or COLORS.white
+	label.TextStrokeColor3 = Color3.fromRGB(10, 10, 16)
+	label.TextStrokeTransparency = 0.15
+	label.Text = text
+	label.Parent = gui
+
+	TweenService:Create(
+		gui,
+		TweenInfo.new(1.0, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ StudsOffset = Vector3.new(0, riseHeight or 5, 0) }
+	):Play()
+	task.delay(0.6, function()
+		if label.Parent then
+			TweenService
+				:Create(
+					label,
+					TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+					{ TextTransparency = 1 }
+				)
+				:Play()
+		end
+	end)
+	Debris:AddItem(anchor, 1.5)
+end
+
+local function handleFX(data)
+	if type(data) ~= "table" then
+		return
+	end
+	local kind = data.Kind
+
+	if kind == "Hit" then
+		local def = Blocks[data.Ore]
+		local color = def and def.Accent or COLORS.white
+		if typeof(data.Position) == "Vector3" then
+			burst(data.Position, color, 8, 7, 13, 0.32, 0.18, 0.35)
+		end
+		local pitch = 0.88 + math.random() * 0.25
+		if data.Ore == "Stone" or data.Ore == "Dirt" then
+			pitch *= 0.78
+		elseif data.Ore == "Heart" then
+			pitch *= 1.15
+		end
+		playSound(SOUND_HIT, 0.2, pitch)
+	elseif kind == "Break" then
+		local def = Blocks[data.Ore]
+		local center = data.Position
+		if typeof(center) ~= "Vector3" then
+			return
+		end
+		local baseColor = typeof(data.Color) == "Color3" and data.Color
+			or (def and def.Color or Color3.fromRGB(140, 140, 150))
+		local accent = def and def.Accent or COLORS.white
+		burst(center, accent, 24, 10, 22, 0.42, 0.3, 0.6)
+		spawnChips(center, baseColor, data.Ore, data.Ore == "Heart" and 16 or 8)
+		floatingText(
+			center + Vector3.new(0, 2.6, 0),
+			"+1 " .. (def and def.Name or "Block"),
+			def and def.IconColor or COLORS.gold,
+			data.Ore == "Heart" and 24 or 18,
+			4.8
+		)
+		local pitch = 0.88 + math.random() * 0.22
+		if data.Ore == "Dirt" or data.Ore == "Stone" then
+			pitch *= 0.8
+		elseif data.Ore == "Heart" then
+			pitch = 0.65
+		end
+		playSound(SOUND_BREAK, 0.28, pitch)
+	elseif kind == "Sell" then
+		local position = data.Position
+		if typeof(position) == "Vector3" then
+			floatingText(position, "+$" .. formatNumber(data.Amount or 0), COLORS.green, 28, 4)
+			burst(position, COLORS.gold, 14, 6, 12, 0.3, 0.35, 0.7)
+		end
+		playSound(SOUND_COIN, 0.45, 1)
+	elseif kind == "Upgrade" then
+		local color = typeof(data.Color) == "Color3" and data.Color or COLORS.gold
+		if typeof(data.Position) == "Vector3" then
+			burst(data.Position, color, 24, 10, 20, 0.4, 0.35, 0.75)
+		end
+	elseif kind == "HeartBurst" then
+		local position = data.Position
+		if typeof(position) == "Vector3" then
+			burst(position, COLORS.pink, 28, 14, 28, 0.58, 0.5, 0.95)
+			burst(position, COLORS.gold, 24, 10, 22, 0.46, 0.5, 0.95)
+		end
+	elseif kind == "SummitBurst" then
+		local position = data.Position
+		if typeof(position) == "Vector3" then
+			burst(position, COLORS.gold, 26, 14, 26, 0.52, 0.5, 0.95)
+			burst(position, COLORS.cyan, 20, 10, 20, 0.44, 0.5, 0.95)
+		end
+	elseif kind == "Banner" then
+		showBanner(data.Title, data.Subtitle, data.Theme)
+	end
+end
+
+FXEvent.OnClientEvent:Connect(handleFX)
+NotifyEvent.OnClientEvent:Connect(function(text, kind)
+	if type(text) == "string" then
+		showToast(text, kind)
+	end
+end)
+
+-- ===========================================================================
+-- Input: desktop hold-to-mine, mobile MINE button, gamepad X
+-- ===========================================================================
+
+local mouseHeld = false
+local touchHeld = false
+local gamepadHeld = false
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then
+		return
+	end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		mouseHeld = true
+	elseif input.KeyCode == Enum.KeyCode.ButtonX or input.KeyCode == Enum.KeyCode.ButtonR2 then
+		gamepadHeld = true
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		mouseHeld = false
+	end
+	if input.KeyCode == Enum.KeyCode.ButtonX or input.KeyCode == Enum.KeyCode.ButtonR2 then
+		gamepadHeld = false
+	end
+end)
+
+local function releaseMineButton()
+	touchHeld = false
+	if mineButton then
+		mineButton.BackgroundColor3 = COLORS.gold
+	end
+end
+
+mineButton.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		touchHeld = true
+		mineButton.BackgroundColor3 = COLORS.amber
+	end
+end)
+mineButton.InputEnded:Connect(releaseMineButton)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch then
+		releaseMineButton()
+	end
+end)
+
+UserInputService.WindowFocusReleased:Connect(function()
+	mouseHeld = false
+	gamepadHeld = false
+	releaseMineButton()
+end)
+
+helpButton.Activated:Connect(function()
+	modalOverlay.Visible = not modalOverlay.Visible
+end)
+modalButton.Activated:Connect(function()
+	modalOverlay.Visible = false
+end)
+
+-- ===========================================================================
+-- Target highlight + HUD state
+-- ===========================================================================
+
+local highlight = Instance.new("Highlight")
+highlight.Name = "TargetHighlight"
+highlight.Enabled = false
+highlight.DepthMode = Enum.HighlightDepthMode.Occluded
+highlight.FillTransparency = 0.72
+highlight.OutlineTransparency = 0
+highlight.LineThickness = 2
+highlight.Parent = hud
+
+local defaultHintText
+if preferTouch then
+	defaultHintText = "Aim with the center dot and hold MINE to dig"
+elseif isGamepad and not hasKeyboard then
+	defaultHintText = "Hold X while looking at a block to mine"
+else
+	defaultHintText = "Hold left click on a block to mine  |  Use E at camp stations"
+end
+local equipHintText
+if preferTouch then
+	equipHintText = "Tap Pickaxe in your hotbar to equip it"
+else
+	equipHintText = "Equip your Pickaxe from the hotbar to mine"
+end
+local fullHintText = "Backpack full! Walk to the Ore Smelter at camp to sell."
+
+local lastHintText = ""
+local lastTargetKey = ""
+local lastStationKey = ""
+
+local hudCache = {
+	coins = -1,
+	ore = -1,
+	capacity = -1,
+	pick = -1,
+	bagTier = -1,
+	boots = -1,
+	blocksLeft = -1,
+	blocksTotal = -1,
+	heartFound = nil,
+}
+
+local function getStatsValues()
+	local stats = player:FindFirstChild("leaderstats")
+	local coins = 0
+	local ore = 0
+	if stats then
+		local coinsValue = stats:FindFirstChild("Coins")
+		local oreValue = stats:FindFirstChild("Ore")
+		if coinsValue and coinsValue:IsA("IntValue") then
+			coins = coinsValue.Value
+		end
+		if oreValue and oreValue:IsA("IntValue") then
+			ore = oreValue.Value
+		end
+	end
+	return coins, ore
+end
+
+local function refreshTopHud()
+	local coins, ore = getStatsValues()
+	local pickTier = player:GetAttribute("PickTier") or 1
+	local bagTier = player:GetAttribute("BagTier") or 1
+	local bootsTier = player:GetAttribute("BootsTier") or 1
+	local bagDef = Shared.Backpacks[bagTier] or Shared.Backpacks[1]
+	local capacity = bagDef.Capacity
+
+	if hudCache.coins ~= coins then
+		hudCache.coins = coins
+		coinLabel.Text = "$" .. formatNumber(coins)
+	end
+	if hudCache.ore ~= ore or hudCache.capacity ~= capacity then
+		hudCache.ore = ore
+		hudCache.capacity = capacity
+		oreLabel.Text = string.format("ORE %d / %d", ore, capacity)
+		oreBarFill.Size = UDim2.new(capacity > 0 and math.clamp(ore / capacity, 0, 1) or 0, 0, 1, 0)
+	end
+	if hudCache.pick ~= pickTier then
+		hudCache.pick = pickTier
+		local pick = Shared.Pickaxes[pickTier] or Shared.Pickaxes[1]
+		pickLabel.Text = pick.Name
+	end
+	if hudCache.bagTier ~= bagTier then
+		hudCache.bagTier = bagTier
+	end
+	if hudCache.boots ~= bootsTier then
+		hudCache.boots = bootsTier
+		local boots = Shared.Boots[bootsTier] or Shared.Boots[1]
+		bootsLabel.Text = boots.Name
+	end
+
+	local blocksLeft = ReplicatedStorage:GetAttribute("BlocksLeft") or 0
+	local blocksTotal = ReplicatedStorage:GetAttribute("BlocksTotal") or 0
+	local heartFound = ReplicatedStorage:GetAttribute("HeartFound") == true
+
+	if hudCache.blocksLeft ~= blocksLeft or hudCache.blocksTotal ~= blocksTotal then
+		hudCache.blocksLeft = blocksLeft
+		hudCache.blocksTotal = blocksTotal
+		local frac = blocksTotal > 0 and math.clamp(1 - blocksLeft / blocksTotal, 0, 1) or 0
+		progressBarFill.Size = UDim2.new(frac, 0, 1, 0)
+		progressPercent.Text = string.format("%d%%", math.floor(frac * 100 + 0.5))
+		blocksLeftLabel.Text = formatNumber(blocksLeft) .. " blocks left"
+	end
+	if hudCache.heartFound ~= heartFound then
+		hudCache.heartFound = heartFound
+		heartLabel.Text = heartFound and "Heart: FOUND" or "Heart: hidden"
+		heartLabel.TextColor3 = heartFound and COLORS.gold or COLORS.pink
+	end
+end
+
+local function resolveMineable(instance)
+	local current = instance
+	while current and current ~= workspace do
+		if current:IsA("BasePart") and current:GetAttribute("Mineable") == true then
+			return current
+		end
+		current = current.Parent
+	end
+	return nil
+end
+
+local cachedCharacter = nil
+local rayParams = nil
+
+local function getRayParams(character)
+	if character ~= cachedCharacter or not rayParams then
+		cachedCharacter = character
+		rayParams = RaycastParams.new()
+		rayParams.FilterType = Enum.RaycastFilterType.Exclude
+		rayParams.IgnoreWater = true
+		if character then
+			rayParams.FilterDescendantsInstances = { character, fxFolder }
+		else
+			rayParams.FilterDescendantsInstances = { fxFolder }
+		end
+	end
+	return rayParams
+end
+
+-- Returns targetBlock, hitPosition, hitDistance or nil.
+local function findTarget(character, useCenterAim)
+	local camera = layoutCamera
+	if not camera then
+		return nil, nil
+	end
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return nil, nil
+	end
+
+	local ray
+	if useCenterAim then
+		local vp = camera.ViewportSize
+		ray = camera:ViewportPointToRay(vp.X * 0.5, vp.Y * 0.5)
+	else
+		local mousePos = UserInputService:GetMouseLocation()
+		ray = camera:ViewportPointToRay(mousePos.X, mousePos.Y)
+	end
+
+	local result = workspace:Raycast(ray.Origin, ray.Direction * 110, getRayParams(character))
+	if not result then
+		return nil, nil
+	end
+	local block = resolveMineable(result.Instance)
+	if not block then
+		return nil, nil
+	end
+	if (root.Position - block.Position).Magnitude > Config.Reach + 5.0 then
+		return nil, nil
+	end
+	return block, result.Position
+end
+
+-- Picks the nearest camp station and describes what it offers right now.
+local function describeStation(character)
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return nil
+	end
+	local position = root.Position
+	local coins = getStatsValues()
+	local best = nil
+	local bestDistance = math.huge
+
+	local upgrades = {
+		{
+			key = "Forge",
+			location = Shared.Locations.Forge,
+			title = "PICKAXE FORGE",
+			accent = COLORS.gold,
+			attr = "PickTier",
+			list = Shared.Pickaxes,
+			radius = 12.5,
+		},
+		{
+			key = "Backpacks",
+			location = Shared.Locations.Backpacks,
+			title = "BACKPACK TENT",
+			accent = COLORS.cyan,
+			attr = "BagTier",
+			list = Shared.Backpacks,
+			radius = 12.5,
+		},
+		{
+			key = "Boots",
+			location = Shared.Locations.Boots,
+			title = "BOOTS STAND",
+			accent = COLORS.green,
+			attr = "BootsTier",
+			list = Shared.Boots,
+			radius = 12.5,
+		},
+	}
+
+	for _, station in ipairs(upgrades) do
+		local dx = position.X - station.location.X
+		local dz = position.Z - station.location.Z
+		local distance = math.sqrt(dx * dx + dz * dz)
+		if
+			distance <= station.radius
+			and math.abs(position.Y - station.location.Y) < 16
+			and distance < bestDistance
+		then
+			bestDistance = distance
+			local tier = player:GetAttribute(station.attr) or 1
+			local nextTier = station.list[tier + 1]
+			if nextTier then
+				local affordable = coins >= nextTier.Cost
+				local key = string.format("%s:%d:%s", station.key, tier, affordable and "y" or "n")
+				best = {
+					key = key,
+					title = station.title,
+					accent = station.accent,
+					detail = "Next: " .. nextTier.Name,
+					cost = "$" .. formatNumber(nextTier.Cost),
+					costColor = affordable and COLORS.green or COLORS.red,
+					status = affordable and "Affordable - use the station prompt to upgrade."
+						or string.format("Mine more ore - you are $%s short.", formatNumber(nextTier.Cost - coins)),
+				}
+			else
+				local current = station.list[tier] or station.list[1]
+				local key = string.format("%s:%d:max", station.key, tier)
+				best = {
+					key = key,
+					title = station.title,
+					accent = station.accent,
+					detail = current.Name .. " (maxed)",
+					cost = "MAX",
+					costColor = COLORS.muted,
+					status = "Fully upgraded - nothing left to buy here.",
+				}
+			end
+		end
+	end
+
+	-- The Smelter is handled separately because it has no upgrade tiers.
+	local smelter = Shared.Locations.Smelter
+	local dx = position.X - smelter.X
+	local dz = position.Z - smelter.Z
+	local smelterDistance = math.sqrt(dx * dx + dz * dz)
+	if smelterDistance <= 12.5 and math.abs(position.Y - smelter.Y) < 16 and smelterDistance < bestDistance then
+		local _, ore = getStatsValues()
+		local bagValue = player:GetAttribute("BagValue") or 0
+		if ore > 0 then
+			best = {
+				key = string.format("Smelter:full:%d", bagValue),
+				title = "ORE SMELTER",
+				accent = COLORS.amber,
+				detail = string.format("Sell %d ore", ore),
+				cost = "+$" .. formatNumber(bagValue),
+				costColor = COLORS.green,
+				status = "Step onto the glowing grate to sell automatically.",
+			}
+		else
+			best = {
+				key = "Smelter:empty",
+				title = "ORE SMELTER",
+				accent = COLORS.amber,
+				detail = "Backpack is empty",
+				cost = "",
+				costColor = COLORS.muted,
+				status = "Mine some blocks on the mountain, then come back here.",
+			}
+		end
+	end
+
+	return best
+end
+
+local function updateStationPanel(station)
+	if not station then
+		if lastStationKey ~= "" then
+			lastStationKey = ""
+			stationPanel.Visible = false
+		end
+		return
+	end
+	if station.key ~= lastStationKey then
+		lastStationKey = station.key
+		stationPanel.Visible = true
+		stationTitle.Text = station.title
+		stationTitle.TextColor3 = station.accent
+		stationStroke.Color = station.accent
+		stationDetail.Text = station.detail
+		stationCost.Text = station.cost
+		stationCost.TextColor3 = station.costColor
+		stationStatus.Text = station.status
+	end
+end
+
+local function updateHintPill(text)
+	if text ~= lastHintText then
+		lastHintText = text
+		hintLabel.Text = text
+	end
+end
+
+local function updateTargetPanel(block)
+	if not block then
+		if lastTargetKey ~= "" then
+			lastTargetKey = ""
+			targetPanel.Visible = false
+			highlight.Enabled = false
+			highlight.Adornee = nil
+		end
+		return
+	end
+
+	local oreKey = block:GetAttribute("Ore")
+	local def = Blocks[oreKey]
+	if not def then
+		targetPanel.Visible = false
+		highlight.Enabled = false
+		lastTargetKey = ""
+		return
+	end
+
+	local hp = block:GetAttribute("Hp") or 1
+	local maxHp = math.max(1, block:GetAttribute("MaxHp") or 1)
+	local key = string.format("%s:%d:%d", oreKey, hp, maxHp)
+	if key ~= lastTargetKey then
+		lastTargetKey = key
+		targetPanel.Visible = true
+		local iconColor = def.IconColor or def.Accent
+		local panelColor = iconColor:Lerp(COLORS.white, 0.25)
+		targetStroke.Color = panelColor
+		targetIcon.BackgroundColor3 = iconColor
+		targetName.Text = def.Name
+		targetMeta.Text = string.format("Sells for $%s", formatNumber(def.Value))
+		targetHpLabel.Text = string.format("HP %d / %d", math.max(0, math.floor(hp + 0.5)), maxHp)
+		targetHpFill.BackgroundColor3 = panelColor
+		targetHpFill.Size = UDim2.new(math.clamp(hp / maxHp, 0, 1), 0, 1, 0)
+		highlight.FillColor = iconColor
+		highlight.OutlineColor = panelColor
+	end
+	highlight.Adornee = block
+	highlight.Enabled = true
+end
+
+-- First-time help card.
+modalOverlay.Visible = true
+
+-- ===========================================================================
+-- Main per-frame loop
+-- ===========================================================================
+
+local mineCooldown = 0
+
+RunService.RenderStepped:Connect(function(deltaTime)
+	bindLayoutCamera()
+	refreshTopHud()
+
+	mineCooldown = math.max(0, mineCooldown - deltaTime)
+
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local alive = character ~= nil and humanoid ~= nil and humanoid.Health > 0
+	local tool = character and character:FindFirstChild("Pickaxe")
+	local hasPickaxe = alive and tool ~= nil and tool:IsA("Tool")
+	local bagFull = hudCache.capacity > 0 and hudCache.ore >= hudCache.capacity
+
+	local held = mouseHeld or touchHeld or gamepadHeld
+	local useCenterAim = touchHeld or gamepadHeld or preferTouch
+
+	local station = nil
+	if alive and character and character:FindFirstChild("HumanoidRootPart") then
+		station = describeStation(character)
+	end
+	updateStationPanel(station)
+
+	local targetBlock = nil
+	local hitPos = nil
+	if alive and hasPickaxe and not bagFull then
+		targetBlock, hitPos = findTarget(character, useCenterAim)
+	end
+	updateTargetPanel(targetBlock)
+
+	-- Bottom-centre messaging: target info wins, then camp station info, then hint.
+	local hintText = nil
+	if targetBlock then
+		hintPill.Visible = false
+	elseif station then
+		hintPill.Visible = false
+	else
+		hintPill.Visible = true
+		if bagFull and alive and hasPickaxe then
+			hintText = fullHintText
+		else
+			hintText = (alive and not hasPickaxe) and equipHintText or defaultHintText
+		end
+	end
+	if hintText then
+		updateHintPill(hintText)
+	end
+
+	-- Hold-to-mine: fire at the client's swing rate; the server validates everything.
+	if held and targetBlock and hasPickaxe and alive and mineCooldown <= 0 then
+		local tierIndex = player:GetAttribute("PickTier") or 1
+		local tier = Shared.Pickaxes[tierIndex] or Shared.Pickaxes[1]
+		MineEvent:FireServer(targetBlock, hitPos)
+		mineCooldown = tier.Cooldown
+	end
+end)

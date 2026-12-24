@@ -1,0 +1,20 @@
+# Local secrets and machine files (never publish)
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+*.p12
+
+# Python / editor / OS clutter
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Roblox / Rojo local files
+*.rbxl.lock
+*.rbxlx.lock
+sourcemap.json
