@@ -2167,6 +2167,7 @@ local function generateMountain(seed)
 	mountain.Parent = worldFolder
 
 	local rng = Random.new(seed)
+	local visRng = Random.new(seed + 9173) -- cosmetic jitter only; never touches ore rolls
 	local ridgePhase = rng:NextNumber(0, math.pi * 2)
 
 	-- Pass 1: work out how tall every column is.
@@ -2256,6 +2257,42 @@ local function generateMountain(seed)
 						color = variantColor(def.TopColor, rng, 0.04)
 					elseif ore == "Dirt" then
 						material = Enum.Material.Ground
+					end
+
+					-- Visual-only shaping (no gameplay effect): strata bands, patchy
+					-- tone, a darker interior so digging reveals depth, and a snow
+					-- cap on the top of the summit. Uses its own RNG so the ore
+					-- layout of a seed never changes.
+					local elevation = k / (Peak - 1)
+					if ore == "Stone" then
+						if isTop and elevation >= 0.8 then
+							material = Enum.Material.Snow
+							color = variantColor(Color3.fromRGB(236, 242, 250), visRng, 0.02)
+						else
+							local band = ((k % 4) - 1.5) * 0.035
+							local patch = math.sin(ix * 0.55 + ridgePhase)
+								* math.cos(iz * 0.47 - ridgePhase * 0.6)
+								* 0.06
+							local shade = 1 + band + patch - math.min(depth, 14) * 0.012
+							if elevation >= 0.8 then
+								shade += 0.07
+							end
+							color = Color3.new(
+								math.clamp(color.R * shade, 0, 1),
+								math.clamp(color.G * shade, 0, 1),
+								math.clamp(color.B * shade, 0, 1)
+							)
+							if depth == 0 then
+								material = Enum.Material.Rock
+							end
+						end
+					elseif ore == "Dirt" and not isTop then
+						local shade = 1 - math.min(depth, 6) * 0.03
+						color = Color3.new(
+							math.clamp(color.R * shade, 0, 1),
+							math.clamp(color.G * shade, 0, 1),
+							math.clamp(color.B * shade, 0, 1)
+						)
 					end
 
 					local position = Vector3.new(CX + ix * B, k * B + B * 0.5, CZ + iz * B)
@@ -2810,6 +2847,21 @@ local function makeSphere(parent, pos, size, color, material, extra)
 	return newPart(parent, props)
 end
 
+-- A round beam (cylinder) stretched between two points: ropes, rails, legs.
+local function beamBetween(parent, a, b, thickness, color, material, extra)
+	local delta = b - a
+	local length = delta.Magnitude
+	if length < 0.01 then
+		return nil
+	end
+	local dir = delta.Unit
+	local up = math.abs(dir.Y) > 0.99 and Vector3.new(1, 0, 0) or Vector3.new(0, 1, 0)
+	local back = dir:Cross(up).Unit
+	local trueUp = back:Cross(dir).Unit
+	local rotation = CFrame.fromMatrix(Vector3.new(0, 0, 0), dir, trueUp, back)
+	return cylinder(parent, (a + b) * 0.5, length, thickness, color, material, rotation, extra)
+end
+
 local function makeAnchor(parent, pos, name, size)
 	return newPart(parent, {
 		Name = name or "Anchor",
@@ -2893,59 +2945,174 @@ end
 -- ===========================================================================
 
 local function buildLighting()
-	Lighting.ClockTime = 14.2
-	Lighting.GeographicLatitude = 38
-	Lighting.Brightness = 2.6
-	Lighting.Ambient = Color3.fromRGB(96, 106, 126)
-	Lighting.OutdoorAmbient = Color3.fromRGB(140, 154, 176)
-	Lighting.EnvironmentDiffuseScale = 0.45
-	Lighting.EnvironmentSpecularScale = 0.45
-	Lighting.ShadowSoftness = 0.35
+	-- Late-afternoon sun: warm key light, cool shadows and a soft haze so the
+	-- valley reads with depth instead of flat midday lighting.
+	Lighting.ClockTime = 15.4
+	Lighting.GeographicLatitude = 36
+	Lighting.Brightness = 2.9
+	Lighting.Ambient = Color3.fromRGB(84, 96, 124)
+	Lighting.OutdoorAmbient = Color3.fromRGB(150, 160, 178)
+	Lighting.EnvironmentDiffuseScale = 0.6
+	Lighting.EnvironmentSpecularScale = 0.75
+	Lighting.ShadowSoftness = 0.22
+	Lighting.ShadowColor = Color3.fromRGB(104, 116, 150)
 	Lighting.GlobalShadows = true
-	Lighting.ExposureCompensation = 0.15
+	Lighting.ExposureCompensation = 0.22
+	Lighting.AmbientOcclusionIntensity = 1
+	Lighting.PrioritizeLightingQuality = false
 
 	local atmosphere = Instance.new("Atmosphere")
 	atmosphere.Name = "MountainAtmosphere"
-	atmosphere.Density = 0.25
-	atmosphere.Offset = 0.1
-	atmosphere.Color = Color3.fromRGB(199, 221, 245)
-	atmosphere.Decay = Color3.fromRGB(108, 134, 176)
-	atmosphere.Glare = 0.25
-	atmosphere.Haze = 1.0
+	atmosphere.Density = 0.3
+	atmosphere.Offset = 0.18
+	atmosphere.Color = Color3.fromRGB(214, 226, 244)
+	atmosphere.Decay = Color3.fromRGB(104, 128, 172)
+	atmosphere.Glare = 0.32
+	atmosphere.Haze = 1.35
 	atmosphere.Parent = Lighting
 
 	local bloom = Instance.new("BloomEffect")
 	bloom.Name = "MountainBloom"
-	bloom.Intensity = 0.35
-	bloom.Size = 24
-	bloom.Threshold = 0.95
+	bloom.Intensity = 0.55
+	bloom.Size = 30
+	bloom.Threshold = 0.9
 	bloom.Parent = Lighting
 
 	local correction = Instance.new("ColorCorrectionEffect")
 	correction.Name = "MountainGrade"
-	correction.Brightness = 0.02
-	correction.Contrast = 0.08
-	correction.Saturation = 0.12
-	correction.TintColor = Color3.fromRGB(255, 250, 245)
+	correction.Brightness = 0.03
+	correction.Contrast = 0.14
+	correction.Saturation = 0.2
+	correction.TintColor = Color3.fromRGB(255, 248, 236)
 	correction.Parent = Lighting
 
 	local rays = Instance.new("SunRaysEffect")
 	rays.Name = "MountainSunRays"
-	rays.Intensity = 0.08
-	rays.Spread = 0.85
+	rays.Intensity = 0.11
+	rays.Spread = 0.9
 	rays.Parent = Lighting
 end
 
 local function buildEnvironment(parent)
-	-- A big grass valley floor; the far part of it carries distant peaks.
+	-- One very large grass plane so the horizon is always ground, never sky.
 	newPart(parent, {
 		Name = "ValleyFloor",
-		Size = Vector3.new(520, 2, 560),
-		CFrame = CFrame.new(0, -1, -20),
-		Color = Color3.fromRGB(104, 148, 80),
+		Size = Vector3.new(4000, 2, 4000),
+		CFrame = CFrame.new(0, -1, 0),
+		Color = Color3.fromRGB(98, 142, 76),
 		Material = Enum.Material.Grass,
 		CastShadow = false,
 	})
+
+	-- Lusher grass under the arena, trodden earth around the camp and the lobby.
+	cylinder(
+		parent,
+		Vector3.new(0, 0.04, -20),
+		0.1,
+		236,
+		Color3.fromRGB(86, 136, 68),
+		Enum.Material.LeafyGrass,
+		UPRIGHT,
+		{
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			CastShadow = false,
+		}
+	)
+	cylinder(parent, Vector3.new(0, 0.06, 88), 0.12, 74, Color3.fromRGB(122, 102, 74), Enum.Material.Ground, UPRIGHT, {
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+	cylinder(parent, Vector3.new(0, 0.06, 196), 0.12, 96, Color3.fromRGB(118, 108, 88), Enum.Material.Ground, UPRIGHT, {
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+
+	-- A shallow stream in the no-go strip between the arena and the lobby.
+	newPart(parent, {
+		Name = "StreamWater",
+		Size = Vector3.new(280, 0.14, 9),
+		CFrame = CFrame.new(0, 0.12, 138),
+		Color = Color3.fromRGB(70, 150, 200),
+		Material = Enum.Material.Water,
+		Transparency = 0.22,
+		Reflectance = 0.1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+	for _, side in ipairs({ -1, 1 }) do
+		newPart(parent, {
+			Name = "StreamBank",
+			Size = Vector3.new(282, 0.5, 1.7),
+			CFrame = CFrame.new(0, 0.22, 138 + side * 5.3),
+			Color = Color3.fromRGB(128, 124, 112),
+			Material = Enum.Material.Pebble,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+		})
+	end
+	local streamRng = Random.new(5150)
+	for i = 1, 16 do
+		local sx = -120 + (i - 1) * 16 + streamRng:NextNumber(-4, 4)
+		local stone = makeSphere(
+			parent,
+			Vector3.new(sx, 0.2, 138 + streamRng:NextNumber(-2.6, 2.6)),
+			1,
+			variantColor(Color3.fromRGB(132, 132, 138), streamRng, 0.08),
+			Enum.Material.Rock,
+			{ CanCollide = false, CanQuery = false, CanTouch = false }
+		)
+		stone.Size = Vector3.new(streamRng:NextNumber(1.6, 2.8), 0.7, streamRng:NextNumber(1.3, 2.2))
+	end
+	for i = 1, 22 do
+		local side = (i % 2 == 0) and 1 or -1
+		cylinder(
+			parent,
+			Vector3.new(-125 + i * 11 + streamRng:NextNumber(-2, 2), 1.1, 138 + side * 4.5),
+			2.2,
+			0.14,
+			Color3.fromRGB(72, 128, 70),
+			Enum.Material.SmoothPlastic,
+			UPRIGHT,
+			{ CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }
+		)
+	end
+
+	-- Rolling hills outside the playable walls: they turn the flat plane into a valley.
+	local hillRng = Random.new(7711)
+	-- Each hill sits fully outside the arena walls (x = +-102, z = -160..118) and
+	-- the lobby walls (z up to 234), so nothing pokes into a playable area.
+	local hillSpots = {
+		{ -267, 70, 140, 40 },
+		{ -285, -70, 158, 50 },
+		{ -270, -200, 144, 44 },
+		{ 267, 75, 142, 42 },
+		{ 290, -75, 160, 52 },
+		{ 272, -205, 146, 46 },
+		{ -125, -340, 152, 38 },
+		{ 125, -345, 150, 42 },
+		{ -105, 412, 150, 36 },
+		{ 110, 418, 156, 40 },
+	}
+	for _, spot in ipairs(hillSpots) do
+		local mound = makeSphere(
+			parent,
+			Vector3.new(spot[1], -spot[4] * 0.25, spot[2]),
+			1,
+			variantColor(Color3.fromRGB(84, 132, 70), hillRng, 0.06),
+			Enum.Material.Grass,
+			{ CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }
+		)
+		mound.Size = Vector3.new(spot[3] * 2, spot[4] * 2, spot[3] * 2 * hillRng:NextNumber(0.8, 1.2))
+	end
 
 	-- Invisible walls keep everyone in the playable arena valley. The mountain
 	-- is 185 studs wide and reaches z = -132.5, so the arena is much larger now.
@@ -3066,6 +3233,55 @@ local function buildSpawn(folder)
 			light.Shadows = false
 			light.Parent = lantern
 		end
+	end
+
+	-- Stone footings under the posts, a crisp gold edge and a compass rose.
+	for _, corner in ipairs(corners) do
+		newPart(folder, {
+			Name = "SpawnPostFoot",
+			Size = Vector3.new(1.1, 0.5, 1.1),
+			CFrame = CFrame.new(corner.X, 0.85, corner.Z),
+			Color = Color3.fromRGB(70, 72, 84),
+			Material = Enum.Material.Slate,
+		})
+	end
+	for _, bar in ipairs({
+		{ Vector3.new(0, 0.77, 93 - 6.3), Vector3.new(13.2, 0.08, 0.3) },
+		{ Vector3.new(0, 0.77, 93 + 6.3), Vector3.new(13.2, 0.08, 0.3) },
+		{ Vector3.new(-6.3, 0.77, 93), Vector3.new(0.3, 0.08, 13.2) },
+		{ Vector3.new(6.3, 0.77, 93), Vector3.new(0.3, 0.08, 13.2) },
+	}) do
+		newPart(folder, {
+			Name = "SpawnPadEdge",
+			Size = bar[2],
+			CFrame = CFrame.new(bar[1]),
+			Color = Color3.fromRGB(255, 196, 70),
+			Material = Enum.Material.Metal,
+			CanCollide = false,
+			CastShadow = false,
+		})
+	end
+	cylinder(folder, Vector3.new(0, 0.77, 93), 0.06, 3.4, Color3.fromRGB(255, 196, 70), Enum.Material.Metal, UPRIGHT, {
+		CanCollide = false,
+		CastShadow = false,
+	})
+	cylinder(folder, Vector3.new(0, 0.79, 93), 0.06, 2.4, Color3.fromRGB(84, 90, 104), Enum.Material.Slate, UPRIGHT, {
+		CanCollide = false,
+		CastShadow = false,
+	})
+	for i = 0, 7 do
+		local long = (i % 2 == 0)
+		newPart(folder, {
+			Name = "SpawnCompassBar",
+			Size = Vector3.new(0.26, 0.06, long and 3.4 or 2.2),
+			CFrame = CFrame.new(0, 0.78, 93)
+				* CFrame.Angles(0, (i / 8) * math.pi * 2, 0)
+				* CFrame.new(0, 0, -(long and 3.9 or 3.0)),
+			Color = long and Color3.fromRGB(255, 196, 70) or Color3.fromRGB(150, 156, 172),
+			Material = Enum.Material.Metal,
+			CanCollide = false,
+			CastShadow = false,
+		})
 	end
 end
 
@@ -3225,6 +3441,127 @@ local function buildSmelter(folder)
 	makeSphere(folder, Vector3.new(x - 2.6, 0.85, z + 3.1), 0.8, Color3.fromRGB(186, 100, 255), Enum.Material.Neon)
 	makeSphere(folder, Vector3.new(x - 3.1, 0.8, z + 1.9), 0.75, Color3.fromRGB(255, 202, 64), Enum.Material.Metal)
 
+	-- Brick furnace skin, arch, grate bars, buttresses, chimney band, flames,
+	-- sparks, glitter on the ore samples and a little ore cart beside it.
+	local body = folder:FindFirstChild("SmelterBody")
+	if body then
+		body.Material = Enum.Material.Brick
+		body.Color = Color3.fromRGB(134, 98, 80)
+	end
+	newPart(folder, {
+		Name = "SmelterArch",
+		Size = Vector3.new(4.2, 0.7, 0.9),
+		CFrame = CFrame.new(x, 5.2, z + 3.1),
+		Color = Color3.fromRGB(58, 60, 72),
+		Material = Enum.Material.Metal,
+	})
+	for _, gx in ipairs({ -0.9, 0, 0.9 }) do
+		newPart(folder, {
+			Name = "SmelterGrateBar",
+			Size = Vector3.new(0.16, 3.2, 0.2),
+			CFrame = CFrame.new(x + gx, 3.2, z + 3.42),
+			Color = Color3.fromRGB(40, 40, 48),
+			Material = Enum.Material.Metal,
+			CastShadow = false,
+		})
+	end
+	for _, side in ipairs({ -1, 1 }) do
+		newPart(folder, {
+			Name = "SmelterButtress",
+			Size = Vector3.new(1.2, 5.6, 4.6),
+			CFrame = CFrame.new(x + side * 3.5, 3.3, z),
+			Color = Color3.fromRGB(88, 84, 88),
+			Material = Enum.Material.Slate,
+		})
+	end
+	cylinder(
+		folder,
+		Vector3.new(x - 1.6, 12.2, z - 1.2),
+		0.4,
+		2.7,
+		Color3.fromRGB(52, 54, 66),
+		Enum.Material.Metal,
+		UPRIGHT
+	)
+	local flames = Instance.new("Fire")
+	flames.Name = "SmelterFlames"
+	flames.Size = 3
+	flames.Heat = 6
+	flames.Parent = fire
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Name = "SmelterSparks"
+	sparks.Rate = 5
+	sparks.Lifetime = NumberRange.new(0.5, 1.0)
+	sparks.Speed = NumberRange.new(2, 4)
+	sparks.SpreadAngle = Vector2.new(30, 30)
+	sparks.Acceleration = Vector3.new(0, 1.5, 0)
+	sparks.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.2),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	sparks.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 190, 90))
+	sparks.LightEmission = 1
+	sparks.Parent = fire
+	for _, lump in ipairs(folder:GetChildren()) do
+		if lump.Name == "Sphere" and lump:IsA("BasePart") and lump.Material == Enum.Material.Neon then
+			local glitter = Instance.new("Sparkles")
+			glitter.Name = "OreGlitter"
+			glitter.SparkleColor = lump.Color
+			glitter.Parent = lump
+		end
+	end
+	local cartX, cartZ = x - 6.6, z - 0.8
+	newPart(folder, {
+		Name = "OreCartBody",
+		Size = Vector3.new(2.6, 1.3, 3.6),
+		CFrame = CFrame.new(cartX, 1.35, cartZ),
+		Color = Color3.fromRGB(70, 74, 88),
+		Material = Enum.Material.Metal,
+	})
+	newPart(folder, {
+		Name = "OreCartRim",
+		Size = Vector3.new(2.9, 0.22, 3.9),
+		CFrame = CFrame.new(cartX, 2.05, cartZ),
+		Color = Color3.fromRGB(48, 50, 62),
+		Material = Enum.Material.Metal,
+	})
+	for _, wheelX in ipairs({ -1.25, 1.25 }) do
+		for _, wheelZ in ipairs({ -1.1, 1.1 }) do
+			cylinder(
+				folder,
+				Vector3.new(cartX + wheelX, 0.55, cartZ + wheelZ),
+				0.3,
+				1.1,
+				Color3.fromRGB(36, 36, 44),
+				Enum.Material.Metal
+			)
+		end
+	end
+	makeSphere(
+		folder,
+		Vector3.new(cartX - 0.4, 2.25, cartZ + 0.5),
+		1.0,
+		Color3.fromRGB(126, 132, 142),
+		Enum.Material.Slate
+	)
+	makeSphere(
+		folder,
+		Vector3.new(cartX + 0.5, 2.2, cartZ - 0.6),
+		0.9,
+		Color3.fromRGB(255, 202, 64),
+		Enum.Material.Metal
+	)
+	makeSphere(
+		folder,
+		Vector3.new(cartX + 0.2, 2.3, cartZ + 0.9),
+		0.8,
+		Color3.fromRGB(186, 100, 255),
+		Enum.Material.Neon
+	)
 	local signAnchor = makeAnchor(folder, Vector3.new(x, 16.4, z), "SmelterSignAnchor")
 	addBillboard(signAnchor, "ORE SMELTER", "Walk up close to sell your ore", 250, accent, 150)
 	local promptAnchor = makeAnchor(folder, Vector3.new(x, 3.2, z + 4.3), "SmelterPromptAnchor")
@@ -3353,6 +3690,83 @@ local function buildForge(folder)
 	-- Temporary regular-tier upgrades (Wooden -> Stone -> ... -> Diamond) are
 	-- bought here with mountain Coins; they reset when the run ends. Permanent
 	-- grades (Reinforced / Military Grade) are bought in the lobby Workshop.
+
+	-- Hammer on the anvil, bellows, a third display pickaxe, barrel hoops,
+	-- a log pile, real flames and sparks over the coals.
+	newPart(folder, {
+		Name = "ForgeHammerHandle",
+		Size = Vector3.new(0.2, 0.2, 2.0),
+		CFrame = CFrame.new(x + 0.4, 3.98, z + 0.2) * CFrame.Angles(0, math.rad(28), 0),
+		Color = Color3.fromRGB(104, 74, 48),
+		Material = Enum.Material.Wood,
+	})
+	newPart(folder, {
+		Name = "ForgeHammerHead",
+		Size = Vector3.new(0.9, 0.5, 0.5),
+		CFrame = CFrame.new(x + 0.4, 4.0, z + 0.2) * CFrame.Angles(0, math.rad(28), 0) * CFrame.new(0, 0, -0.95),
+		Color = Color3.fromRGB(60, 62, 74),
+		Material = Enum.Material.Metal,
+	})
+	newPart(folder, {
+		Name = "ForgeBellows",
+		Size = Vector3.new(1.8, 0.5, 2.6),
+		CFrame = CFrame.new(x - 3.3, 0.8, z + 1.5) * CFrame.Angles(0, math.rad(-24), 0),
+		Color = Color3.fromRGB(120, 84, 56),
+		Material = Enum.Material.WoodPlanks,
+	})
+	newPart(folder, {
+		Name = "ForgeBellowsNozzle",
+		Size = Vector3.new(0.3, 0.3, 1.2),
+		CFrame = CFrame.new(x - 2.9, 0.95, z + 0.2) * CFrame.Angles(0, math.rad(-10), 0),
+		Color = Color3.fromRGB(52, 54, 66),
+		Material = Enum.Material.Metal,
+	})
+	local extraX = x + 3.9
+	newPart(folder, {
+		Name = "RackHandle",
+		Size = Vector3.new(0.28, 3.3, 0.28),
+		CFrame = CFrame.new(extraX, 3.5, z - 2.95),
+		Color = Color3.fromRGB(96, 68, 44),
+		Material = Enum.Material.Wood,
+	})
+	cylinder(folder, Vector3.new(extraX, 5.05, z - 2.9), 2.3, 0.36, Color3.fromRGB(188, 104, 255), Enum.Material.Neon)
+	for _, hoopY in ipairs({ 0.7, 1.5 }) do
+		cylinder(folder, Vector3.new(x + 3.3, hoopY, z + 1.5), 0.12, 1.98, darkMetal, Enum.Material.Metal, UPRIGHT)
+	end
+	for index, logOffset in ipairs({ { 0, 0 }, { 0.7, 0 }, { 0.35, 0.6 } }) do
+		cylinder(
+			folder,
+			Vector3.new(x + 3.2 + logOffset[1], 0.82 + (index == 3 and 0.5 or 0), z - 1.4 + logOffset[2]),
+			3.0,
+			0.66,
+			Color3.fromRGB(98, 68, 44),
+			Enum.Material.Wood,
+			CFrame.Angles(0, math.rad(90), 0)
+		)
+	end
+	local forgeFlames = Instance.new("Fire")
+	forgeFlames.Name = "ForgeFlames"
+	forgeFlames.Size = 2.6
+	forgeFlames.Heat = 5
+	forgeFlames.Parent = coals
+	local forgeSparks = Instance.new("ParticleEmitter")
+	forgeSparks.Name = "ForgeSparks"
+	forgeSparks.Rate = 4
+	forgeSparks.Lifetime = NumberRange.new(0.5, 1.1)
+	forgeSparks.Speed = NumberRange.new(2, 4.5)
+	forgeSparks.SpreadAngle = Vector2.new(30, 30)
+	forgeSparks.Acceleration = Vector3.new(0, 1.5, 0)
+	forgeSparks.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.2),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	forgeSparks.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	forgeSparks.Color = ColorSequence.new(Color3.fromRGB(255, 190, 90))
+	forgeSparks.LightEmission = 1
+	forgeSparks.Parent = coals
 	local signAnchor = makeAnchor(folder, Vector3.new(x, 10.2, z), "ForgeSignAnchor")
 	addBillboard(signAnchor, "PICKAXE FORGE", "Temporary tiers with Coins - resets after each run", 310, accent, 150)
 	local promptAnchor = makeAnchor(folder, Vector3.new(x, 3.2, z + 3.9), "ForgePromptAnchor")
@@ -3476,6 +3890,74 @@ local function buildTent(folder)
 		Material = Enum.Material.WoodPlanks,
 	})
 
+	-- Roof stripes, a back wall, guy ropes, a hanging lantern, a bedroll and a pennant.
+	local stripeColor = Color3.fromRGB(236, 222, 196)
+	for _, stripeZ in ipairs({ -3.3, 0, 3.3 }) do
+		for _, side in ipairs({ -1, 1 }) do
+			newPart(folder, {
+				Name = "TentStripe",
+				Size = Vector3.new(8.6, 0.12, 1.1),
+				CFrame = CFrame.new(x + side * 2.61, 4.35, z + stripeZ) * CFrame.Angles(0, 0, -side * angle),
+				Color = stripeColor,
+				Material = Enum.Material.Fabric,
+				CanCollide = false,
+			})
+		end
+	end
+	newPart(folder, {
+		Name = "TentBackWall",
+		Size = Vector3.new(6.4, 4.2, 0.2),
+		CFrame = CFrame.new(x, 2.5, z - 5.0),
+		Color = Color3.fromRGB(170, 74, 50),
+		Material = Enum.Material.Fabric,
+	})
+	local ropeColor = Color3.fromRGB(196, 178, 140)
+	for _, ropeX in ipairs({ -1, 1 }) do
+		for _, ropeZ in ipairs({ -1, 1 }) do
+			beamBetween(
+				folder,
+				Vector3.new(x + ropeX * 4.7, 4.7, z + ropeZ * 5.0),
+				Vector3.new(x + ropeX * 7.0, 0.3, z + ropeZ * 6.6),
+				0.1,
+				ropeColor,
+				Enum.Material.SmoothPlastic,
+				{ CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }
+			)
+		end
+	end
+	local tentLantern = newPart(folder, {
+		Name = "TentLantern",
+		Size = Vector3.new(0.6, 0.7, 0.6),
+		CFrame = CFrame.new(x, 6.5, z + 4.6),
+		Color = Color3.fromRGB(255, 206, 120),
+		Material = Enum.Material.Neon,
+		CastShadow = false,
+		CanCollide = false,
+	})
+	local tentLight = Instance.new("PointLight")
+	tentLight.Color = Color3.fromRGB(255, 190, 110)
+	tentLight.Range = 16
+	tentLight.Brightness = 1.4
+	tentLight.Shadows = false
+	tentLight.Parent = tentLantern
+	cylinder(
+		folder,
+		Vector3.new(x + 2.6, 0.85, z - 2.6),
+		2.6,
+		0.9,
+		Color3.fromRGB(70, 110, 120),
+		Enum.Material.Fabric,
+		CFrame.Angles(0, math.rad(90), 0)
+	)
+	cylinder(folder, Vector3.new(x, 8.9, z), 2.0, 0.14, Color3.fromRGB(96, 68, 46), Enum.Material.Wood, UPRIGHT)
+	newPart(folder, {
+		Name = "TentPennant",
+		Size = Vector3.new(0.08, 0.8, 1.5),
+		CFrame = CFrame.new(x, 9.5, z + 0.8),
+		Color = Color3.fromRGB(98, 228, 222),
+		Material = Enum.Material.Fabric,
+		CanCollide = false,
+	})
 	local signAnchor = makeAnchor(folder, Vector3.new(x, 10.5, z), "TentSignAnchor")
 	addBillboard(signAnchor, "BACKPACK TENT", "Carry more ore before selling", 250, accent, 150)
 	local promptAnchor = makeAnchor(folder, Vector3.new(x, 3.0, z + 5.4), "TentPromptAnchor")
@@ -3570,6 +4052,70 @@ local function buildBootsStand(folder)
 		})
 	end
 
+	-- Awning scallops, a hanging lantern, a back shelf with boxes and side clutter.
+	local scallopColors = { Color3.fromRGB(226, 112, 66), Color3.fromRGB(242, 228, 198) }
+	for i = 0, 8 do
+		newPart(folder, {
+			Name = "BootsAwningScallop",
+			Size = Vector3.new(0.78, 0.5, 0.12),
+			CFrame = CFrame.new(x - 3.5 + i * 0.875, 6.34, z + 3.3),
+			Color = scallopColors[(i % 2) + 1],
+			Material = Enum.Material.Fabric,
+			CanCollide = false,
+		})
+	end
+	local bootsLantern = newPart(folder, {
+		Name = "BootsLantern",
+		Size = Vector3.new(0.55, 0.65, 0.55),
+		CFrame = CFrame.new(x - 2.4, 5.4, z + 2.2),
+		Color = Color3.fromRGB(255, 206, 120),
+		Material = Enum.Material.Neon,
+		CastShadow = false,
+		CanCollide = false,
+	})
+	local bootsLight = Instance.new("PointLight")
+	bootsLight.Color = Color3.fromRGB(255, 190, 110)
+	bootsLight.Range = 14
+	bootsLight.Brightness = 1.2
+	bootsLight.Shadows = false
+	bootsLight.Parent = bootsLantern
+	newPart(folder, {
+		Name = "BootsShelf",
+		Size = Vector3.new(5.6, 0.2, 1.2),
+		CFrame = CFrame.new(x, 3.4, z - 1.5),
+		Color = Color3.fromRGB(138, 102, 68),
+		Material = Enum.Material.WoodPlanks,
+	})
+	for index, boxColor in ipairs({
+		Color3.fromRGB(196, 150, 96),
+		Color3.fromRGB(120, 150, 170),
+		Color3.fromRGB(170, 110, 100),
+	}) do
+		newPart(folder, {
+			Name = "BootsShelfBox",
+			Size = Vector3.new(1.2, 0.7, 0.9),
+			CFrame = CFrame.new(x - 1.8 + (index - 1) * 1.8, 3.85, z - 1.5)
+				* CFrame.Angles(0, math.rad(-8 + index * 7), 0),
+			Color = boxColor,
+			Material = Enum.Material.Cardboard,
+		})
+	end
+	newPart(folder, {
+		Name = "BootsCrate",
+		Size = Vector3.new(1.6, 1.6, 1.6),
+		CFrame = CFrame.new(x - 4.0, 1.2, z + 1.0) * CFrame.Angles(0, math.rad(-16), 0),
+		Color = Color3.fromRGB(118, 88, 58),
+		Material = Enum.Material.WoodPlanks,
+	})
+	cylinder(
+		folder,
+		Vector3.new(x + 4.0, 1.2, z - 0.8),
+		1.6,
+		1.4,
+		Color3.fromRGB(96, 68, 46),
+		Enum.Material.Wood,
+		UPRIGHT
+	)
 	local signAnchor = makeAnchor(folder, Vector3.new(x, 9.5, z), "BootsSignAnchor")
 	addBillboard(signAnchor, "BOOTS STAND", "Run faster - jump higher", 240, accent, 150)
 	local promptAnchor = makeAnchor(folder, Vector3.new(x, 3.0, z + 3.9), "BootsPromptAnchor")
@@ -3650,6 +4196,46 @@ local function buildCampfire(folder)
 			CFrame.Angles(0, math.rad(90), 0)
 		)
 	end
+
+	-- Ash bed, real flames and a cooking tripod with a hanging pot.
+	cylinder(folder, Vector3.new(fx, 0.08, fz), 0.12, 5.4, Color3.fromRGB(46, 42, 40), Enum.Material.Slate, UPRIGHT, {
+		CanCollide = false,
+		CastShadow = false,
+	})
+	local campFlames = Instance.new("Fire")
+	campFlames.Name = "CampfireFlames"
+	campFlames.Size = 3.4
+	campFlames.Heat = 8
+	campFlames.Parent = flame
+	local campCore = Instance.new("Fire")
+	campCore.Name = "CampfireCore"
+	campCore.Size = 1.8
+	campCore.Heat = 6
+	campCore.Color = Color3.fromRGB(255, 214, 96)
+	campCore.SecondaryColor = Color3.fromRGB(255, 120, 30)
+	campCore.Parent = flameCore
+	local apex = Vector3.new(fx, 4.7, fz)
+	for i = 0, 2 do
+		local legAngle = (i / 3) * math.pi * 2 + 0.4
+		beamBetween(
+			folder,
+			Vector3.new(fx + math.cos(legAngle) * 2.7, 0.1, fz + math.sin(legAngle) * 2.7),
+			apex,
+			0.16,
+			Color3.fromRGB(60, 44, 34),
+			Enum.Material.Wood
+		)
+	end
+	beamBetween(
+		folder,
+		apex,
+		Vector3.new(fx, 2.75, fz),
+		0.07,
+		Color3.fromRGB(40, 40, 46),
+		Enum.Material.Metal,
+		{ CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }
+	)
+	cylinder(folder, Vector3.new(fx, 2.4, fz), 0.8, 1.3, Color3.fromRGB(52, 54, 62), Enum.Material.Metal, UPRIGHT)
 end
 
 local function buildTrail(folder)
@@ -3729,26 +4315,83 @@ local function buildTrail(folder)
 		Color3.fromRGB(255, 190, 80),
 		110
 	)
+
+	-- Split-rail fences either side of the trail, kerb stones and grass tufts.
+	local trailRng = Random.new(31337)
+	local fenceWood = Color3.fromRGB(112, 80, 54)
+	for _, fenceX in ipairs({ -20, 20 }) do
+		for i = 0, 3 do
+			local postZ = 68 - i * 6
+			newPart(folder, {
+				Name = "TrailFencePost",
+				Size = Vector3.new(0.38, 2.1, 0.38),
+				CFrame = CFrame.new(fenceX, 1.05, postZ),
+				Color = fenceWood,
+				Material = Enum.Material.Wood,
+			})
+			if i < 3 then
+				for _, railY in ipairs({ 1.6, 0.9 }) do
+					beamBetween(
+						folder,
+						Vector3.new(fenceX, railY, postZ),
+						Vector3.new(fenceX, railY, postZ - 6),
+						0.2,
+						fenceWood:Lerp(Color3.new(0, 0, 0), 0.08),
+						Enum.Material.Wood
+					)
+				end
+			end
+		end
+	end
+	for i = 1, 12 do
+		local side = (i % 2 == 0) and 1 or -1
+		local kerb = makeSphere(
+			folder,
+			Vector3.new(side * 4.1, 0.18, 84 - i * 2.4),
+			1,
+			variantColor(Color3.fromRGB(132, 128, 120), trailRng, 0.08),
+			Enum.Material.Rock,
+			{ CanCollide = false, CanQuery = false, CanTouch = false }
+		)
+		kerb.Size = Vector3.new(trailRng:NextNumber(0.8, 1.3), 0.5, trailRng:NextNumber(0.7, 1.1))
+	end
+	for i = 1, 14 do
+		local tuftX = (i % 2 == 0) and 1 or -1
+		cylinder(
+			folder,
+			Vector3.new(tuftX * trailRng:NextNumber(6.6, 8.6), 0.45, trailRng:NextNumber(58, 84)),
+			0.9,
+			0.5,
+			Color3.fromRGB(70, 132, 72),
+			Enum.Material.SmoothPlastic,
+			UPRIGHT,
+			{ CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }
+		)
+	end
 end
 
 local function buildTree(parent, x, z, scale, rng)
-	local trunkColor = Color3.fromRGB(102, 72, 46)
-	cylinder(parent, Vector3.new(x, 3.15 * scale, z), 6.3 * scale, 1.3 * scale, trunkColor, Enum.Material.Wood, UPRIGHT)
+	local trunkColor = Color3.fromRGB(98, 68, 44)
+	cylinder(parent, Vector3.new(x, 0.55 * scale, z), 1.1 * scale, 1.9 * scale, trunkColor, Enum.Material.Wood, UPRIGHT)
+	cylinder(parent, Vector3.new(x, 3.3 * scale, z), 5.6 * scale, 1.15 * scale, trunkColor, Enum.Material.Wood, UPRIGHT)
 	local greens = {
-		Color3.fromRGB(40, 102, 64),
-		Color3.fromRGB(46, 114, 72),
-		Color3.fromRGB(54, 126, 80),
+		Color3.fromRGB(34, 92, 58),
+		Color3.fromRGB(40, 104, 64),
+		Color3.fromRGB(48, 118, 72),
+		Color3.fromRGB(58, 132, 82),
 	}
 	local tierData = {
-		{ y = 6.7, h = 2.4, d = 8.8 },
-		{ y = 8.6, h = 2.2, d = 6.6 },
-		{ y = 10.4, h = 2.0, d = 4.4 },
+		{ y = 6.3, h = 2.7, d = 9.4 },
+		{ y = 8.3, h = 2.5, d = 7.2 },
+		{ y = 10.1, h = 2.3, d = 5.0 },
+		{ y = 11.8, h = 2.1, d = 2.8 },
 	}
 	for index, tier in ipairs(tierData) do
 		local color = variantColor(greens[index], rng, 0.05)
+		local lean = Vector3.new(rng:NextNumber(-0.22, 0.22), 0, rng:NextNumber(-0.22, 0.22)) * scale
 		cylinder(
 			parent,
-			Vector3.new(x, tier.y * scale, z),
+			Vector3.new(x, tier.y * scale, z) + lean,
 			tier.h * scale,
 			tier.d * scale,
 			color,
@@ -3759,24 +4402,27 @@ local function buildTree(parent, x, z, scale, rng)
 end
 
 local function buildFarPeak(parent, x, z, baseDiameter, height, rng)
-	local baseColor = Color3.fromRGB(94, 112, 142)
-	local snowColor = Color3.fromRGB(230, 238, 248)
-	local tiers = {
-		{ y = 0.14, h = 0.32, d = 1.0, snow = false },
-		{ y = 0.38, h = 0.28, d = 0.78, snow = false },
-		{ y = 0.6, h = 0.24, d = 0.56, snow = false },
-		{ y = 0.8, h = 0.2, d = 0.36, snow = false },
-		{ y = 0.95, h = 0.11, d = 0.22, snow = true },
-	}
-	for _, tier in ipairs(tiers) do
-		local color = tier.snow and snowColor or variantColor(baseColor, rng, 0.05)
+	-- A tall stepped cone: many thin tiers with a little jitter read as a rocky
+	-- peak with a snow cap, far better than the old five-chunk wedding cake.
+	local baseColor = Color3.fromRGB(92, 108, 138)
+	local highColor = Color3.fromRGB(132, 146, 170)
+	local snowColor = Color3.fromRGB(236, 242, 250)
+	local tiers = 11
+	local tierH = height / tiers
+	local jitter = baseDiameter * 0.028
+	for i = 0, tiers - 1 do
+		local t = i / tiers
+		local diameter = baseDiameter * ((1 - t) ^ 1.3) + 5
+		local snow = t >= 0.7
+		local color = snow and variantColor(snowColor, rng, 0.02)
+			or variantColor(baseColor:Lerp(highColor, t), rng, 0.05)
 		cylinder(
 			parent,
-			Vector3.new(x, height * tier.y, z),
-			height * tier.h,
-			baseDiameter * tier.d,
+			Vector3.new(x + rng:NextNumber(-jitter, jitter), tierH * (i + 0.5), z + rng:NextNumber(-jitter, jitter)),
+			tierH * 1.04,
+			diameter,
 			color,
-			Enum.Material.SmoothPlastic,
+			snow and Enum.Material.Snow or Enum.Material.Rock,
 			UPRIGHT,
 			{ CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }
 		)
@@ -3786,9 +4432,11 @@ end
 local function buildCloud(parent, x, y, z, scale)
 	local color = Color3.fromRGB(250, 251, 255)
 	local puffs = {
-		{ dx = 0, dy = 0, dz = 0, sx = 26, sy = 9, sz = 18 },
-		{ dx = -15, dy = -1.5, dz = 2, sx = 18, sy = 7, sz = 15 },
-		{ dx = 16, dy = -2, dz = -2, sx = 20, sy = 7.5, sz = 16 },
+		{ dx = 0, dy = 0, dz = 0, sx = 28, sy = 10, sz = 19 },
+		{ dx = -16, dy = -1.5, dz = 2, sx = 19, sy = 8, sz = 16 },
+		{ dx = 17, dy = -2, dz = -2, sx = 21, sy = 8, sz = 17 },
+		{ dx = -6, dy = 4.5, dz = -3, sx = 15, sy = 8, sz = 13 },
+		{ dx = 9, dy = 3.5, dz = 3, sx = 13, sy = 7, sz = 12 },
 	}
 	for _, puff in ipairs(puffs) do
 		local part = makeSphere(
@@ -3797,7 +4445,7 @@ local function buildCloud(parent, x, y, z, scale)
 			1,
 			color,
 			Enum.Material.SmoothPlastic,
-			{ CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Transparency = 0.12 }
+			{ CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Transparency = 0.1 }
 		)
 		part.Size = Vector3.new(puff.sx * scale, puff.sy * scale, puff.sz * scale)
 	end
@@ -3833,7 +4481,7 @@ local function buildScenery(parent)
 		buildTree(parent, spot[1], spot[2], rng:NextNumber(0.86, 1.22), rng)
 	end
 
-	-- Bushes.
+	-- Bushes: a main mound plus one or two smaller lumps.
 	local bushSpots = {
 		{ -28, 81, 2.8 },
 		{ 30, 83, 3.0 },
@@ -3849,14 +4497,22 @@ local function buildScenery(parent)
 		{ -63, 81, 3.0 },
 	}
 	for index, spot in ipairs(bushSpots) do
-		local shade = variantColor(Color3.fromRGB(62, 120, 72), rng, 0.07)
-		makeSphere(parent, Vector3.new(spot[1], spot[3] * 0.36, spot[2]), spot[3], shade, Enum.Material.Grass)
+		local shade = variantColor(Color3.fromRGB(58, 118, 68), rng, 0.07)
+		local size = spot[3]
+		makeSphere(parent, Vector3.new(spot[1], size * 0.34, spot[2]), size, shade, Enum.Material.Grass)
+		makeSphere(
+			parent,
+			Vector3.new(spot[1] + size * 0.5, size * 0.24, spot[2] + size * 0.22),
+			size * 0.66,
+			shade:Lerp(Color3.new(1, 1, 1), 0.06),
+			Enum.Material.Grass
+		)
 		if index % 2 == 0 then
 			makeSphere(
 				parent,
-				Vector3.new(spot[1] + spot[3] * 0.42, spot[3] * 0.26, spot[2] + 0.6),
-				spot[3] * 0.62,
-				shade:Lerp(Color3.new(1, 1, 1), 0.06),
+				Vector3.new(spot[1] - size * 0.46, size * 0.22, spot[2] - size * 0.2),
+				size * 0.58,
+				shade:Lerp(Color3.new(0, 0, 0), 0.08),
 				Enum.Material.Grass
 			)
 		end
@@ -3876,14 +4532,48 @@ local function buildScenery(parent)
 		{ -10, 108, 1.8 },
 	}
 	for _, spot in ipairs(rockSpots) do
-		makeSphere(
+		local base = variantColor(Color3.fromRGB(126, 128, 138), rng, 0.06)
+		local size = spot[3]
+		local rock = makeSphere(
 			parent,
-			Vector3.new(spot[1], spot[3] * 0.3, spot[2]),
-			spot[3],
-			variantColor(Color3.fromRGB(128, 130, 140), rng, 0.06),
-			Enum.Material.Slate,
+			Vector3.new(spot[1], size * 0.3, spot[2]),
+			size,
+			base,
+			Enum.Material.Rock,
 			{ CanCollide = false, CanQuery = false, CanTouch = false }
 		)
+		rock.Size = Vector3.new(size * 1.15, size * 0.8, size)
+		local pebble = makeSphere(
+			parent,
+			Vector3.new(spot[1] + size * 0.62, size * 0.18, spot[2] + size * 0.3),
+			size * 0.6,
+			base:Lerp(Color3.new(0, 0, 0), 0.1),
+			Enum.Material.Rock,
+			{ CanCollide = false, CanQuery = false, CanTouch = false }
+		)
+		pebble.Size = Vector3.new(size * 0.7, size * 0.5, size * 0.6)
+	end
+
+	-- Wild flowers scattered through the grass around the camp.
+	local flowerColors = {
+		Color3.fromRGB(255, 214, 92),
+		Color3.fromRGB(255, 255, 255),
+		Color3.fromRGB(255, 150, 190),
+		Color3.fromRGB(150, 200, 255),
+	}
+	for i = 1, 36 do
+		local fx = rng:NextNumber(-78, 78)
+		local fz = rng:NextNumber(58, 114)
+		if (math.abs(fx) > 9 or fz > 102) and math.abs(fx) > 5.5 then
+			makeSphere(
+				parent,
+				Vector3.new(fx, 0.35, fz),
+				0.5,
+				flowerColors[i % #flowerColors + 1],
+				Enum.Material.SmoothPlastic,
+				{ CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }
+			)
+		end
 	end
 
 	-- Distant mountain range for a dramatic horizon.
@@ -3891,18 +4581,21 @@ local function buildScenery(parent)
 	farFolder.Name = "FarRange"
 	farFolder.Parent = parent
 	local farPeaks = {
-		{ -168, -205, 140, 235 },
-		{ 132, -235, 155, 195 },
-		{ -58, -265, 130, 285 },
-		{ 222, -128, 125, 175 },
-		{ -238, -96, 145, 185 },
-		{ 62, -295, 112, 215 },
+		{ -230, -250, 170, 250 },
+		{ 190, -300, 190, 215 },
+		{ -70, -340, 160, 300 },
+		{ 300, -170, 150, 185 },
+		{ -320, -130, 175, 200 },
+		{ 90, -390, 140, 230 },
+		{ -420, -40, 160, 170 },
+		{ 420, -30, 165, 175 },
+		{ 0, -470, 220, 260 },
 	}
 	for _, peak in ipairs(farPeaks) do
 		buildFarPeak(farFolder, peak[1], peak[2], peak[3], peak[4], rng)
 	end
 
-	-- A few chunky low-poly clouds.
+	-- Chunky low-poly clouds, kept high so they never hide the mountain face.
 	local cloudFolder = Instance.new("Folder")
 	cloudFolder.Name = "Clouds"
 	cloudFolder.Parent = parent
@@ -3913,6 +4606,9 @@ local function buildScenery(parent)
 		{ 155, 152, 15, 0.95 },
 		{ -150, 160, 30, 1.0 },
 		{ 35, 208, -235, 1.15 },
+		{ -220, 190, -60, 1.4 },
+		{ 230, 175, -70, 1.25 },
+		{ 10, 236, -70, 0.9 },
 	}
 	for _, cloud in ipairs(clouds) do
 		buildCloud(cloudFolder, cloud[1], cloud[2], cloud[3], cloud[4])
@@ -4296,6 +4992,319 @@ local function buildLobby(folder)
 		CastShadow = false,
 		Material = Enum.Material.SmoothPlastic,
 	})
+
+	-- =====================================================================
+	-- Lobby dressing: step ring, paving inlays, central emblem, light beams
+	-- over the difficulty pads, braziers, planters, a spawn arch, a roof over
+	-- the status board and extra workshop clutter.
+	-- =====================================================================
+
+	-- A step ring around the plaza so it reads as a raised stage.
+	cylinder(folder, Vector3.new(cx, 0.25, cz), 0.5, 64, Color3.fromRGB(74, 78, 94), Enum.Material.Slate, UPRIGHT)
+
+	-- Paving: a lighter ring and eight radial inlays on the dark plaza.
+	local paving = Color3.fromRGB(132, 138, 156)
+	cylinder(folder, Vector3.new(cx, 1.06, cz), 0.02, 50, paving, Enum.Material.Cobblestone, UPRIGHT, {
+		CanCollide = false,
+	})
+	cylinder(folder, Vector3.new(cx, 1.07, cz), 0.02, 47.6, Color3.fromRGB(88, 94, 112), Enum.Material.Slate, UPRIGHT, {
+		CanCollide = false,
+	})
+	for i = 0, 7 do
+		newPart(folder, {
+			Name = "PlazaInlay",
+			Size = Vector3.new(0.34, 0.02, 17),
+			CFrame = CFrame.new(cx, 1.08, cz)
+				* CFrame.Angles(0, (i / 8) * math.pi * 2 + math.pi / 8, 0)
+				* CFrame.new(0, 0, -14.5),
+			Color = paving,
+			Material = Enum.Material.Marble,
+			CanCollide = false,
+			CastShadow = false,
+		})
+	end
+
+	-- Central emblem: a gold mountain silhouette with a cyan sun, facing the spawn.
+	cylinder(folder, Vector3.new(cx, 1.085, cz), 0.03, 9.6, gold, Enum.Material.Metal, UPRIGHT, {
+		CanCollide = false,
+	})
+	cylinder(folder, Vector3.new(cx, 1.095, cz), 0.03, 8.8, Color3.fromRGB(34, 30, 44), Enum.Material.Slate, UPRIGHT, {
+		CanCollide = false,
+	})
+	for _, bar in ipairs({ { 5.2, 1.25 }, { 3.4, 0.15 }, { 1.6, -0.95 } }) do
+		newPart(folder, {
+			Name = "EmblemPeak",
+			Size = Vector3.new(bar[1], 0.04, 1.0),
+			CFrame = CFrame.new(cx, 1.12, cz + bar[2]),
+			Color = gold,
+			Material = Enum.Material.Metal,
+			CanCollide = false,
+			CastShadow = false,
+		})
+	end
+	newPart(folder, {
+		Name = "EmblemSun",
+		Size = Vector3.new(0.9, 0.04, 0.9),
+		CFrame = CFrame.new(cx + 2.5, 1.12, cz - 2.0) * CFrame.Angles(0, math.rad(45), 0),
+		Color = Color3.fromRGB(110, 225, 255),
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+		CastShadow = false,
+	})
+
+	-- Tall translucent beacons above the difficulty pads, visible from anywhere.
+	for _, key in ipairs(Shared.DifficultyOrder) do
+		local diff = Shared.Difficulties[key]
+		local pad = lobby.Pads[key]
+		cylinder(folder, Vector3.new(pad.X, 19.5, pad.Z), 16, 0.5, diff.Color, Enum.Material.Neon, UPRIGHT, {
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			CastShadow = false,
+			Transparency = 0.6,
+		})
+	end
+
+	-- Six stone braziers with real flames and warm light.
+	local brazierSpots = {
+		{ cx + 27.5, cz },
+		{ cx - 27.5, cz },
+		{ cx + 12, 169 },
+		{ cx - 12, 169 },
+		{ cx + 10, 221 },
+		{ cx - 10, 221 },
+	}
+	for _, spot in ipairs(brazierSpots) do
+		cylinder(
+			folder,
+			Vector3.new(spot[1], 2.0, spot[2]),
+			2.0,
+			1.1,
+			Color3.fromRGB(84, 88, 102),
+			Enum.Material.Slate,
+			UPRIGHT
+		)
+		local bowl = cylinder(
+			folder,
+			Vector3.new(spot[1], 3.2, spot[2]),
+			0.6,
+			2.2,
+			Color3.fromRGB(52, 54, 66),
+			Enum.Material.Metal,
+			UPRIGHT
+		)
+		local brazierFlame = Instance.new("Fire")
+		brazierFlame.Name = "BrazierFlames"
+		brazierFlame.Size = 2.4
+		brazierFlame.Heat = 5
+		brazierFlame.Parent = bowl
+		local brazierLight = Instance.new("PointLight")
+		brazierLight.Color = Color3.fromRGB(255, 176, 96)
+		brazierLight.Range = 18
+		brazierLight.Brightness = 1.5
+		brazierLight.Shadows = false
+		brazierLight.Parent = bowl
+	end
+
+	-- Four planters with shrubs and flowers around the plaza edge.
+	local planterAngles = { 22, 158, 202, 338 }
+	local leafGreen = Color3.fromRGB(60, 124, 70)
+	local bloomColors = {
+		Color3.fromRGB(255, 214, 92),
+		Color3.fromRGB(255, 150, 190),
+		Color3.fromRGB(255, 255, 255),
+	}
+	for index, degrees in ipairs(planterAngles) do
+		local a = math.rad(degrees)
+		local facing = CFrame.new(cx + math.cos(a) * 28.4, 0, cz + math.sin(a) * 28.4)
+			* CFrame.Angles(0, math.pi / 2 - a, 0)
+		newPart(folder, {
+			Name = "PlanterBox",
+			Size = Vector3.new(3.4, 1.0, 1.5),
+			CFrame = facing * CFrame.new(0, 1.5, 0),
+			Color = Color3.fromRGB(96, 74, 54),
+			Material = Enum.Material.WoodPlanks,
+		})
+		newPart(folder, {
+			Name = "PlanterSoil",
+			Size = Vector3.new(3.1, 0.12, 1.2),
+			CFrame = facing * CFrame.new(0, 2.03, 0),
+			Color = Color3.fromRGB(70, 52, 40),
+			Material = Enum.Material.Ground,
+			CanCollide = false,
+		})
+		for _, bush in ipairs({ { -1.0, 0.62 }, { 0.1, 0.74 }, { 1.05, 0.6 } }) do
+			local shade = leafGreen:Lerp(Color3.new(1, 1, 1), (index % 3) * 0.04)
+			makeSphere(
+				folder,
+				(facing * CFrame.new(bush[1], 2.0 + bush[2] * 0.55, 0)).Position,
+				bush[2],
+				shade,
+				Enum.Material.Grass,
+				{ CanCollide = false }
+			)
+		end
+		for bloomIndex, bloom in ipairs({ { -1.35, 0.45, 0.2 }, { 0.55, 0.55, -0.3 }, { 1.4, 0.42, 0.25 } }) do
+			makeSphere(
+				folder,
+				(facing * CFrame.new(bloom[1], 2.0 + bloom[2], bloom[3])).Position,
+				0.3,
+				bloomColors[(index + bloomIndex) % #bloomColors + 1],
+				Enum.Material.SmoothPlastic,
+				{ CanCollide = false, CastShadow = false }
+			)
+		end
+	end
+
+	-- A brick arch with two banners behind the spawn pad.
+	for _, side in ipairs({ -1, 1 }) do
+		newPart(folder, {
+			Name = "LobbyArchPillar",
+			Size = Vector3.new(2.4, 10.5, 2.4),
+			CFrame = CFrame.new(cx + side * 7.6, 6.25, 224.6),
+			Color = Color3.fromRGB(104, 100, 112),
+			Material = Enum.Material.Brick,
+		})
+		newPart(folder, {
+			Name = "LobbyArchBase",
+			Size = Vector3.new(3.2, 1.0, 3.2),
+			CFrame = CFrame.new(cx + side * 7.6, 1.5, 224.6),
+			Color = Color3.fromRGB(70, 72, 84),
+			Material = Enum.Material.Slate,
+		})
+		newPart(folder, {
+			Name = "LobbyArchCap",
+			Size = Vector3.new(3.0, 0.6, 3.0),
+			CFrame = CFrame.new(cx + side * 7.6, 11.8, 224.6),
+			Color = gold,
+			Material = Enum.Material.Metal,
+		})
+		newPart(folder, {
+			Name = "LobbyArchBanner",
+			Size = Vector3.new(2.0, 5.2, 0.16),
+			CFrame = CFrame.new(cx + side * 4.4, 9.4, 224.6),
+			Color = side == -1 and purple or Color3.fromRGB(226, 112, 66),
+			Material = Enum.Material.Fabric,
+			CanCollide = false,
+		})
+		newPart(folder, {
+			Name = "LobbyArchBannerTrim",
+			Size = Vector3.new(2.0, 0.3, 0.2),
+			CFrame = CFrame.new(cx + side * 4.4, 6.65, 224.6),
+			Color = gold,
+			Material = Enum.Material.Metal,
+			CanCollide = false,
+		})
+	end
+	newPart(folder, {
+		Name = "LobbyArchLintel",
+		Size = Vector3.new(18.4, 1.6, 2.6),
+		CFrame = CFrame.new(cx, 12.9, 224.6),
+		Color = Color3.fromRGB(84, 88, 104),
+		Material = Enum.Material.Slate,
+	})
+	newPart(folder, {
+		Name = "LobbyArchTrim",
+		Size = Vector3.new(18.8, 0.3, 2.9),
+		CFrame = CFrame.new(cx, 13.85, 224.6),
+		Color = gold,
+		Material = Enum.Material.Neon,
+		CastShadow = false,
+		CanCollide = false,
+	})
+
+	-- A tiled gable roof over the status board.
+	for _, side in ipairs({ -1, 1 }) do
+		newPart(folder, {
+			Name = "LobbyBoardRoof",
+			Size = Vector3.new(8.8, 0.3, 2.6),
+			CFrame = CFrame.new(cx + side * 4.1, 11.0, boardZ) * CFrame.Angles(0, 0, -side * math.rad(14)),
+			Color = Color3.fromRGB(126, 66, 50),
+			Material = Enum.Material.ClayRoofTiles,
+		})
+	end
+
+	-- Workshop clutter: a pickaxe leaning on the anvil, a bench with a vice, a coal bucket.
+	beamBetween(
+		folder,
+		Vector3.new(wx + 2.3, 1.2, wz - 0.5),
+		Vector3.new(wx + 1.5, 3.7, wz - 0.2),
+		0.2,
+		Color3.fromRGB(96, 68, 44),
+		Enum.Material.Wood
+	)
+	cylinder(
+		folder,
+		Vector3.new(wx + 1.5, 3.8, wz - 0.2),
+		1.9,
+		0.32,
+		Color3.fromRGB(112, 238, 255),
+		Enum.Material.Neon,
+		CFrame.Angles(0, math.rad(20), 0)
+	)
+	newPart(folder, {
+		Name = "WorkshopBench",
+		Size = Vector3.new(3.0, 0.3, 1.4),
+		CFrame = CFrame.new(wx - 3.6, 2.3, wz - 1.4),
+		Color = Color3.fromRGB(134, 98, 66),
+		Material = Enum.Material.WoodPlanks,
+	})
+	for _, legX in ipairs({ -1.3, 1.3 }) do
+		newPart(folder, {
+			Name = "WorkshopBenchLeg",
+			Size = Vector3.new(0.26, 1.3, 1.2),
+			CFrame = CFrame.new(wx - 3.6 + legX, 1.55, wz - 1.4),
+			Color = Color3.fromRGB(104, 76, 52),
+			Material = Enum.Material.Wood,
+		})
+	end
+	newPart(folder, {
+		Name = "WorkshopVice",
+		Size = Vector3.new(0.7, 0.5, 0.6),
+		CFrame = CFrame.new(wx - 3.2, 2.7, wz - 1.4),
+		Color = anvilMetal,
+		Material = Enum.Material.Metal,
+	})
+	cylinder(
+		folder,
+		Vector3.new(wx + 3.2, 1.6, wz + 1.2),
+		1.0,
+		1.2,
+		Color3.fromRGB(60, 62, 74),
+		Enum.Material.Metal,
+		UPRIGHT
+	)
+	makeSphere(folder, Vector3.new(wx + 3.2, 2.1, wz + 1.2), 0.9, Color3.fromRGB(34, 32, 36), Enum.Material.Slate)
+
+	-- Glitter around the Mystery Case, two gems on its front and lantern footings.
+	local caseGlitter = Instance.new("Sparkles")
+	caseGlitter.Name = "CaseGlitter"
+	caseGlitter.SparkleColor = Color3.fromRGB(255, 224, 130)
+	caseGlitter.Parent = glow
+	makeSphere(folder, Vector3.new(caseX - 1.35, 2.75, caseZ + 1.32), 0.5, purple, Enum.Material.Neon, {
+		CastShadow = false,
+		CanCollide = false,
+	})
+	makeSphere(
+		folder,
+		Vector3.new(caseX + 1.35, 2.75, caseZ + 1.32),
+		0.5,
+		Color3.fromRGB(110, 225, 255),
+		Enum.Material.Neon,
+		{
+			CastShadow = false,
+			CanCollide = false,
+		}
+	)
+	for _, spot in ipairs(lanternSpots) do
+		newPart(folder, {
+			Name = "LobbyPostFoot",
+			Size = Vector3.new(1.1, 0.5, 1.1),
+			CFrame = CFrame.new(spot.X, 1.25, spot.Z),
+			Color = Color3.fromRGB(70, 72, 84),
+			Material = Enum.Material.Slate,
+		})
+	end
 end
 
 local function buildSummit(folder)
@@ -4303,18 +5312,51 @@ local function buildSummit(folder)
 	local topY = Peak * B
 	local accent = Color3.fromRGB(255, 200, 80)
 
-	-- Round stone dais on the flat top of the mountain.
+	-- Two-tier stone dais with a gold inlay ring on the flat top.
 	cylinder(
 		folder,
-		Vector3.new(sx, topY + 0.25, sz),
-		0.5,
-		12.0,
-		Color3.fromRGB(172, 174, 186),
+		Vector3.new(sx, topY + 0.2, sz),
+		0.4,
+		13.6,
+		Color3.fromRGB(118, 122, 136),
 		Enum.Material.Slate,
 		UPRIGHT
 	)
+	cylinder(
+		folder,
+		Vector3.new(sx, topY + 0.45, sz),
+		0.3,
+		11.4,
+		Color3.fromRGB(178, 180, 192),
+		Enum.Material.Marble,
+		UPRIGHT
+	)
+	cylinder(folder, Vector3.new(sx, topY + 0.61, sz), 0.03, 9.6, accent, Enum.Material.Metal, UPRIGHT, {
+		CanCollide = false,
+	})
+	cylinder(
+		folder,
+		Vector3.new(sx, topY + 0.62, sz),
+		0.03,
+		8.8,
+		Color3.fromRGB(150, 154, 168),
+		Enum.Material.Marble,
+		UPRIGHT,
+		{
+			CanCollide = false,
+		}
+	)
 
-	-- Flag pole.
+	-- Flag pole in a stone socket.
+	cylinder(
+		folder,
+		Vector3.new(sx, topY + 1.1, sz),
+		1.0,
+		1.6,
+		Color3.fromRGB(96, 98, 110),
+		Enum.Material.Slate,
+		UPRIGHT
+	)
 	cylinder(
 		folder,
 		Vector3.new(sx, topY + 8.5, sz),
@@ -4335,7 +5377,7 @@ local function buildSummit(folder)
 	light.Shadows = false
 	light.Parent = orb
 
-	-- Flag and emblem.
+	-- Flag, emblem and a second pennant below it.
 	newPart(folder, {
 		Name = "SummitFlag",
 		Size = Vector3.new(5.0, 3.0, 0.22),
@@ -4351,27 +5393,49 @@ local function buildSummit(folder)
 		Material = Enum.Material.Neon,
 		CastShadow = false,
 	})
+	newPart(folder, {
+		Name = "SummitPennant",
+		Size = Vector3.new(3.0, 1.1, 0.16),
+		CFrame = CFrame.new(sx + 1.8, topY + 11.2, sz),
+		Color = Color3.fromRGB(110, 225, 255),
+		Material = Enum.Material.Fabric,
+		CanCollide = false,
+	})
 
-	-- Warm lanterns around the dais edge.
+	-- Four braziers around the dais edge: real flames and warm light.
 	for i = 0, 3 do
 		local angle = (i / 4) * math.pi * 2 + math.pi * 0.25
-		local lx = sx + math.cos(angle) * 4.4
-		local lz = sz + math.sin(angle) * 4.4
-		newPart(folder, {
-			Name = "SummitLanternPost",
-			Size = Vector3.new(0.3, 1.5, 0.3),
-			CFrame = CFrame.new(lx, topY + 1.25, lz),
-			Color = Color3.fromRGB(70, 72, 86),
-			Material = Enum.Material.Metal,
-		})
-		newPart(folder, {
-			Name = "SummitLantern",
-			Size = Vector3.new(0.55, 0.55, 0.55),
-			CFrame = CFrame.new(lx, topY + 2.15, lz),
-			Color = Color3.fromRGB(255, 210, 120),
-			Material = Enum.Material.Neon,
-			CastShadow = false,
-		})
+		local bx = sx + math.cos(angle) * 4.7
+		local bz = sz + math.sin(angle) * 4.7
+		cylinder(
+			folder,
+			Vector3.new(bx, topY + 1.4, bz),
+			1.5,
+			0.5,
+			Color3.fromRGB(70, 72, 86),
+			Enum.Material.Metal,
+			UPRIGHT
+		)
+		local bowl = cylinder(
+			folder,
+			Vector3.new(bx, topY + 2.35, bz),
+			0.5,
+			1.3,
+			Color3.fromRGB(52, 54, 66),
+			Enum.Material.Metal,
+			UPRIGHT
+		)
+		local flame = Instance.new("Fire")
+		flame.Name = "SummitBrazierFlames"
+		flame.Size = 1.7
+		flame.Heat = 4
+		flame.Parent = bowl
+		local brazierLight = Instance.new("PointLight")
+		brazierLight.Color = Color3.fromRGB(255, 186, 104)
+		brazierLight.Range = 14
+		brazierLight.Brightness = 1.5
+		brazierLight.Shadows = false
+		brazierLight.Parent = bowl
 	end
 
 	local signAnchor = makeAnchor(folder, Vector3.new(sx, topY + 21.5, sz), "SummitSignAnchor")
