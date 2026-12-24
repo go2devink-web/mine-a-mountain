@@ -96,7 +96,8 @@ local loading = {} -- [Player] = true while a DataStore load is in flight
 local lastMine = {} -- [Player] = os.clock() of the last accepted swing
 local lastWarn = {} -- [Player] = os.clock() of the last throttled warning
 local swingTweens = {} -- [Player] = active pickaxe swing tween
-local blockInfo = {} -- [BasePart] = { Ore, Hp, MaxHp }
+local blockInfo = {} -- [BasePart] = { Ore, Hp, MaxHp, Ix, Iz, K }
+local blockGrid = {} -- ["ix:iz:k"] = BasePart (for Excavator 3x3 digs)
 
 local worldFolder
 local stationPrompts = {}
@@ -190,6 +191,8 @@ local function defaultProfile()
 		RunCoins = 0, -- mountain-only money for this run: Forge/camp upgrades; banked as Cash at Results
 		PickTier = 1, -- temporary tier during a run (1 Wooden .. 6 Diamond); resets to 1 in the lobby
 		PickGrades = { 1, 1, 1, 1, 1, 1 }, -- permanent per-tier grade: 1 Regular, 2 Reinforced, 3 Military Grade
+		OwnsExcavator = false, -- endgame power tools, bought with lobby Cash, kept in the hotbar
+		OwnsDrill = false,
 		BagTier = 1,
 		BootsTier = 1,
 		Summits = 0,
@@ -238,6 +241,8 @@ local function profileFromSave(data)
 	for tier = 1, #Shared.Pickaxes do
 		profile.PickGrades[tier] = clampInt(savedGrades[tier], 1, #Shared.PickaxeGrades, 1)
 	end
+	profile.OwnsExcavator = data.ownsExcavator == true
+	profile.OwnsDrill = data.ownsDrill == true
 	profile.BagTier = clampInt(data.bagTier, 1, #Shared.Backpacks, 1)
 	profile.BootsTier = clampInt(data.bootsTier, 1, #Shared.Boots, 1)
 	profile.Summits = clampInt(data.summits, 0, 1000000, 0)
@@ -254,6 +259,8 @@ local function savePayload(profile)
 		v = 1,
 		cash = profile.Cash,
 		pickGrades = table.clone(profile.PickGrades),
+		ownsExcavator = profile.OwnsExcavator == true,
+		ownsDrill = profile.OwnsDrill == true,
 		bagTier = profile.BagTier,
 		bootsTier = profile.BootsTier,
 		summits = profile.Summits,
@@ -322,6 +329,8 @@ local function updateStats(player, profile)
 		player:SetAttribute("Tier" .. tier .. "Grade", profile.PickGrades[tier] or 1)
 	end
 	player:SetAttribute("RunCoins", profile.RunCoins)
+	player:SetAttribute("OwnsExcavator", profile.OwnsExcavator == true)
+	player:SetAttribute("OwnsDrill", profile.OwnsDrill == true)
 	player:SetAttribute("BagTier", profile.BagTier)
 	player:SetAttribute("BootsTier", profile.BootsTier)
 	player:SetAttribute("BagValue", Shared.bagValue(profile.Bag))
@@ -604,6 +613,12 @@ local function makePickaxe(tierIndex, gradeIndex)
 	tool.CanBeDropped = false
 	tool.ToolTip = string.format("%s - %d damage, %.2fs swing", displayName, damage, cooldown)
 	tool.Grip = CFrame.new(0, -0.45, 0) * CFrame.Angles(math.rad(-18), 0, math.rad(-16))
+	tool:SetAttribute("ToolKind", "Pickaxe")
+	tool:SetAttribute("DisplayName", displayName)
+	tool:SetAttribute("SwingCooldown", cooldown)
+	tool:SetAttribute("ToolDamage", damage)
+	tool:SetAttribute("ToolTier", tierIndex)
+	tool:SetAttribute("ToolGrade", gradeIndex)
 
 	-- The Handle is the part Roblox grips. Every other part is Motor6D-welded
 	-- to it at explicit offsets, so the pickaxe looks the same on every rig.
@@ -722,6 +737,233 @@ local function makePickaxe(tierIndex, gradeIndex)
 	return tool
 end
 
+local function makePowerTool(key)
+	local def = Shared.PowerTools[key]
+	if not def then
+		return nil
+	end
+
+	local tool = Instance.new("Tool")
+	tool.Name = def.Name
+	tool.RequiresHandle = true
+	tool.CanBeDropped = false
+	tool.ToolTip = string.format("%s - %s", def.Name, def.StatsLine)
+	tool.Grip = CFrame.new(0, -0.45, 0) * CFrame.Angles(math.rad(-18), 0, math.rad(-16))
+	tool:SetAttribute("ToolKind", key)
+	tool:SetAttribute("DisplayName", def.Name)
+	tool:SetAttribute("SwingCooldown", def.Cooldown)
+	tool:SetAttribute("ToolDamage", def.Damage)
+
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(0.5, 3.2, 0.5)
+	handle.Material = Enum.Material.Metal
+	handle.Color = Color3.fromRGB(62, 66, 80)
+	handle.TopSurface = Enum.SurfaceType.Smooth
+	handle.BottomSurface = Enum.SurfaceType.Smooth
+	handle.CanCollide = false
+	handle.CFrame = CFrame.new(0, 0, 0)
+	handle.Parent = tool
+
+	if key == "Excavator" then
+		-- A handheld digger: yellow motor + cab on the grip, boom reaching
+		-- forward into a wide steel bucket with a hazard lip.
+		attachPickaxePart(
+			tool,
+			handle,
+			"ExGrip",
+			Vector3.new(0.6, 0.36, 0.6),
+			nil,
+			Enum.Material.Metal,
+			def.Color,
+			CFrame.new(0, -0.55, 0)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"ExMotor",
+			Vector3.new(1.5, 1.15, 1.3),
+			nil,
+			Enum.Material.Metal,
+			def.Color,
+			CFrame.new(0, 1.15, 0)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"ExCab",
+			Vector3.new(1.05, 0.65, 0.8),
+			nil,
+			Enum.Material.Metal,
+			Color3.fromRGB(48, 52, 64),
+			CFrame.new(0, 2.0, 0.1)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"ExCabGlass",
+			Vector3.new(0.8, 0.32, 0.1),
+			nil,
+			Enum.Material.Neon,
+			Color3.fromRGB(110, 225, 255),
+			CFrame.new(0, 2.04, -0.32)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"ExArm",
+			Vector3.new(0.5, 0.5, 2.0),
+			nil,
+			Enum.Material.Metal,
+			Color3.fromRGB(70, 74, 88),
+			CFrame.new(0, 1.25, -1.2)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"ExBucket",
+			Vector3.new(2.2, 1.0, 0.9),
+			nil,
+			Enum.Material.Metal,
+			Color3.fromRGB(240, 150, 40),
+			CFrame.new(0, 0.82, -2.5) * CFrame.Angles(math.rad(18), 0, 0)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"ExBucketLip",
+			Vector3.new(2.3, 0.24, 0.36),
+			nil,
+			Enum.Material.Metal,
+			Color3.fromRGB(96, 102, 118),
+			CFrame.new(0, 0.36, -2.94)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"ExStripe",
+			Vector3.new(1.2, 0.2, 0.1),
+			nil,
+			Enum.Material.Neon,
+			Color3.fromRGB(255, 214, 90),
+			CFrame.new(0, 1.15, 0.67)
+		)
+	elseif key == "Drill" then
+		-- A heavy powered drill: yellow motor, side warning stripes and a
+		-- glowing multi-stage bit pointing forward.
+		attachPickaxePart(
+			tool,
+			handle,
+			"DrillGripBand",
+			Vector3.new(0.58, 0.36, 0.58),
+			nil,
+			Enum.Material.Metal,
+			def.Accent,
+			CFrame.new(0, -0.55, 0)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"DrillMotor",
+			Vector3.new(1.1, 1.2, 1.7),
+			nil,
+			Enum.Material.Metal,
+			def.Color,
+			CFrame.new(0, 1.2, 0)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"DrillBack",
+			Vector3.new(0.9, 0.9, 0.5),
+			nil,
+			Enum.Material.Metal,
+			Color3.fromRGB(56, 60, 74),
+			CFrame.new(0, 1.2, 1.05)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"DrillChuck",
+			Vector3.new(0.8, 0.58, 0.58),
+			Enum.PartType.Cylinder,
+			Enum.Material.Metal,
+			Color3.fromRGB(104, 110, 126),
+			CFrame.new(0, 1.2, -1.15) * CFrame.Angles(0, math.rad(90), 0)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"DrillBit",
+			Vector3.new(1.6, 0.42, 0.42),
+			Enum.PartType.Cylinder,
+			Enum.Material.Neon,
+			Color3.fromRGB(150, 235, 255),
+			CFrame.new(0, 1.2, -2.35) * CFrame.Angles(0, math.rad(90), 0)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"DrillTip",
+			Vector3.new(0.9, 0.22, 0.22),
+			Enum.PartType.Cylinder,
+			Enum.Material.Neon,
+			Color3.fromRGB(200, 248, 255),
+			CFrame.new(0, 1.2, -3.6) * CFrame.Angles(0, math.rad(90), 0)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"DrillStripeLeft",
+			Vector3.new(0.08, 0.34, 1.1),
+			nil,
+			Enum.Material.Neon,
+			def.Accent,
+			CFrame.new(-0.57, 1.2, 0)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"DrillStripeRight",
+			Vector3.new(0.08, 0.34, 1.1),
+			nil,
+			Enum.Material.Neon,
+			def.Accent,
+			CFrame.new(0.57, 1.2, 0)
+		)
+		local lightPart = attachPickaxePart(
+			tool,
+			handle,
+			"DrillLight",
+			Vector3.new(0.36, 0.22, 0.22),
+			nil,
+			Enum.Material.Neon,
+			def.Accent,
+			CFrame.new(0, 1.86, -0.45)
+		)
+		local light = Instance.new("PointLight")
+		light.Color = def.Accent
+		light.Range = 8
+		light.Brightness = 1.2
+		light.Shadows = false
+		light.Parent = lightPart
+	end
+
+	return tool
+end
+
+local function firstEquippedTool(character)
+	if not character then
+		return nil
+	end
+	for _, child in ipairs(character:GetChildren()) do
+		if child:IsA("Tool") and child:GetAttribute("ToolKind") ~= nil then
+			return child
+		end
+	end
+	return nil
+end
+
 local function givePickaxe(player, profile, equip)
 	local character = player.Character
 	local wasEquipped = character ~= nil and character:FindFirstChild("Pickaxe") ~= nil
@@ -744,12 +986,116 @@ local function givePickaxe(player, profile, equip)
 	end
 end
 
+local function destroyAllTools(player)
+	local character = player.Character
+	if character then
+		for _, child in ipairs(character:GetChildren()) do
+			if
+				child:IsA("Tool")
+				and (
+					child:GetAttribute("ToolKind") ~= nil
+					or child.Name == "Pickaxe"
+					or child.Name == "Excavator"
+					or child.Name == "Drill"
+				)
+			then
+				child:Destroy()
+			end
+		end
+	end
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if backpack then
+		for _, child in ipairs(backpack:GetChildren()) do
+			if
+				child:IsA("Tool")
+				and (
+					child:GetAttribute("ToolKind") ~= nil
+					or child.Name == "Pickaxe"
+					or child.Name == "Excavator"
+					or child.Name == "Drill"
+				)
+			then
+				child:Destroy()
+			end
+		end
+	end
+end
+
+-- Full loadout for a fresh character: Pickaxe (equipped) plus every owned
+-- power tool in the Backpack, in hotbar order Pickaxe, Excavator, Drill.
+local function giveAllTools(player, profile, equipPickaxe)
+	local character = player.Character
+	destroyAllTools(player)
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not backpack then
+		return
+	end
+
+	local pickaxe = makePickaxe(profile.PickTier, profile.PickGrades[profile.PickTier] or 1)
+	pickaxe.Parent = backpack
+	if profile.OwnsExcavator then
+		local excavator = makePowerTool("Excavator")
+		if excavator then
+			excavator.Parent = backpack
+		end
+	end
+	if profile.OwnsDrill then
+		local drill = makePowerTool("Drill")
+		if drill then
+			drill.Parent = backpack
+		end
+	end
+
+	if equipPickaxe then
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if humanoid and humanoid.Health > 0 then
+			pcall(function()
+				humanoid:EquipTool(pickaxe)
+			end)
+		end
+	end
+end
+
+-- Adds a newly bought power tool to the Backpack and equips it right away.
+local function addPowerTool(player, key)
+	local tool = makePowerTool(key)
+	if not tool then
+		return nil
+	end
+	local character = player.Character
+	if character then
+		for _, child in ipairs(character:GetChildren()) do
+			if child:IsA("Tool") and child.Name == tool.Name then
+				child:Destroy()
+			end
+		end
+	end
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not backpack then
+		tool:Destroy()
+		return nil
+	end
+	for _, child in ipairs(backpack:GetChildren()) do
+		if child:IsA("Tool") and child.Name == tool.Name then
+			child:Destroy()
+		end
+	end
+	tool.Parent = backpack
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid and humanoid.Health > 0 then
+		pcall(function()
+			humanoid:EquipTool(tool)
+		end)
+	end
+	return tool
+end
+
 local function swingPickaxe(player, cooldown)
 	local character = player.Character
 	if not character then
 		return
 	end
-	local tool = character:FindFirstChild("Pickaxe")
+	local tool = firstEquippedTool(character)
 	local handle = tool and tool:FindFirstChild("Handle")
 	local weld = character:FindFirstChild("RightGrip", true)
 	if not tool or not handle or not weld or not weld:IsA("Weld") or weld.Part1 ~= handle then
@@ -832,6 +1178,58 @@ local function handlePickaxeAction(player, action, tierIndex)
 		notify(player, "The Pickaxe Workshop is in the lobby - spend Cash there between runs.", "warn")
 		return
 	end
+
+	-- Endgame power tools: buy once with Cash, then kept in the hotbar.
+	if action == "buy_tool" then
+		local def = type(tierIndex) == "string" and Shared.PowerTools[tierIndex] or nil
+		if not def then
+			return
+		end
+		local alreadyOwned = (tierIndex == "Excavator" and profile.OwnsExcavator)
+			or (tierIndex == "Drill" and profile.OwnsDrill)
+		if alreadyOwned then
+			notify(player, string.format("%s is already owned!", def.Name), "info")
+			return
+		end
+		if profile.Cash < def.Cost then
+			notify(
+				player,
+				string.format(
+					"Need $%s Cash for the %s (you have $%s Cash).",
+					formatNumber(def.Cost),
+					def.Name,
+					formatNumber(profile.Cash)
+				),
+				"warn"
+			)
+			return
+		end
+		profile.Cash -= def.Cost
+		if tierIndex == "Excavator" then
+			profile.OwnsExcavator = true
+		else
+			profile.OwnsDrill = true
+		end
+		updateStats(player, profile)
+		saveProfile(player)
+		addPowerTool(player, tierIndex)
+		notify(
+			player,
+			string.format(
+				"%s bought for $%s Cash! It's in your hotbar - switch tools from the hotbar.",
+				def.Name,
+				formatNumber(def.Cost)
+			),
+			"upgrade"
+		)
+		FXEvent:FireAllClients({
+			Kind = "Upgrade",
+			Position = Shared.Lobby.Workshop + Vector3.new(0, 5, 0),
+			Color = def.Color,
+		})
+		return
+	end
+
 	if action ~= "upgrade" and action ~= nil then
 		return
 	end
@@ -1244,6 +1642,7 @@ local function generateMountain(seed)
 		existing:Destroy()
 	end
 	blockInfo = {}
+	blockGrid = {}
 	heartFound = false
 
 	local mountain = Instance.new("Folder")
@@ -1367,7 +1766,8 @@ local function generateMountain(seed)
 					block:SetAttribute("MaxHp", maxHp)
 					block.Parent = mountain
 
-					blockInfo[block] = { Ore = ore, Hp = maxHp, MaxHp = maxHp }
+					blockInfo[block] = { Ore = ore, Hp = maxHp, MaxHp = maxHp, Ix = ix, Iz = iz, K = k }
+					blockGrid[ix .. ":" .. iz .. ":" .. k] = block
 					total += 1
 
 					-- Which faces of this block touch open air right now?
@@ -1427,6 +1827,9 @@ end
 
 local function breakBlock(block, info, player, profile)
 	blockInfo[block] = nil
+	if info.Ix and info.Iz and info.K then
+		blockGrid[info.Ix .. ":" .. info.Iz .. ":" .. info.K] = nil
+	end
 	blocksRemaining = math.max(0, blocksRemaining - 1)
 
 	local oreKey = info.Ore
@@ -1490,14 +1893,6 @@ local function onMine(player, target, hitPos)
 		return
 	end
 
-	local grade = profile.PickGrades[profile.PickTier] or 1
-	local damage, cooldown = Shared.pickaxeStats(profile.PickTier, grade)
-	local now = os.clock()
-	local last = lastMine[player]
-	if last and now - last < cooldown * 0.75 then
-		return
-	end
-
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -1505,8 +1900,32 @@ local function onMine(player, target, hitPos)
 		return
 	end
 
-	local tool = character:FindFirstChild("Pickaxe")
-	if not tool or not tool:IsA("Tool") then
+	local tool = firstEquippedTool(character)
+	if not tool then
+		return
+	end
+	local kind = tool:GetAttribute("ToolKind")
+	local damage, cooldown
+	if kind == "Pickaxe" then
+		local grade = profile.PickGrades[profile.PickTier] or 1
+		damage, cooldown = Shared.pickaxeStats(profile.PickTier, grade)
+	elseif kind == "Excavator" then
+		if not profile.OwnsExcavator then
+			return
+		end
+		damage, cooldown = Shared.PowerTools.Excavator.Damage, Shared.PowerTools.Excavator.Cooldown
+	elseif kind == "Drill" then
+		if not profile.OwnsDrill then
+			return
+		end
+		damage, cooldown = Shared.PowerTools.Drill.Damage, Shared.PowerTools.Drill.Cooldown
+	else
+		return
+	end
+
+	local now = os.clock()
+	local last = lastMine[player]
+	if last and now - last < cooldown * 0.75 then
 		return
 	end
 
@@ -1521,11 +1940,55 @@ local function onMine(player, target, hitPos)
 		hitPos = target.Position + Vector3.new(0, 0, B * 0.5)
 	end
 
+	if profile.BagCount >= bagCapacity(profile) then
+		lastMine[player] = now
+		swingPickaxe(player, cooldown)
+		warnThrottled(player, "Backpack full! Sell your ore at the Smelter.", "warn", 1.6)
+		return
+	end
+
 	lastMine[player] = now
 	swingPickaxe(player, cooldown)
 
-	if profile.BagCount >= bagCapacity(profile) then
-		warnThrottled(player, "Backpack full! Sell your ore at the Smelter.", "warn", 1.6)
+	if kind == "Excavator" then
+		-- 3x3 patch on the target's layer, centre block first. A neighbour that
+		-- would break is skipped if the backpack has just filled up.
+		local offsets = {
+			{ 0, 0 },
+			{ 1, 0 },
+			{ -1, 0 },
+			{ 0, 1 },
+			{ 0, -1 },
+			{ 1, 1 },
+			{ 1, -1 },
+			{ -1, 1 },
+			{ -1, -1 },
+		}
+		for _, off in ipairs(offsets) do
+			local block = blockGrid[(info.Ix + off[1]) .. ":" .. (info.Iz + off[2]) .. ":" .. info.K]
+			local binfo = block and blockInfo[block] or nil
+			if binfo then
+				local wouldBreak = (binfo.Hp - damage) <= 0
+				local free = bagCapacity(profile) - profile.BagCount
+				if not (wouldBreak and free <= 0) then
+					binfo.Hp -= damage
+					block:SetAttribute("Hp", math.max(0, binfo.Hp))
+					if binfo.Hp <= 0 then
+						breakBlock(block, binfo, player, profile)
+						if blocksRemaining <= 0 then
+							break
+						end
+					else
+						FXEvent:FireAllClients({
+							Kind = "Hit",
+							Position = block.Position + Vector3.new(0, 0, B * 0.5),
+							Ore = binfo.Ore,
+							Attacker = player,
+						})
+					end
+				end
+			end
+		end
 		return
 	end
 
@@ -3130,7 +3593,7 @@ local function buildLobby(folder)
 	addBillboard(
 		workshopSignAnchor,
 		"PICKAXE WORKSHOP",
-		"Permanent grades with Cash - Reinforced, then Military Grade",
+		"Permanent grades + Excavator & Drill with Cash",
 		340,
 		gold,
 		140
@@ -3617,7 +4080,7 @@ local function onCharacterAdded(player, character)
 		end
 
 		applyBoots(player, profile)
-		givePickaxe(player, profile, true)
+		giveAllTools(player, profile, true)
 
 		-- SpawnLocation lives in the lobby; move the character to the arena
 		-- camp whenever a run is starting or running.

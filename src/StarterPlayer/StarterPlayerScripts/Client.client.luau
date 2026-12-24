@@ -992,7 +992,7 @@ addHelpRow(
 	3
 )
 addHelpRow(
-	'<font color="#FFBE50"><b>UPGRADE</b></font>  With Coins in the mountain: Forge temporary tiers (Wooden to Diamond, resets after each run), Backpack Tent and Boots. With Cash in the lobby: Pickaxe Workshop permanently makes any tier Reinforced, then Military Grade. Higher and deeper stone is tougher.',
+	'<font color="#FFBE50"><b>UPGRADE</b></font>  With Coins in the mountain: Forge temporary tiers (Wooden to Diamond, resets after each run), Backpack Tent and Boots. With Cash in the lobby: Pickaxe Workshop permanently makes any tier Reinforced, then Military Grade - and sells endgame Power Tools (Excavator digs a 3x3 patch, Drill one-hits the Heart). Switch tools from the hotbar. Higher and deeper stone is tougher.',
 	4
 )
 addHelpRow(
@@ -1013,7 +1013,7 @@ local modalFootnote = new("TextLabel", {
 	TextSize = 12,
 	TextColor3 = COLORS.muted,
 	TextWrapped = true,
-	Text = "Coins earned in the mountain become Cash in the lobby at Results. Spend Coins on temporary tiers and camp upgrades, or bank them for permanent Reinforced & Military Grade pickaxes. Case rolls cost $150 Cash.",
+	Text = "Coins earned in the mountain become Cash in the lobby at Results. Spend Coins on temporary tiers and camp upgrades, or bank them for permanent Reinforced & Military Grade pickaxes and the Excavator or Drill. Case rolls cost $150 Cash.",
 	ZIndex = 42,
 }, modalCard)
 
@@ -1626,7 +1626,7 @@ local pickMenuSubtitle = new("TextLabel", {
 	TextScaled = true,
 	TextColor3 = COLORS.muted,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	Text = "Permanent grades with lobby Cash. Temporary Wooden-to-Diamond tiers are bought with Coins at the mountain Forge each run.",
+	Text = "Permanent grades and endgame Power Tools with lobby Cash. Temporary Wooden-to-Diamond tiers are bought with Coins at the mountain Forge each run.",
 	ZIndex = 44,
 }, pickMenuCard)
 addTextConstraint(pickMenuSubtitle, 12, 8)
@@ -1754,6 +1754,118 @@ for tierIndex, base in ipairs(Shared.Pickaxes) do
 	pickMenuRows[tierIndex] = rowRef
 end
 
+-- Endgame power tools: permanent one-time buys that sit in the hotbar next
+-- to the Pickaxe. Both beat the strongest pickaxe (Military Grade Diamond).
+local powerToolRows = {}
+for orderIndex, key in ipairs(Shared.PowerToolOrder) do
+	local def = Shared.PowerTools[key]
+	local card = new("Frame", {
+		Name = "PowerToolRow" .. key,
+		Size = UDim2.new(1, -8, 0, 102),
+		BackgroundColor3 = COLORS.row,
+		BackgroundTransparency = 0.35,
+		BorderSizePixel = 0,
+		LayoutOrder = 100 + orderIndex,
+		ZIndex = 45,
+		ClipsDescendants = true,
+	}, pickMenuBody)
+	addCorner(card, 12)
+	local accent = new("Frame", {
+		Name = "Accent",
+		Position = UDim2.new(0, 0, 0, 0),
+		Size = UDim2.new(0, 6, 1, 0),
+		BackgroundColor3 = def.Color,
+		BorderSizePixel = 0,
+		ZIndex = 46,
+	}, card)
+	local nameLabel = new("TextLabel", {
+		Name = "Name",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 16, 0, 6),
+		Size = UDim2.new(1, -190, 0, 20),
+		Font = Enum.Font.GothamBold,
+		TextSize = 15,
+		TextScaled = true,
+		TextColor3 = COLORS.white,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = def.Name,
+		ZIndex = 46,
+	}, card)
+	addTextConstraint(nameLabel, 15, 11)
+	local badgeLabel = new("TextLabel", {
+		Name = "Badge",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 8),
+		Size = UDim2.new(0, 156, 0, 16),
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		TextColor3 = COLORS.gold,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Text = "ENDGAME",
+		ZIndex = 46,
+	}, card)
+	local statsLabel = new("TextLabel", {
+		Name = "Stats",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 16, 0, 27),
+		Size = UDim2.new(1, -28, 0, 15),
+		Font = Enum.Font.Gotham,
+		TextSize = 12,
+		TextColor3 = COLORS.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = def.StatsLine,
+		ZIndex = 46,
+	}, card)
+	local previewLabel = new("TextLabel", {
+		Name = "Preview",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 16, 0, 43),
+		Size = UDim2.new(1, -28, 0, 14),
+		Font = Enum.Font.Gotham,
+		TextSize = 11,
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Text = def.Blurb,
+		ZIndex = 46,
+	}, card)
+	local actionButton = new("TextButton", {
+		Name = "Action",
+		Position = UDim2.new(0, 16, 0, 64),
+		Size = UDim2.new(1, -32, 0, 30),
+		BackgroundColor3 = COLORS.gold,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Font = Enum.Font.GothamBlack,
+		TextSize = 13,
+		TextScaled = true,
+		TextColor3 = COLORS.ink,
+		Text = "BUY - $" .. formatNumber(def.Cost) .. " CASH",
+		ZIndex = 46,
+	}, card)
+	addCorner(actionButton, 9)
+	addTextConstraint(actionButton, 13, 9)
+
+	local rowRef = {
+		card = card,
+		accent = accent,
+		nameLabel = nameLabel,
+		badgeLabel = badgeLabel,
+		statsLabel = statsLabel,
+		previewLabel = previewLabel,
+		actionButton = actionButton,
+		actionKind = "none",
+		toolKey = key,
+	}
+	actionButton.Activated:Connect(function()
+		if rowRef.actionKind == "buy_tool" then
+			PickaxeActionEvent:FireServer("buy_tool", rowRef.toolKey)
+		end
+	end)
+	powerToolRows[key] = rowRef
+end
+
 local pickMenuFooter = new("TextLabel", {
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(0.5, 1),
@@ -1763,7 +1875,7 @@ local pickMenuFooter = new("TextLabel", {
 	TextSize = 11,
 	TextColor3 = COLORS.muted,
 	TextXAlignment = Enum.TextXAlignment.Center,
-	Text = "Your permanent grade applies whenever you reach that tier in a run. Wooden is always your starting tier.",
+	Text = "Grades apply whenever you reach a tier in a run. Power Tools are permanent and sit in your hotbar next to your Pickaxe.",
 	ZIndex = 44,
 }, pickMenuCard)
 
@@ -2180,9 +2292,9 @@ else
 end
 local equipHintText
 if preferTouch then
-	equipHintText = "Tap Pickaxe in your hotbar to equip it"
+	equipHintText = "Tap your Pickaxe or a power tool in the hotbar to equip it"
 else
-	equipHintText = "Equip your Pickaxe from the hotbar to mine"
+	equipHintText = "Equip your Pickaxe or a power tool from the hotbar to mine"
 end
 local fullHintText = "Backpack full! Walk to the Ore Smelter at camp to sell."
 local lobbyHintText = "Mystery Case & Pickaxe Workshop in the lobby  |  Pick a difficulty pad to start"
@@ -2226,6 +2338,21 @@ local function getWallet()
 	return cash, coins, ore
 end
 
+-- The single Tool currently held by the character (Pickaxe, Excavator or
+-- Drill). Every mining tool carries a ToolKind attribute plus DisplayName and
+-- SwingCooldown, so the HUD and hold-to-mine logic work for all of them.
+local function getEquippedTool(character)
+	if not character then
+		return nil
+	end
+	for _, child in ipairs(character:GetChildren()) do
+		if child:IsA("Tool") and child:GetAttribute("ToolKind") ~= nil then
+			return child
+		end
+	end
+	return nil
+end
+
 local function refreshTopHud()
 	local cash, coins, ore = getWallet()
 	local phase = ReplicatedStorage:GetAttribute("Phase") or "Lobby"
@@ -2234,6 +2361,10 @@ local function refreshTopHud()
 	local kind = showCoins and "COINS" or "CASH"
 	local pickTier = player:GetAttribute("PickTier") or 1
 	local pickGrade = player:GetAttribute("PickGrade") or 1
+	local equippedTool = getEquippedTool(player.Character)
+	local equippedName = equippedTool and equippedTool:GetAttribute("DisplayName") or nil
+	local heldName = (type(equippedName) == "string" and equippedName ~= "") and equippedName
+		or Shared.pickaxeName(pickTier, pickGrade)
 	local bagTier = player:GetAttribute("BagTier") or 1
 	local bootsTier = player:GetAttribute("BootsTier") or 1
 	local bagDef = Shared.Backpacks[bagTier] or Shared.Backpacks[1]
@@ -2252,10 +2383,11 @@ local function refreshTopHud()
 		oreLabel.Text = string.format("ORE %d / %d", ore, capacity)
 		oreBarFill.Size = UDim2.new(capacity > 0 and math.clamp(ore / capacity, 0, 1) or 0, 0, 1, 0)
 	end
-	if hudCache.pick ~= pickTier or hudCache.pickGrade ~= pickGrade then
+	if hudCache.pick ~= pickTier or hudCache.pickGrade ~= pickGrade or hudCache.heldName ~= heldName then
 		hudCache.pick = pickTier
 		hudCache.pickGrade = pickGrade
-		pickLabel.Text = Shared.pickaxeName(pickTier, pickGrade)
+		hudCache.heldName = heldName
+		pickLabel.Text = heldName
 	end
 	if hudCache.bagTier ~= bagTier then
 		hudCache.bagTier = bagTier
@@ -2725,6 +2857,9 @@ local function refreshPickaxeMenu(force)
 	for tier = 1, #Shared.Pickaxes do
 		parts[tier + 1] = tostring(player:GetAttribute("Tier" .. tier .. "Grade") or 1)
 	end
+	for _, toolKey in ipairs(Shared.PowerToolOrder) do
+		parts[#parts + 1] = tostring(player:GetAttribute("Owns" .. toolKey) == true)
+	end
 	local key = table.concat(parts, "|")
 	if not force and key == pickMenuKey then
 		return
@@ -2778,6 +2913,37 @@ local function refreshPickaxeMenu(force)
 			rowRef.actionButton.Active = true
 			rowRef.actionButton.BackgroundColor3 = affordable and COLORS.gold or COLORS.row
 			rowRef.actionButton.TextColor3 = affordable and COLORS.ink or COLORS.muted
+		end
+	end
+
+	for _, toolKey in ipairs(Shared.PowerToolOrder) do
+		local def = Shared.PowerTools[toolKey]
+		local rowRef = powerToolRows[toolKey]
+		if def and rowRef then
+			local owned = player:GetAttribute("Owns" .. toolKey) == true
+			rowRef.accent.BackgroundColor3 = def.Color
+			rowRef.nameLabel.Text = def.Name
+			rowRef.statsLabel.Text = def.StatsLine
+			rowRef.badgeLabel.Text = owned and "OWNED" or "ENDGAME"
+			rowRef.badgeLabel.TextColor3 = owned and COLORS.green or COLORS.gold
+			if owned then
+				rowRef.previewLabel.Text = def.Blurb .. " Permanent - sits in your hotbar next to the Pickaxe."
+				rowRef.previewLabel.TextColor3 = COLORS.green
+				rowRef.actionKind = "none"
+				rowRef.actionButton.Text = "OWNED - IN YOUR HOTBAR"
+				rowRef.actionButton.Active = false
+				rowRef.actionButton.BackgroundColor3 = COLORS.row
+				rowRef.actionButton.TextColor3 = COLORS.green
+			else
+				local affordable = cash >= def.Cost
+				rowRef.previewLabel.Text = string.format("%s Beats Military Grade Diamond (35 dmg, 0.21s).", def.Blurb)
+				rowRef.previewLabel.TextColor3 = affordable and COLORS.green or COLORS.muted
+				rowRef.actionKind = "buy_tool"
+				rowRef.actionButton.Text = "BUY - $" .. formatNumber(def.Cost) .. " CASH"
+				rowRef.actionButton.Active = true
+				rowRef.actionButton.BackgroundColor3 = affordable and COLORS.gold or COLORS.row
+				rowRef.actionButton.TextColor3 = affordable and COLORS.ink or COLORS.muted
+			end
 		end
 	end
 end
@@ -2907,8 +3073,8 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local alive = character ~= nil and humanoid ~= nil and humanoid.Health > 0
-	local tool = character and character:FindFirstChild("Pickaxe")
-	local hasPickaxe = alive and tool ~= nil and tool:IsA("Tool")
+	local tool = getEquippedTool(character)
+	local hasTool = alive and tool ~= nil
 	local bagFull = hudCache.capacity > 0 and hudCache.ore >= hudCache.capacity
 
 	local held = mouseHeld or touchHeld or gamepadHeld
@@ -2922,7 +3088,7 @@ RunService.RenderStepped:Connect(function(deltaTime)
 
 	local targetBlock = nil
 	local hitPos = nil
-	if running and alive and hasPickaxe and not bagFull then
+	if running and alive and hasTool and not bagFull then
 		targetBlock, hitPos = findTarget(character, useCenterAim)
 	end
 	updateTargetPanel(targetBlock)
@@ -2941,21 +3107,25 @@ RunService.RenderStepped:Connect(function(deltaTime)
 			hintText = lobbyHintText
 		elseif phase == "Starting" then
 			hintText = "Get ready - the run starts in a moment!"
-		elseif bagFull and alive and hasPickaxe then
+		elseif bagFull and alive and hasTool then
 			hintText = fullHintText
 		else
-			hintText = (alive and not hasPickaxe) and equipHintText or defaultHintText
+			hintText = (alive and not hasTool) and equipHintText or defaultHintText
 		end
 	end
 	if hintText then
 		updateHintPill(hintText)
 	end
 
-	-- Hold-to-mine: fire at the client's swing rate; the server validates everything.
-	if running and held and targetBlock and hasPickaxe and alive and mineCooldown <= 0 then
-		local tierIndex = player:GetAttribute("PickTier") or 1
-		local gradeIndex = player:GetAttribute("PickGrade") or 1
-		local _, cooldown = Shared.pickaxeStats(tierIndex, gradeIndex)
+	-- Hold-to-mine: fire at the equipped tool's swing rate; the server validates everything.
+	if running and held and targetBlock and hasTool and alive and mineCooldown <= 0 then
+		local cooldown = tonumber(tool:GetAttribute("SwingCooldown"))
+		if not cooldown then
+			local tierIndex = player:GetAttribute("PickTier") or 1
+			local gradeIndex = player:GetAttribute("PickGrade") or 1
+			local _
+			_, cooldown = Shared.pickaxeStats(tierIndex, gradeIndex)
+		end
 		MineEvent:FireServer(targetBlock, hitPos)
 		mineCooldown = cooldown
 	end

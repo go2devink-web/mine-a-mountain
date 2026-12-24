@@ -1,10 +1,10 @@
-# Mine a Mountain
+﻿# Mine a Mountain
 
-A complete, self-contained Roblox mining game: **meet in the lobby, roll the Mystery Case with Cash, pick a 30, 20 or 15-minute run, dig into a 160-stud-tall voxel mountain for Coins where stone gets tougher the higher or deeper you go, spend Coins at the camp Forge and stations, then bank your leftover Coins as Cash and spend it in the lobby Pickaxe Workshop to turn any pickaxe tier Reinforced, then Military Grade.**
+A complete, self-contained Roblox mining game: **meet in the lobby, roll the Mystery Case with Cash, pick a 30, 20 or 15-minute run, dig into a 160-stud-tall voxel mountain for Coins where stone gets tougher the higher or deeper you go, spend Coins at the camp Forge and stations, then bank your leftover Coins as Cash and spend it in the lobby Pickaxe Workshop to turn any pickaxe tier Reinforced, then Military Grade - or save up for the endgame Excavator and Drill power tools that beat every pickaxe.**
 
 Zero external assets. Every block, tree, cloud, building, lobby crate, pickaxe, particle and pixel of HUD is built from Luau code at run time.
 
-![status](https://img.shields.io/badge/status-playable%20v3-ffbe50)
+![status](https://img.shields.io/badge/status-playable%20v4-ffbe50)
 ![engine](https://img.shields.io/badge/engine-Roblox-6ee1ff)
 ![players](https://img.shields.io/badge/players-1%2B%20co--op-78eb96)
 
@@ -19,7 +19,7 @@ Zero external assets. Every block, tree, cloud, building, lobby crate, pickaxe, 
 You start in the lobby with **Cash**. Two stations flank the path from the spawn pad to the difficulty pads:
 
 - **Right:** the glowing purple **Mystery Case** circle - step in to roll with Cash.
-- **Left:** the **Pickaxe Workshop** anvil - use its prompt (or the **PICKAXES** HUD button) to spend Cash on permanent pickaxe grades.
+- **Left:** the **Pickaxe Workshop** anvil - use its prompt (or the **PICKAXES** HUD button) to spend Cash on permanent pickaxe grades and the endgame **Excavator** and **Drill** power tools.
 - **Straight ahead:** the three colored difficulty pads that start a run.
 
 > A `.rbxlx` file is a Roblox **place** - the same kind of file Studio saves. The whole world, lobby, mountain, HUD, pickaxe, and game logic live inside it. Nothing else needs installing or importing.
@@ -57,7 +57,7 @@ Leaderstats shown in the Roblox player list: **Cash**, **Coins**, **Ore** (curre
 | **Results** | When the timer hits zero - or the mountain is 100% cleared early - mining stops, your backpack auto-sells into Coins, spent Coins stay spent, unspent Coins are banked as Cash, any clear bonus Cash is paid, and the results card appears. |
 | **Back to lobby** | Click **COLLECT & RETURN TO LOBBY** (or wait 12 seconds). Everyone returns to the lobby, temporary Forge tiers reset to Wooden, a fresh mountain grows, and the next run can start. |
 
-**Carries over:** Cash, permanent grades for each pickaxe tier, Backpack and Boots tiers, summit count, lifetime stats, unused Lucky Charms and Time Boosts.
+**Carries over:** Cash, permanent grades for each pickaxe tier, owned Power Tools (Excavator and Drill), Backpack and Boots tiers, summit count, lifetime stats, unused Lucky Charms and Time Boosts.
 
 **Resets every run:** mountain layout and Heart, backpack contents, Coins (banked as Cash), temporary pickaxe tier (back to Wooden with its permanent grade), summit claim for that mountain, run counters.
 
@@ -74,9 +74,12 @@ Players joining during Starting or Running are teleported straight to the arena 
 | **Use a mountain station** | Press **E** at the station prompt | Tap the on-screen prompt | Press **X** at the prompt |
 | **Open Pickaxe Workshop** | **PICKAXES** button (top-right) or the Workshop prompt in the lobby | Tap **PICKAXES** or the Workshop prompt | Workshop prompt in the lobby |
 | **Roll Mystery Case** | Step into the glowing circle on the right side of the lobby | Same | Same |
-| **Start a run / equip pickaxe** | Press **E** at a difficulty pad prompt / pickaxe auto-equips; press **1** or use the hotbar | Tap the prompt / use the hotbar | Press **X** at the pad prompt / hotbar |
+| **Start a run** | Press **E** at a difficulty pad prompt | Tap the prompt | Press **X** at the pad prompt |
+| **Switch tools** | Click a tool in the Roblox hotbar or press its number key | Tap the tool in the hotbar | Use the hotbar |
 
-The PICKAXES button and Workshop only work while you are physically in the lobby (Lobby phase, or Results once you have returned to the lobby). Trying to open upgrades in the mountain tells you the Workshop is in the lobby; at the mountain you use the Forge and camp stations with Coins instead.
+**Your hotbar:** the Pickaxe is always in the hotbar (auto-equipped); once bought, the **Excavator** and **Drill** sit next to it in the hotbar and can be switched to at any time. Only one tool is held at once. The HUD tool label always names the tool you are holding.
+
+The PICKAXES button and Workshop only work while you are physically in the lobby (Lobby phase, or Results once you have returned to the lobby). Trying to open upgrades in the mountain tells you the Workshop is in the lobby; at the mountain you use the Forge and camp stations with Coins instead. Power Tools themselves can be used during any run once bought.
 
 ---
 
@@ -117,7 +120,7 @@ Step into the glowing purple circle at `(17, 1, 194)` (right side of the lobby) 
 
 ## Upgrades
 
-There are two separate pickaxe systems - one for Cash in the lobby, one for Coins in the mountain.
+There are two separate pickaxe systems - one for Cash in the lobby, one for Coins in the mountain - plus permanent endgame Power Tools bought with lobby Cash in the same Workshop.
 
 ### 1. Lobby Pickaxe Workshop - permanent grades, bought with Cash
 
@@ -159,6 +162,30 @@ At camp (`-14, 0, 80`) during a run. Press its prompt to buy the next regular ti
 - Forge upgrades use **Coins only**; the Workshop is locked while you are in the mountain.
 - If your permanent Stone grade is Military Grade, the moment you buy the temporary Stone tier for 100 Coins in a run you receive the **Military Grade Stone Pickaxe** (5 damage, 0.31s swing). If Stone is still Regular, you get the Regular Stone Pickaxe.
 - This is why every grade in the Workshop matters: upgrading Wooden helps from second zero of every run; upgrading Diamond matters when you can afford the 3,500-Coin Diamond tier late in a run.
+
+### 3. Endgame Power Tools - permanent, bought with lobby Cash
+
+Below the six pickaxe rows, the same **Pickaxe Workshop** menu has two Power Tool cards. They cost lobby **Cash**, are bought once, and then live in your hotbar next to your Pickaxe on every run.
+
+| Power Tool | Price (Cash) | Damage | Swing | How it digs |
+|---|---:|---:|---:|---|
+| **Excavator** | $20,000 | 55 | 0.18s | Breaks a **3x3 patch** on the target's height layer in one swing - up to 9 blocks. A block that would overflow your backpack is skipped. |
+| **Drill** | $25,000 | 90 | 0.10s | Rapid single-target - one hit breaks any normal block and **one-shots the 60-HP Mountain Heart**. |
+
+Why they beat the best pickaxe (Military Grade Diamond = 35 damage, 0.21s swing):
+
+| Tool | Damage | Swing | Blocks per swing |
+|---|---:|---:|---:|
+| Military Grade Diamond Pickaxe (best pickaxe) | 35 | 0.21s | 1 |
+| **Excavator** | **55** (higher than 35) | **0.18s** (faster than 0.21s) | **up to 9 (3x3)** |
+| **Drill** | **90** (higher than 35) | **0.10s** (faster than 0.21s) | 1 - and one-shots the 60-HP Heart |
+
+- **Permanent and saved:** bought once with Cash, kept forever. They survive Results, lobby death/respawns, rejoin, and pickaxe Forge upgrades.
+- **Hotbar:** your Pickaxe is always in the Roblox hotbar, and owned Excavator / Drill appear alongside it. Click/tap the tool or press its hotbar number key to switch; only one tool is held at once. After a respawn the Pickaxe is equipped first and owned Power Tools wait in the Backpack.
+- **Independent of pickaxe tiers and grades:** the Forge only changes your Pickaxe's temporary tier; resetting that pickaxe to Wooden at Results never touches your Excavator or Drill. Pickaxe grades do not change Power Tool damage.
+- **Workshop cards:** `BUY - $20,000 CASH` / `BUY - $25,000 CASH` (gold when affordable, muted when short), then `OWNED - IN YOUR HOTBAR` with the button disabled. Buying one equips it immediately and moves your Pickaxe to the Backpack.
+- **Cost for both:** $45,000 Cash. If you cannot afford one, the Workshop tells you exactly how much Cash you are short and takes nothing.
+- **Models:** the Excavator is a yellow handheld digger rig with an amber motor, dark cab with glowing cab glass, forward arm, wide steel-orange bucket with a hazard lip and a neon stripe. The Drill is a heavy yellow motordrill with dark back, metal chuck, glowing cyan bit + tip, side stripes and a headlight. Both swing with the same hand animation as the pickaxe.
 
 ### Backpack Tent - paid in Coins, permanent
 
@@ -325,6 +352,7 @@ Progress is saved with Roblox **DataStoreService** (`MineAMountain_v1`):
 
 - **Cash** (the persistent lobby wallet)
 - **Permanent pickaxe grades** for all six tiers (each 1 Regular, 2 Reinforced, 3 Military Grade)
+- **Owned Power Tools** (Excavator and Drill - each a yes/no purchase)
 - Backpack tier and Boots tier
 - Summits claimed and lifetime stats (ores mined, blocks mined, trips)
 - Owned Lucky Charms and Time Boosts
@@ -343,7 +371,7 @@ default.project.json                     <- Rojo project for live-sync editing
 stylua.toml                              <- formatter settings
 build/build_rbxlx.py                     <- packs the three scripts into MineAMountain.rbxlx
 src/ReplicatedStorage/Shared.luau        <- balance tables: blocks, pickaxes, grades, case, difficulties, locations, hardness helpers
-src/ServerScriptService/Main.server.luau <- world/lobby builders, mountain generator, run state machine, Cash/Coins economy, Workshop, saving
+src/ServerScriptService/Main.server.luau <- world/lobby builders, mountain generator, run state machine, Cash/Coins economy, Workshop + Power Tools, saving
 src/StarterPlayer/StarterPlayerScripts/Client.client.luau <- HUD, timer pill, Workshop/Case/Results UIs, input, FX, sounds
 README.md                                <- this file
 WORKLOG.md                               <- dated record of changes and next steps
@@ -374,6 +402,7 @@ Most tuning lives in [`src/ReplicatedStorage/Shared.luau`](src/ReplicatedStorage
 - `Difficulties`: minutes and Coins multiplier per difficulty
 - `Pickaxes`: per-tier Forge tier cost (Coins), ReinforceCost / MilitaryCost (Cash), base Damage and Cooldown
 - `PickaxeGrades`: damage/cooldown multipliers per grade
+- `PowerTools`: Excavator and Drill - Cost (Cash), Damage, Cooldown, AreaRadius (1 = 3x3, 0 = single target), colours and descriptions
 - `Case`: roll cost and reward weights/amounts
 - `Backpacks`, `Boots`: Coin costs, capacity, speed, jump
 - `Blocks`: sell value, base HP, visuals, scaling flag
@@ -390,7 +419,7 @@ Roblox Studio was not opened while building this update, so verification used lo
 - **Formatter:** `stylua --check` passes with the repo's `stylua.toml`.
 - **Roblox API check:** every `Enum.*`, class name, property and method used was checked against the Roblox API dump (8 MB, 978 classes, 682 enums).
 - **Place file:** `python build/build_rbxlx.py` validates the XML and verifies embedded scripts byte-identical to source; `rojo build` succeeds.
-- **Offline mock playthrough:** **413 desktop checks** and **61 touch/small-screen checks** pass (**474 total**). Coverage includes:
+- **Offline mock playthrough:** **496 desktop checks** and **65 touch/small-screen checks** pass (**561 total**). Coverage includes:
   - giant mountain generation (~13,000 blocks), hardness formula for every generated block, Stone 4..23 HP, Heart 60 HP, Dirt 1 HP
   - regular pickaxe damage 1/2/4/6/9/14; all 18 grade combinations (6 tiers x 3 grades) with exact names, damage, cooldown and hit checks; Reinforced/Military Grade costs; full table total $29,840 Cash
   - lobby start with Cash $0 / Coins $0, Cash wallet label, PICKAXES button, Workshop overlay with all six rows, muted unaffordable styling and explicit "Need $X Cash" rejection with no Cash taken
@@ -400,10 +429,11 @@ Roblox Studio was not opened while building this update, so verification used lo
   - mountain Forge temporary tiers: Stone ($100 Coins) -> Iron ($300) -> Gold ($750), stopping at Crystal (1,600 Coins unaffordable); material/colour checks; temporary-tier toast; temporary tier reset back to Wooden at Results; permanent grade applied when reaching a tier in a run (Military Grade Stone in the Hard run)
   - Backpack Tent and Boots Stand paid in Coins, costs/toasts/capacity/stats, unaffordable rejections
   - Workshop from the HUD and Workshop prompt: Wooden Reinforced ($60) -> Military Grade Wooden ($180) with collar / brace + sight + lens + rank-stripe part checks; Stone Reinforced ($150) -> Military Grade Stone ($400); Iron Reinforced ($450); Gold unaffordable rejection; upgrading a non-equipped tier leaves the held tool alone; maxed rows disabled; workshop rejected during a run (both via remote and HUD button)
+  - **Excavator and Drill (Power Tools):** costs $20,000 / $25,000 Cash; both out-damage and out-speed Military Grade Diamond (55/0.18s and 90/0.10s vs 35/0.21s); Workshop cards with stats, "Beats Military Grade Diamond" preview, muted unaffordable styling and explicit "Need $X Cash" rejection with no Cash taken; buying each through the UI deducts Cash, flips the row to OWNED + disabled, equips the tool, moves the Pickaxe/other tool to the Backpack, updates the HUD label, and builds all model parts (Excavator motor/cab/glass/arm/bucket/lip/stripe; Drill motor/back/chuck/neon bit/tip/stripes/headlight); Workshop rejects Power Tool actions in the mountain; in a run the Drill one-shots the 60-HP Mountain Heart (single-target) and its 0.10s swing rejects a hit 0.05s later but accepts the next at 0.09s; one Excavator swing breaks all 9 blocks of a 3x3 patch, removes 9 from BlocksLeft and adds all 9 to the backpack + bag value; auto-sell at Results banks those Coins as Cash plus the $500 clear bonus; Excavator + Drill survive Results, the temporary pickaxe reset and Forge-style swaps; the save stores ownsExcavator / ownsDrill, rejoin and respawn restore both tools in the hotbar, a new mid-run joiner gets neither for free, and Smith's $10,160 cannot buy the Excavator (no Cash taken)
   - summit +150 Coins and Heart 1,500 Coins, both banked at Results; HURRY under 60 seconds; natural timer expiry and cleared-run hook; results cash = unspent Coins + clear bonus, breakdown lines for earned/spent/banked/auto-sold/clear; multi-player return flow
   - Lucky Charms & Time Boosts via case rolls (Tester and a preseeded Roller): Cash-only docking, charm payout multiplier, starter-only Time Boost, timer pill bonus chips, Hard 1.6x payout, Coins-vs-Cash separation during the run
   - persistence of Cash, all permanent grades, bags, boots, summits, charms and boosts across rejoin; old schema keys absent; lobby death/respawn keeps grades; mid-run join starts at Regular Wooden; DataStore-off fallback; Smith buying all 12 grade upgrades for $29,840 Cash to verify every tier
-  - mobile: PICKAXES button/Workshop overlay, Cash wallet, step-in case, Easy run, 4 touch hold ticks to break 4-HP Stone, 844x390 and 568x320 layouts including the workshop card
+  - mobile: PICKAXES button/Workshop overlay with the Excavator + Drill cards and Cash prices, help card mentioning Power Tools, Cash wallet, step-in case, Easy run, 4 touch hold ticks to break 4-HP Stone, 844x390 and 568x320 layouts including the workshop card
 - **Real bugs caught and fixed in earlier/current iterations:**
   - `upright()` returning multiple values broke world building; `ProximityPrompt.MaxDistance` -> `MaxActivationDistance`; `Highlight.OutlineSize` -> `LineThickness`.
   - Missing `local resultsStroke` crashed the Results UI on run end.
@@ -411,17 +441,18 @@ Roblox Studio was not opened while building this update, so verification used lo
   - Case circle originally sat in the spawn-to-pads path; moved right. Lobby lanterns floated off the plaza; moved inward.
   - Forge/Pickaxe Workshop split reworked mid-build to match the requested economy: permanent grades use lobby Cash, temporary Forge tiers use mountain Coins, and every run banks unspent Coins at Results.
 
-**Not yet done:** a visual playtest inside real Roblox Studio. Physics, camera feel, pickaxe grip angle and extra grade parts, Workshop/Case UI spacing, the 22k-part mountain's load time and frame rate on real devices all need one F5 pass before publishing to Roblox.
+**Not yet done:** a visual playtest inside real Roblox Studio. Physics, camera feel, pickaxe grip angle and extra grade parts, Excavator/Drill grip and model scale, hotbar switching, Workshop/Case UI spacing (including the new Power Tool cards), the 22k-part mountain's load time and frame rate on real devices all need one F5 pass before publishing to Roblox.
 
 ---
 
 ## Status & next steps
 
-**Status:** playable v3 (2026-12-24). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, height/depth hardness, 4-hit Wooden Stone and smelting smoke are complete; not yet published to Roblox or visually playtested in Studio.
+**Status:** playable v4 (2026-12-24). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools (stronger than the best pickaxe), height/depth hardness, 4-hit Wooden Stone and smelting smoke are complete; not yet published to Roblox or visually playtested in Studio.
 
 **Suggested next steps:**
-1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5, and test the full money flow: mine with Wooden, sell for Coins, buy temporary Stone at the Forge, see Results bank leftover Coins as Cash, then upgrade Wooden/Stone at the lobby Workshop and replay.
-2. Check the pacing: first run income vs Workshop costs ($60/$180 Wooden, $150/$400 Stone, ...); adjust `ReinforceCost` / `MilitaryCost` or Camp station costs in `Shared.luau`.
-3. Watch performance on first spawn and after Results regenerates the ~22,000-part mountain; lower `GridRadius` (18 -> 16) or `PeakHeight` (32 -> 28) if phones struggle.
-4. Publish the place to Roblox and record the live URL here.
-5. Future ideas: more reward types, cosmetic pickaxe skins, case-opening multi-roll, cave biome inside the mountain.
+1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5, and test the full loop: mine with Wooden, sell for Coins, buy temporary Stone at the Forge, see Results bank leftover Coins as Cash, then upgrade Wooden/Stone at the lobby Workshop and replay.
+2. Test the endgame tools in Studio: give yourself enough Cash over a few runs (or temporarily lower `PowerTools.Excavator.Cost` / `Drill.Cost` in `Shared.luau`), buy them in the Workshop, switch tools from the hotbar, dig a 3x3 patch with the Excavator and one-shot the Heart with the Drill.
+3. Check the pacing: first run income vs Workshop costs ($60/$180 Wooden, $150/$400 Stone, ...) and Power Tool prices ($20,000 / $25,000); adjust `ReinforceCost`, `MilitaryCost`, `PowerTools` or Camp station costs in `Shared.luau`.
+4. Watch performance on first spawn and after Results regenerates the ~22,000-part mountain; lower `GridRadius` (18 -> 16) or `PeakHeight` (32 -> 28) if phones struggle.
+5. Publish the place to Roblox and record the live URL here.
+6. Future ideas: more reward types, cosmetic pickaxe skins, power tool upgrades/tiers, case-opening multi-roll, cave biome inside the mountain.

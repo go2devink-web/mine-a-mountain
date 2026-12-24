@@ -405,6 +405,38 @@ function Shared.pickaxeVisual(tierIndex, gradeIndex)
 	}
 end
 
+-- Endgame power tools bought permanently with lobby Cash in the Pickaxe
+-- Workshop. Once owned they sit in the hotbar next to the Pickaxe. Both beat
+-- the strongest pickaxe (Military Grade Diamond = 35 damage, 0.21s swing).
+Shared.PowerTools = {
+	Excavator = {
+		Key = "Excavator",
+		Name = "Excavator",
+		Cost = 20000,
+		Damage = 55,
+		Cooldown = 0.18,
+		AreaRadius = 1, -- 3x3 patch at the target's layer: up to 9 blocks per swing
+		Color = Color3.fromRGB(255, 166, 48),
+		Accent = Color3.fromRGB(86, 92, 108),
+		StatsLine = "Damage 55  |  Swing 0.18s  |  3x3 dig (up to 9 blocks)",
+		Blurb = "Smashes a 3x3 patch of blocks around your target.",
+	},
+	Drill = {
+		Key = "Drill",
+		Name = "Drill",
+		Cost = 25000,
+		Damage = 90,
+		Cooldown = 0.1,
+		AreaRadius = 0, -- single target
+		Color = Color3.fromRGB(255, 206, 84),
+		Accent = Color3.fromRGB(110, 225, 255),
+		StatsLine = "Damage 90  |  Swing 0.10s  |  One-hits the 60-HP Heart",
+		Blurb = "Rapid single-target drill - the Mountain Heart pops in one hit.",
+	},
+}
+
+Shared.PowerToolOrder = { "Excavator", "Drill" }
+
 Shared.Backpacks = {
 	{ Name = "Canvas Backpack", Capacity = 30, Cost = 0 },
 	{ Name = "Leather Pack", Capacity = 50, Cost = 100 },

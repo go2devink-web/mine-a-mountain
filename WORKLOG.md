@@ -188,3 +188,56 @@
 2. Feel the economy: $60/$180 Wooden and $150/$400 Stone grades should be reachable after a couple of runs; later tiers ($5,000/$11,000 Diamond) are long-term goals. Tune `ReinforceCost`, `MilitaryCost`, camp costs, or case odds in `Shared.luau`.
 3. Check the workshop overlay rows, extra pickaxe parts and the Cash/Coins wallet labels in real UI; watch the 22k-part mountain load/frame rate.
 4. Publish the place to Roblox and record the live link.
+
+## 2026-12-24 (v4) - Endgame Excavator + Drill power tools (lobby Cash, hotbar)
+
+**Asked:** "add a escavauers and drills to buy and use and they should be better than the best pickaxe"
+
+**Decided:**
+
+- Added two permanent endgame **Power Tools** bought with lobby **Cash** in the existing Pickaxe Workshop (same menu, new cards below the six pickaxe rows). They sit in the hotbar next to the Pickaxe and are saved forever once bought.
+- The best pickaxe is Military Grade Diamond (35 damage, 0.21s swing). Both power tools beat it on damage and speed:
+  - **Excavator** - **$20,000 Cash**, **55 damage**, **0.18s swing**. Breaks a **3x3 patch on the target's height layer** in one swing (up to 9 blocks; skips a block that would overflow the backpack).
+  - **Drill** - **$25,000 Cash**, **90 damage**, **0.10s swing**. Single-target; one-shots any normal block and the 60-HP Mountain Heart.
+- Power Tools are independent of pickaxe tiers/grades: the Forge still only upgrades the Pickaxe's temporary tier, and resetting the pickaxe to Wooden at Results leaves Excavator/Drill untouched. `$45,000 Cash` buys both.
+- Workshop cards show name, `ENDGAME`/`OWNED` badge, stats, a "Beats Military Grade Diamond (35 dmg, 0.21s)" preview, and `BUY - $20,000 CASH` / `BUY - $25,000 CASH` (gold when affordable, muted when short, disabled as `OWNED - IN YOUR HOTBAR` once owned). Unaffordable clicks tell the player how much Cash they are short and take nothing.
+- Buying a Power Tool deducts Cash, saves, adds the Tool to the hotbar and equips it immediately (Pickaxe moves to the Backpack). The Pickaxe is always in the Roblox hotbar; owned Excavator and Drill appear alongside it and are switched from the hotbar. Only one tool is held at a time; the HUD tool label follows whichever tool is equipped.
+- Models (all built in code, no assets):
+  - Excavator - dark metal handle, yellow grip, amber metal motor, dark cab + neon cyan glass, forward steel arm, wide orange metal bucket with grey hazard lip, neon yellow stripe.
+  - Drill - dark metal handle with cyan band, yellow metal motor, dark back cap, metal chuck, long neon cyan bit + bright tip, cyan side stripes, top headlight part with a cyan PointLight.
+- Both use the existing pickaxe swing animation (first equipped tool with a `ToolKind` attribute), with swing duration taken from the tool's cooldown.
+
+**Built/changed:**
+
+- `Shared.luau`: added `Shared.PowerTools` (`Excavator`, `Drill`: Key, Name, Cost, Damage, Cooldown, AreaRadius, Color, Accent, StatsLine, Blurb) and `Shared.PowerToolOrder = { "Excavator", "Drill" }`.
+- `Main.server.luau`:
+  - Profile now has persistent `OwnsExcavator` / `OwnsDrill`; loaded from `ownsExcavator` / `ownsDrill`, saved back, and exposed as player attributes `OwnsExcavator` / `OwnsDrill` via `updateStats`.
+  - `makePickaxe` now tags tools with attributes `ToolKind="Pickaxe"`, `DisplayName`, `SwingCooldown`, `ToolDamage`, `ToolTier`, `ToolGrade`.
+  - New `makePowerTool(key)` builder, `firstEquippedTool(character)`, `destroyAllTools`, `giveAllTools` (pickaxe equipped + owned power tools in Backpack), and `addPowerTool` (adds + equips a newly bought tool).
+  - `swingPickaxe` now finds the currently held tool via `firstEquippedTool` (works for Pickaxe/Excavator/Drill) instead of requiring a child named `Pickaxe`.
+  - `handlePickaxeAction` gained the `buy_tool` action (lobby-only, Cash-only, checks unknown keys / already owned / insufficient Cash, deducts Cash, sets flag, saves, adds + equips the tool, sends an upgrade toast + Workshop FX). Existing tier grade upgrade action unchanged.
+  - World state: `blockInfo` now also stores `Ix`, `Iz`, `K`; new `blockGrid["ix:iz:k"] = BasePart` is filled during mountain generation and cleared in `breakBlock` / regeneration, enabling 3x3 neighbour lookup.
+  - `onMine` validates the equipped tool kind: Pickaxe uses graded stats, Excavator/Drill check ownership and use `Shared.PowerTools`. Excavator applies its damage to the centre + 8 same-layer neighbours (9 total) in one swing, skipping any block whose break would exceed backpack capacity; Drill stays single-target. Shared swing cooldown and range validation unchanged.
+  - Character spawn uses `giveAllTools` so rejoin/respawn restores the equipped Pickaxe plus all owned power tools in the Backpack. Workshop sign now says "Permanent grades + Excavator & Drill with Cash".
+- `Client.client.luau`:
+  - Added Power Tool cards inside the Workshop scroller (`PowerToolRowExcavator`, `PowerToolRowDrill`) with Name/Badge/Stats/Preview/Action children, click handlers firing `PickaxeActionEvent:FireServer("buy_tool", key)`, and `refreshPickaxeMenu` styling for affordable, unaffordable and owned states. Workshop subtitle/footer mention Power Tools.
+  - `getEquippedTool(character)` helper; `refreshTopHud` now shows the equipped tool's `DisplayName` (falling back to graded pickaxe name) so the HUD flips between Wooden Pickaxe, Excavator, Drill, etc.
+  - Main loop uses the generic equipped tool (`hasTool`) for targeting/hold-to-mine and reads its `SwingCooldown` attribute, so the Excavator fires at 0.18s and Drill at 0.10s.
+  - Help card `UPGRADE` row + footnote mention Power Tools (Excavator 3x3, Drill one-shots Heart, switch from hotbar); equip hint mentions "Pickaxe or a power tool".
+- Tests (in `%TEMP%\opencode\mam-test`, not in repo): mocked Roblox `Humanoid:EquipTool` now moves any previously held Tool back to the Backpack like Roblox does; `build_test.py` adds a test-only `MAM_TEST_ADD_CASH` hook alongside `MAM_TEST_END`; desktop harness gained a full Power Tools section (UI cards, unaffordable click, buying both through the UI, models, hotbar/HUD, Drill Heart one-shot + 0.10s swing timing, Excavator 3x3 9-block swing, Workshop lock in mountain, Results banking, pickaxe reset leaving tools intact, saved flags, rejoin/respawn hotbar restore, late joiner gets none, Smith insufficient-Cash rejection + ignored bad key); mobile harness checks the help card mention and Excavator/Drill cards + prices. README + WORKLOG updated.
+
+**Verified:**
+
+- `luau-compile` exit 0 for Shared, server and client; `stylua --check` clean; API dump check clean; `python build/build_rbxlx.py` verifies embedded scripts byte-identical; `rojo build` succeeds.
+- Offline mock: **496 desktop checks** + **65 mobile checks** = **561 total**, all passing. Both suites green after final formatting.
+
+**Published:**
+
+- https://github.com/go2devink-web/mine-a-mountain (public) - v4 push to `main`.
+
+**Next:**
+
+1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5. Give yourself Cash over a few runs (or temporarily lower `PowerTools.Excavator.Cost` / `PowerTools.Drill.Cost` in `Shared.luau`), buy the Excavator and Drill in the lobby Workshop, and check hotbar switching, the tool models/grips, the HUD label, Excavator 3x3 digging on a mountain wall, and the Drill one-shotting the Heart.
+2. Feel the prices ($20,000 / $25,000 Cash) against real run income and tune `PowerTools` in `Shared.luau` if needed.
+3. Check the Workshop overlay spacing/scroll with the two extra cards on desktop and phone, and the 22,000-part mountain load/frame rate.
+4. Publish the place to Roblox and record the live link.
