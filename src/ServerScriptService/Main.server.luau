@@ -1135,7 +1135,11 @@ local function generateMountain(seed)
 					block.Size = Vector3.new(B, B, B)
 					block.CFrame = CFrame.new(position)
 
-					local maxHp = def.Hardness
+					-- Hardness climbs the higher up the mountain or the deeper inside
+					-- the column you go; low foot-surface Stone is the baseline 4 HP.
+					local blockElevation = k / (Peak - 1)
+					local blockDepth = h - 1 - k
+					local maxHp = Shared.blockHardness(ore, blockElevation, blockDepth)
 					block:SetAttribute("Mineable", true)
 					block:SetAttribute("Ore", ore)
 					block:SetAttribute("Hp", maxHp)

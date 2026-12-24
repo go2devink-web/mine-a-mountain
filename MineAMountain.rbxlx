@@ -43,6 +43,12 @@ Shared.Config = {
 	HeartLayer = 17, -- layer where the Mountain Heart hides in the central column
 	StartCountdown = 5, -- seconds between choosing a difficulty and the timer starting
 	ResultsDuration = 12, -- seconds the results screen stays before auto-returning to the lobby
+	-- Hardness climbs as you go higher up the mountain or deeper into it.
+	-- Extra HP = round(elevation * HeightHardnessBonus + depth * DepthHardnessBonus),
+	-- where elevation is 0 at the bottom layer and 1 at the top (summit), and
+	-- depth is the number of blocks down from that column's surface.
+	HeightHardnessBonus = 12, -- a summit surface Stone block has 4 + 12 = 16 HP
+	DepthHardnessBonus = 0.6, -- a bottom-layer block 31 deep has 4 + 19 = 23 HP
 }
 
 -- Where the arena camp buildings and the summit sit. The server builds them
@@ -157,13 +163,16 @@ Shared.Case = {
 	},
 }
 
--- Every breakable block type. "Value" is what one block sells for, "Hardness"
--- is how many hits it takes with a Wooden Pickaxe (damage 1).
+-- Every breakable block type. "Value" is what one block sells for. "Hardness"
+-- is the block's base HP at the lowest, surface level; the Wooden Pickaxe does
+-- 1 damage, so base Stone (4 HP) takes 4 Wooden hits. Hardness then climbs with
+-- height and depth (see Shared.blockHardness). Dirt does not scale.
 Shared.Blocks = {
 	Dirt = {
 		Name = "Dirt",
 		Value = 1,
 		Hardness = 1,
+		Scales = false,
 		Color = Color3.fromRGB(112, 82, 54),
 		TopColor = Color3.fromRGB(88, 140, 70),
 		Accent = Color3.fromRGB(88, 140, 70),
@@ -177,7 +186,7 @@ Shared.Blocks = {
 	Stone = {
 		Name = "Stone",
 		Value = 2,
-		Hardness = 1,
+		Hardness = 4,
 		Color = Color3.fromRGB(126, 132, 142),
 		Accent = Color3.fromRGB(164, 170, 180),
 		IconColor = Color3.fromRGB(150, 156, 166),
@@ -189,7 +198,7 @@ Shared.Blocks = {
 	Coal = {
 		Name = "Coal",
 		Value = 5,
-		Hardness = 2,
+		Hardness = 5,
 		Color = Color3.fromRGB(72, 76, 86),
 		Accent = Color3.fromRGB(22, 22, 26),
 		IconColor = Color3.fromRGB(46, 48, 56),
@@ -201,7 +210,7 @@ Shared.Blocks = {
 	Iron = {
 		Name = "Iron Ore",
 		Value = 10,
-		Hardness = 3,
+		Hardness = 6,
 		Color = Color3.fromRGB(120, 110, 102),
 		Accent = Color3.fromRGB(214, 146, 92),
 		IconColor = Color3.fromRGB(214, 146, 92),
@@ -213,7 +222,7 @@ Shared.Blocks = {
 	Gold = {
 		Name = "Gold Ore",
 		Value = 22,
-		Hardness = 4,
+		Hardness = 8,
 		Color = Color3.fromRGB(124, 116, 98),
 		Accent = Color3.fromRGB(255, 202, 64),
 		IconColor = Color3.fromRGB(255, 202, 64),
@@ -225,7 +234,7 @@ Shared.Blocks = {
 	Amethyst = {
 		Name = "Amethyst",
 		Value = 45,
-		Hardness = 6,
+		Hardness = 11,
 		Color = Color3.fromRGB(92, 76, 112),
 		Accent = Color3.fromRGB(186, 100, 255),
 		IconColor = Color3.fromRGB(186, 100, 255),
@@ -237,7 +246,7 @@ Shared.Blocks = {
 	Diamond = {
 		Name = "Diamond",
 		Value = 90,
-		Hardness = 9,
+		Hardness = 15,
 		Color = Color3.fromRGB(88, 112, 128),
 		Accent = Color3.fromRGB(112, 238, 255),
 		IconColor = Color3.fromRGB(112, 238, 255),
@@ -249,7 +258,7 @@ Shared.Blocks = {
 	Heart = {
 		Name = "Mountain Heart",
 		Value = 1500,
-		Hardness = 25,
+		Hardness = 45,
 		Color = Color3.fromRGB(104, 24, 48),
 		Accent = Color3.fromRGB(255, 90, 112),
 		IconColor = Color3.fromRGB(255, 90, 112),
@@ -262,6 +271,9 @@ Shared.Blocks = {
 }
 
 -- Index 1 is the starting tier; each next entry is bought at the Pickaxe Forge.
+-- Damage is the only thing that speeds up breaking blocks: Wooden 1, Stone 2,
+-- Iron 4, Gold 6, Crystal 9, Diamond 14. Example hit counts: 4-HP low Stone
+-- goes 4 -> 2 -> 1 -> 1 -> 1 -> 1; a 23-HP deep Stone goes 23 -> 12 -> 6 -> 4 -> 3 -> 2.
 Shared.Pickaxes = {
 	{
 		Name = "Wooden Pickaxe",
@@ -282,7 +294,7 @@ Shared.Pickaxes = {
 	{
 		Name = "Iron Pickaxe",
 		Cost = 300,
-		Damage = 3,
+		Damage = 4,
 		Cooldown = 0.36,
 		HeadColor = Color3.fromRGB(200, 206, 218),
 		HeadMaterial = Enum.Material.Metal,
@@ -290,7 +302,7 @@ Shared.Pickaxes = {
 	{
 		Name = "Gold Pickaxe",
 		Cost = 750,
-		Damage = 4,
+		Damage = 6,
 		Cooldown = 0.33,
 		HeadColor = Color3.fromRGB(255, 200, 62),
 		HeadMaterial = Enum.Material.Metal,
@@ -298,7 +310,7 @@ Shared.Pickaxes = {
 	{
 		Name = "Crystal Pickaxe",
 		Cost = 1600,
-		Damage = 6,
+		Damage = 9,
 		Cooldown = 0.3,
 		HeadColor = Color3.fromRGB(188, 104, 255),
 		HeadMaterial = Enum.Material.Neon,
@@ -306,7 +318,7 @@ Shared.Pickaxes = {
 	{
 		Name = "Diamond Pickaxe",
 		Cost = 3500,
-		Damage = 9,
+		Damage = 14,
 		Cooldown = 0.27,
 		HeadColor = Color3.fromRGB(112, 238, 255),
 		HeadMaterial = Enum.Material.Neon,
@@ -327,6 +339,25 @@ Shared.Boots = {
 	{ Name = "Summit Boots", Speed = 24, Jump = 74, Cost = 300 },
 	{ Name = "Skyrunner Boots", Speed = 29, Jump = 79, Cost = 650 },
 }
+
+-- Extra HP added by height and depth. Rounded to the nearest whole hit point.
+function Shared.hardnessBonus(elevation, depth)
+	local bonus = elevation * Shared.Config.HeightHardnessBonus + depth * Shared.Config.DepthHardnessBonus
+	return math.floor(bonus + 0.5)
+end
+
+-- Starting HP of a block at an elevation (0 = bottom layer, 1 = summit) and a
+-- depth below its column's surface (0 = on the surface).
+function Shared.blockHardness(blockKey, elevation, depth)
+	local def = Shared.Blocks[blockKey]
+	if not def then
+		return 1
+	end
+	if def.Scales == false then
+		return def.Hardness
+	end
+	return def.Hardness + Shared.hardnessBonus(elevation or 0, depth or 0)
+end
 
 -- Total sale value of a backpack table shaped like { Coal = 4, Gold = 1 }.
 function Shared.bagValue(bag)
@@ -1489,7 +1520,11 @@ local function generateMountain(seed)
 					block.Size = Vector3.new(B, B, B)
 					block.CFrame = CFrame.new(position)
 
-					local maxHp = def.Hardness
+					-- Hardness climbs the higher up the mountain or the deeper inside
+					-- the column you go; low foot-surface Stone is the baseline 4 HP.
+					local blockElevation = k / (Peak - 1)
+					local blockDepth = h - 1 - k
+					local maxHp = Shared.blockHardness(ore, blockElevation, blockDepth)
 					block:SetAttribute("Mineable", true)
 					block:SetAttribute("Ore", ore)
 					block:SetAttribute("Hp", maxHp)
@@ -4854,7 +4889,7 @@ addHelpRow(
 	3
 )
 addHelpRow(
-	'<font color="#FFBE50"><b>UPGRADE</b></font>  Start with a Wooden Pickaxe. Buy Stone, Iron, Gold, Crystal and Diamond at the Forge, plus bigger backpacks and boots at camp.',
+	'<font color="#FFBE50"><b>UPGRADE</b></font>  Start with a Wooden Pickaxe (4 hits on low Stone). Stone, Iron, Gold, Crystal and Diamond pickaxes hit harder. Higher and deeper stone is tougher. Backpacks and boots are at camp too.',
 	4
 )
 addHelpRow(

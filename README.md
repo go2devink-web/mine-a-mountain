@@ -1,6 +1,6 @@
 # Mine a Mountain
 
-A complete, self-contained Roblox mining game: **meet in a lobby, roll the Mystery Case, pick a 30, 20 or 15-minute run, dig into a 160-stud-tall voxel mountain, haul ore to a smoking Smelter, upgrade your gear, then watch your results screen show the cash you earned and the percent of the mountain you destroyed.**
+A complete, self-contained Roblox mining game: **meet in a lobby, roll the Mystery Case, pick a 30, 20 or 15-minute run, dig into a 160-stud-tall voxel mountain where stone gets tougher the higher or deeper you go, haul ore to a smoking Smelter, upgrade your pickaxe from Wooden to Diamond, then watch your results screen show the cash you earned and the percent of the mountain you destroyed.**
 
 Zero external assets. Every block, tree, cloud, building, lobby crate, pickaxe, particle and pixel of HUD is built from Luau code at run time.
 
@@ -93,22 +93,59 @@ Each roll costs **$150** and gives exactly one reward:
 
 ---
 
-## Blocks and ores
+## Blocks, ores and height/depth hardness
 
 Ore odds get richer the higher you go and the deeper inside the mountain a block sits, and ores have a small chance to spread into neighbouring stone to form little veins. Every mountain is **about 13,000 blocks** and has exactly one Mountain Heart.
 
-| Block | Sells for | HP with Wooden Pick | Where it lives |
-|---|---:|---:|---|
-| Dirt | $1 | 1 hit | Grass-topped blocks on the lower slopes, plus soil just beneath them |
-| Stone | $2 | 1 hit | Everywhere - the bulk of the mountain |
-| Coal | $5 | 2 hits | Common near the surface and everywhere at depth |
-| Iron Ore | $10 | 3 hits | Fairly common, more likely deeper and higher |
-| Gold Ore | $22 | 4 hits | Deeper, higher and nearer the centre of the mountain |
-| Amethyst | $45 | 6 hits | Deep, high or central blocks; grows as neon crystal shards |
-| Diamond | $90 | 9 hits | Rare - deepest, highest, most central rock; neon crystal shards |
-| Mountain Heart | $1,500 | 25 hits | One per mountain, at the exact centre on layer 17 |
+### Hardness climbs the higher or deeper you go
 
-A pickaxe's **Damage** is subtracted from a block's remaining HP on every accepted swing. The Wooden Pickaxe does 1 damage, so "HP = hits" for it. The Stone Pickaxe (2 damage) makes Dirt, Stone and Coal one-hit, Iron and Gold two-hit, Amethyst three-hit, Diamond five-hit and the Heart thirteen-hit.
+Every non-dirt block's HP is:
+
+```
+HP = base HP + round(elevation x 12 + depth x 0.6)
+```
+
+- **elevation** is 0 on layer 0 (the bottom of the mountain) and 1 on layer 31 (the summit layer). Going higher adds up to **+12 HP**.
+- **depth** is how many blocks below that column's top surface the block sits. Going deeper/lower into the mountain adds **+0.6 HP per block** (about +1 HP every 1.7 blocks; up to +19 HP at the bottom of the tallest columns).
+- **Dirt** is the only exception: it stays at **1 HP** everywhere and never scales.
+- The **Mountain Heart** uses the same formula: base 45 + 15 at its layer-17 core spot = **60 HP**.
+
+| Example Stone block | HP | Wooden Pickaxe hits (1 damage each) |
+|---|---:|---:|
+| Regular Stone on the low foot surface | **4** | **4** |
+| Stone halfway up the surface | 10 | 10 |
+| Stone on the summit surface | 16 | 16 |
+| Stone at the bottom of the tallest column (31 deep) | 23 | 23 |
+| Mountain Heart (layer 17 centre, 14 deep) | 60 | 60 |
+
+Generated Stone runs from **4 HP** on the low outer foot up to **23 HP** deep inside or high up (average about 12.6 HP in a test seed). The softest blocks are the low foot-surface Stone blocks, which is where a new Wooden Pickaxe should start. **Dirt stays 1 HP.**
+
+### How base HP and pickaxe damage combine
+
+| Block | Sells for | Base HP | Where it lives |
+|---|---:|---:|---|
+| Dirt | $1 | 1 (never scales) | Grass-topped blocks on the lower slopes, plus soil just beneath them |
+| Stone | $2 | 4 | Everywhere - the bulk of the mountain |
+| Coal | $5 | 5 | Common near the surface and everywhere at depth |
+| Iron Ore | $10 | 6 | Fairly common, more likely deeper and higher |
+| Gold Ore | $22 | 8 | Deeper, higher and nearer the centre of the mountain |
+| Amethyst | $45 | 11 | Deep, high or central blocks; grows as neon crystal shards |
+| Diamond | $90 | 15 | Rare - deepest, highest, most central rock; neon crystal shards |
+| Mountain Heart | $1,500 | 45 (60 at its core spot) | One per mountain, at the exact centre on layer 17 |
+
+A pickaxe's **Damage** is subtracted from a block's remaining HP on every accepted swing. The hits needed are `ceil(HP / Damage)`:
+
+| Block HP | Wooden (1) | Stone (2) | Iron (4) | Gold (6) | Crystal (9) | Diamond (14) |
+|---:|---:|---:|---:|---:|---:|---:|
+| **4** (regular low Stone) | **4** | **2** | **1** | 1 | 1 | 1 |
+| 10 (mid-height Stone) | 10 | 5 | 3 | 2 | 2 | 1 |
+| 16 (summit Stone) | 16 | 8 | 4 | 3 | 2 | 2 |
+| 23 (deepest Stone) | 23 | 12 | 6 | 4 | 3 | 2 |
+| 60 (Mountain Heart) | 60 | 30 | 15 | 10 | 7 | 5 |
+
+So regular low Stone goes **4 hits (Wooden) -> 2 hits (Stone) -> 1 hit (Iron)**; on the tough high/deep blocks every better pickaxe keeps cutting the hit count. Better pickaxes also swing faster (cooldown table below).
+
+**Only pickaxes change block damage for now.** Difficulty only multiplies cash, Lucky Charms only multiply ore cash, and Time Boosts only add seconds - none of them change how many hits a block takes.
 
 **Ore visuals:** base blocks use varied stone/dirt colours and materials. Each ore block gets 2 extra ore pieces (5 on the Mountain Heart) placed first on faces that are exposed to the outside of the mountain, so veins are visible from the trail before you start digging and revealed as you dig in.
 
@@ -133,10 +170,10 @@ Camp stations only work during a run (they refuse politely in the lobby and on t
 |---|---:|---:|---:|---|
 | Wooden Pickaxe | Free (starting tool) | 1 | 0.42 | Wood material, warm wood colour |
 | Stone Pickaxe | $100 | 2 | 0.40 | Slate material, stone grey |
-| Iron Pickaxe | $300 | 3 | 0.36 | Metal, silver |
-| Gold Pickaxe | $750 | 4 | 0.33 | Metal, gold |
-| Crystal Pickaxe | $1,600 | 6 | 0.30 | Neon purple |
-| Diamond Pickaxe | $3,500 | 9 | 0.27 | Neon cyan |
+| Iron Pickaxe | $300 | 4 | 0.36 | Metal, silver |
+| Gold Pickaxe | $750 | 6 | 0.33 | Metal, gold |
+| Crystal Pickaxe | $1,600 | 9 | 0.30 | Neon purple |
+| Diamond Pickaxe | $3,500 | 14 | 0.27 | Neon cyan |
 
 ### Backpack Tent
 
@@ -277,18 +314,19 @@ Roblox Studio was not opened while building this update, so verification used lo
 - **Formatter:** `stylua --check` passes with the repo's `stylua.toml`.
 - **Roblox API check:** every `Enum.*`, class name, property and method used in the scripts was checked against the Roblox API dump (8 MB, 978 classes, 682 enums).
 - **Place file:** `python build/build_rbxlx.py` validates the XML and verifies all embedded scripts are byte-identical to source; `rojo build` also succeeds.
-- **Offline mock playthrough:** **352 desktop checks** and **46 touch/small-screen checks** pass (398 total). Coverage includes:
+- **Offline mock playthrough:** **373 desktop checks** and **51 touch/small-screen checks** pass (424 total). Coverage includes:
   - giant mountain generation (13,141 blocks, 111 diamonds, 205 amethyst, 665 gold, 1,444 iron, 1,847 coal, 1 Heart, 8,549 nuggets), arena camp, lobby, 7 prompts, lobby board status and SpawnLocation in the lobby
   - Lobby guards (mining, Smelter, Forge all refused in the lobby), Wooden Pickaxe start, Hiking Boots
+  - **Height/depth hardness:** low surface Stone 4 HP, summit Stone 16 HP, deepest Stone 23 HP, Dirt always 1 HP, every one of the ~13,100 generated blocks matched the formula, Heart 60 HP; pickaxe damages 1/2/4/6/9/14 and hit counts for 4, 23 and 60 HP blocks
   - timer pill states (LOBBY/READY, GET READY 0:05, EASY RUN 30:00, countdown ticks, RUN OVER 0:00, HURRY threshold logic), 5s Starting countdown, Easy 1.0x, Hard 1.6x
   - Lobby case circle: step-in opens UI and lid, step-out closes both, affordability check, insufficient-cash rejection, all five reward kinds applied correctly, roll banner, case lid animation, `CaseBurst` FX
-  - Stone and Iron mining with the Wooden Pickaxe, target highlight, HP panel updates, full-bag hint + server rejection, big bag sale, **Smelter smoke crank-up to 42 + fire flare + client smoke burst + settle back after 2.5s**
+  - **Regular low Stone takes exactly 4 Wooden swings** (HP 4 -> 3 -> 2 -> 1 -> broken, HP panel updates), Iron Ore takes its full HP in Wooden swings, target highlight, full-bag hint + server rejection, big bag sale, **Smelter smoke crank-up to 42 + fire flare + client smoke burst + settle back after 2.5s**
   - upgrades: Wooden -> Stone ($100) -> Iron -> Gold; Leather -> Miner's -> Expedition packs; Climber's -> Summit boots; rejected unaffordable upgrade; station hint panels
   - summit claim + no double claim; Mountain Heart find, $1,500 payout, HUD/banner
   - natural timer expiry -> Results overlay with run cash ($4,362 in the test run), percent destroyed, breakdown, auto-sold Heart, `TIME'S UP!`; mining/Forge/Smelter disabled during Results; return to lobby -> fresh mountain generation -> Generation 2
   - Hard run with rolled Lucky Charms + Time Boosts: starter's Time Boosts add +60s each, charms consumed per player, charm + 1.6x payout math, cleared-run hook -> clear bonus +$500 and `MOUNTAIN CLEARED!` results; multi-player return flow
   - persistence of coins, tiers, summits, charms and boosts across rejoin; lobby death/respawn; late join mid-run; DataStore-off fallback
-  - mobile MINE button, center-dot aim, touch mining, case overlay on touch, responsive 844x390 and 568x320 layouts (timer pill drops below top panels on narrow screens, overlays fit small viewports)
+  - mobile MINE button, center-dot aim, **holding MINE for 4 hit-ticks to break 4-HP Stone**, case overlay on touch, responsive 844x390 and 568x320 layouts (timer pill drops below top panels on narrow screens, overlays fit small viewports)
 - **Real bugs caught and fixed by this verification:**
   - `upright(0, 0, 0)` returned three values, breaking `cylinder(...)` during world build (v1 fix kept).
   - `ProximityPrompt.MaxDistance` -> `MaxActivationDistance`, `Highlight.OutlineSize` -> `LineThickness`.
@@ -305,10 +343,10 @@ Roblox Studio was not opened while building this update, so verification used lo
 
 ## Status & next steps
 
-**Status:** playable v2 (2026-12-24). Round-based lobby/case/timer/results loop, bigger mountain, Wooden -> Stone pickaxe progression and smelting smoke are complete; not yet published to Roblox or visually playtested in Studio.
+**Status:** playable v2 + height/depth hardness update (2026-12-24). Round-based lobby/case/timer/results loop, bigger mountain, Wooden -> Diamond pickaxe line, height/depth block hardness, 4-hit regular Stone and smelting smoke are complete; not yet published to Roblox or visually playtested in Studio.
 
 **Suggested next steps:**
-1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5, and test: lobby case rolls, Easy/Medium/Hard pads, a full run ending on the timer, and the results return flow.
+1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5, and test: 4-hit low Stone with the Wooden Pickaxe, harder high/deep stone, lobby case rolls, Easy/Medium/Hard pads, a full run ending on the timer, and the results return flow.
 2. Watch performance on the first spawn and when a new mountain grows after Results (about 22,000 parts). If it feels heavy on a phone, lower `GridRadius` from 18 to 16 or `PeakHeight` from 32 to 28 in `Shared.Config`.
 3. Publish the place to Roblox and add the live link here.
 4. Future ideas: daily case deals, case-opening animation sequence, more non-cash rewards (cosmetic pickaxe skins, trails), cave biome inside the mountain.

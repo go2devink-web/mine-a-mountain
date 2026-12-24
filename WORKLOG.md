@@ -100,3 +100,46 @@
 2. Tune balance: first Stone Pickaxe ($100) + bag ($100) + boots ($120) vs early sale income; case odds; difficulty multipliers.
 3. Publish the place to Roblox and record the live URL here.
 4. Optional: case-opening multi-roll sequence, cosmetic pickaxe skins, more non-cash rewards, cave biome.
+
+## 2026-12-24 (later still) - Height/depth hardness + 4-hit Wooden Stone + retuned pickaxe damage
+
+**Asked:** make stone harder the higher or lower you go; regular Stone should take 4 hits from a Wooden Pickaxe and fewer and fewer hits from better pickaxes; for now it's only pickaxes.
+
+**Decided:**
+
+- Unified hardness formula in `Shared.blockHardness(blockKey, elevation, depth)`:
+  `HP = base HP + floor(elevation * HeightHardnessBonus + depth * DepthHardnessBonus + 0.5)`, with `HeightHardnessBonus = 12` and `DepthHardnessBonus = 0.6` in `Shared.Config`.
+  - `elevation = layer / (PeakHeight - 1)`: 0 at layer 0, 1 at layer 31 (summit) -> up to +12 HP for going higher.
+  - `depth = column height - 1 - layer`: blocks below that column's surface -> up to +19 HP at the bottom of the 32-block columns for going deeper/lower.
+  - Dirt has `Scales = false` and stays 1 HP everywhere.
+- Base HP: Dirt 1, Stone 4, Coal 5, Iron 6, Gold 8, Amethyst 11, Diamond 15, Heart 45 (+15 at layer 17 / depth 14 = 60 HP). Regular low-surface Stone = 4 HP = 4 Wooden hits exactly. Generated Stone ranges 4..23 HP (avg ~12.6).
+- Pickaxe damage retuned so better pickaxes visibly cut hits: Wooden 1, Stone 2, Iron 4, Gold 6, Crystal 9, Diamond 14 (cooldowns unchanged 0.42/0.40/0.36/0.33/0.30/0.27). Hit counts:
+  - 4-HP low Stone: 4 / 2 / 1 / 1 / 1 / 1.
+  - 10-HP mid Stone: 10 / 5 / 3 / 2 / 2 / 1.
+  - 16-HP summit Stone: 16 / 8 / 4 / 3 / 2 / 2.
+  - 23-HP deepest Stone: 23 / 12 / 6 / 4 / 3 / 2.
+  - 60-HP Heart: 60 / 30 / 15 / 10 / 7 / 5.
+- Pickaxe Damage is the only block-breaking modifier for now; difficulty multiplies cash only, Lucky Charm multiplies ore cash only, Time Boost adds seconds only.
+
+**Built/changed:**
+
+- `Shared.luau`: new Config fields `HeightHardnessBonus = 12`, `DepthHardnessBonus = 0.6`; block `Hardness` values updated (Dirt 1 non-scaling, Stone 4, Coal 5, Iron 6, Gold 8, Amethyst 11, Diamond 15, Heart 45); new `Shared.hardnessBonus(elevation, depth)` and `Shared.blockHardness(blockKey, elevation, depth)`; Pickaxes Damage 1/2/4/6/9/14.
+- `Main.server.luau`: `generateMountain` sets each block's `Hp`/`MaxHp`/`blockInfo` via `Shared.blockHardness(ore, k / (Peak - 1), h - 1 - k)` instead of a flat `def.Hardness`.
+- `Client.client.luau`: help card UPGRADE row now says Wooden 4 hits on low Stone, better pickaxes hit harder, higher/deeper stone is tougher.
+- `README.md`: new hardness formula section, examples table, base HP table and pickaxe hit-count matrix; pickaxe table updated; verification counts/bullets updated.
+- `MineAMountain.rbxlx` rebuilt.
+
+**Verified:**
+
+- `luau-compile` exit 0 for all three scripts; `stylua --check` clean; Roblox API dump check clean; `python build/build_rbxlx.py` verified embedded sources; `rojo build` succeeds.
+- Offline mock: **373 desktop checks** + **51 mobile checks** = **424 total**, all passing. New coverage: formula unit checks; every generated block's HP matched the formula over the whole ~13k-block mountain; softest Stone 4 HP, hardest Stone 23 HP, Dirt 1 HP, Heart 60 HP; pickaxe damage sequence and hit counts for 4/23/60 HP; client hold-to-mine takes exactly 4 Wooden swings (HP panel updates 4 -> 3 -> 2 -> 1 -> broken); Iron Ore takes exactly its HP in Wooden swings; mobile hold MINE takes 4 touch ticks for 4-HP Stone. Existing lobby/case/run/results/upgrade/persistence checks still pass.
+
+**Published:**
+
+- https://github.com/go2devink-web/mine-a-mountain (public) - hardness + damage update pushed to `main`.
+
+**Next:**
+
+1. Open `MineAMountain.rbxlx` in Roblox Studio, F5, and feel the pacing: 4-hit low Stone, 10-hit mid Stone and 23-hit deep Stone with the Wooden Pickaxe; check that upgrading to Stone (2 hits on low Stone) and Iron (1 hit) feels rewarding.
+2. Watch the first few minutes: Wooden Pickaxe on mid/deep Stone averages ~12 HP, so players should mine the soft low foot surface first and upgrade before chasing high/deep ore. Tune `HeightHardnessBonus` / `DepthHardnessBonus` or pickaxe damage if it feels too slow or too fast.
+3. Publish the place to Roblox and add the live link.

@@ -958,7 +958,7 @@ addHelpRow(
 	3
 )
 addHelpRow(
-	'<font color="#FFBE50"><b>UPGRADE</b></font>  Start with a Wooden Pickaxe. Buy Stone, Iron, Gold, Crystal and Diamond at the Forge, plus bigger backpacks and boots at camp.',
+	'<font color="#FFBE50"><b>UPGRADE</b></font>  Start with a Wooden Pickaxe (4 hits on low Stone). Stone, Iron, Gold, Crystal and Diamond pickaxes hit harder. Higher and deeper stone is tougher. Backpacks and boots are at camp too.',
 	4
 )
 addHelpRow(
