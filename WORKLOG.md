@@ -263,3 +263,36 @@
 
 **Next:** retention update (tuned for roughly 30-60 minutes of progression, not hours): Miner Pass track, daily streak rewards, daily contracts and a little more visual celebration.
 
+## 2026-12-24 (v6) - Retention update: Miner Pass, daily streak, daily contracts + celebration polish
+
+**Asked:** finish the retention update (Miner Pass, daily rewards, daily contracts, extra polish) tuned so the main progression lasts 30-60 minutes and maxing everything spans a couple of days, then ship it in the one-click place.
+
+**Built (v6):**
+
+- `Shared.luau`: new tables and helpers:
+  - `Pass` (24 tiers, per-tier XP `30 + 6*(t-1)`, cumulative gates up to 2,376 XP), `passTierXp`, `passXpForTier`, `passTierForXp`; `PassRewards` (24 rows: `$98` Tier 1, `$265 + 1 Boost` Tier 3, `$650 + 1 Charm + 1 Boost` Tier 6, `$2,500 + 3 Charms + 3 Boosts` Tier 24; track total `$11,236 + 6 Charms + 10 Boosts`); `passRewardText`.
+  - `Daily` 7-day cycle (Day 1 `$250 + 20 XP` ... Day 4 `$900 + 1 Charm + 35 XP` ... Day 7 `$3,000 + 3 Charms + 3 Boosts + 70 XP`; 7-day total `$8,200 + 6 Charms + 6 Boosts + 270 XP`), `utcDay`, `dailyCycleDay`, `dailyReward`.
+  - `Contracts` pool of 8 (mine 80 blocks, 12 Gold, 3 Diamond, earn 800 Coins, reach summit, break Heart, finish 2 runs, 3 Smelter sales) with `dailyContracts(day)` deterministically picking 3 per UTC day.
+- `Main.server.luau`:
+  - Saved profile fields `passXp`, `passClaimed[1..24]`, `dailyClaimedDay`, `dailyStreak`, `questDay`, `questProgress`, `questClaimed` with sanitising/clamping; old saves load cleanly, fresh profiles still start at `$0`.
+  - Remotes `ProgressionAction` (client -> server: `sync`, `claim_daily`, `claim_pass`, `claim_pass_all`, `claim_quest`) and `Progression` (server -> client snapshot with `Today, PassXp, PassTier, PassClaimed, PassClaimable, Contracts, QuestClaimable, DailyReady, DailyClaimedToday, DailyStreak, DailyPreviewStreak, DailyPreviewDay, JustClaimedDaily, Cash, Charms, TimeBoosts`); player attributes `PassXp, PassTier, PassClaimable, PassXpNext, DailyReady, DailyStreak, QuestClaimable`.
+  - Hooks: +2 Pass XP per block (+60 Heart bonus), +40 per finished run, +35 summit; block/heart/gold/diamond digs, finished runs, earned Coins and Smelter sales (including Results auto-sell) advance contracts; every claim saves; daily reset at UTC rollover; unknown actions/ids ignored; claim notifications and `Celebrate` FX (`DAILY DAY N!`, `TIER N CLAIMED!`, `1 REWARD CLAIMED!` / `N REWARDS CLAIMED!`, `CONTRACT DONE!`).
+- `Client.client.luau`:
+  - Top-right `MINER PASS` button + `Pass Mini` bar under the wallet (tier, XP progress, animated fill, badge priority daily -> claims -> contracts -> keep digging).
+  - Scrollable Miner Pass overlay (header tier + XP-to-next, 7 daily tiles with TODAY/CLAIMED/day markers and bonus labels, streak + claim button, 3 contract rows with progress/reward/CLAIM, 24 pass rows with XP gates, reward text, LOCKED/CLAIM/CLAIMED buttons and accent colours, fixed CLAIM ALL footer, X close).
+  - Tier-up celebration: confetti, banner (`MINER PASS` / `Tier N unlocked - open your Miner Pass to claim the reward!`) or toast, card pulse; `Celebrate` FX; overlay mutually exclusive with Help/Case/Workshop/Results.
+  - Responsive layout: top buttons in a row, mini bar width tracks the wallet on wide screens and shrinks on narrow ones so it clears the timer pill; overlay card clamps to viewport.
+- Tests (temp workspace only, not committed): desktop harness 496 -> **735 checks** (retention tables, server claims/rollover/save-rejoin, desktop overlay UI and coordination), mobile harness 65 -> **79 checks** (overlay at 844x390 and 568x320, mini bar sizing/non-overlap).
+- Docs + place: README v6 section, regenerated `MineAMountain.rbxlx` (340 KB) and verified with `rojo build`.
+
+**Verified:** `stylua --check` clean, `luau-compile` exit 0 for all three scripts, API dump check clean, `build_rbxlx.py` verified embedded scripts, `rojo build` exit 0; offline mock **735 desktop + 79 mobile = 814 checks** passing. Real Roblox Studio look/feel still unverified (not opened).
+
+**Published:** https://github.com/go2devink-web/mine-a-mountain (v6 push to `main`).
+
+**Next:**
+
+1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5: claim the Day 1 reward in the Miner Pass overlay, dig until 30 XP for the Tier 1 banner + confetti, claim Tier 1, then CLAIM ALL once two rewards are ready.
+2. Check the overlay on desktop and a phone-sized viewport: scrolling 24 tier rows, CLAIM ALL footer staying put, text sizing, and how the Pass Mini bar reads over the new lighting.
+3. Time a real play session to confirm the 30-60 minute main progression and a couple-of-days max-out; tune `PassRewards`, `Daily`, `Contracts` or the XP grants in `Shared.luau` / `Main.server.luau` if needed.
+4. Publish the place to Roblox and record the live link.
+

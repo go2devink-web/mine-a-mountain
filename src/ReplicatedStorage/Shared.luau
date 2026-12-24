@@ -452,6 +452,237 @@ Shared.Boots = {
 	{ Name = "Skyrunner Boots", Speed = 29, Jump = 79, Cost = 650 },
 }
 
+-- ===========================================================================
+-- Retention: Miner Pass, daily streak rewards and daily contracts
+--
+-- The pass is tuned for roughly 30-60 minutes of active mining: 24 tiers that
+-- cost 2,376 XP in total, with 2 XP per block, 40 per finished run, 35 for a
+-- summit and 60 for the Mountain Heart. Daily rewards and contracts reset at
+-- 00:00 UTC each day, so maxing everything (the pass plus permanent Workshop
+-- grades, Power Tools and a full 7-day streak) spans a couple of days.
+-- ===========================================================================
+
+Shared.Pass = {
+	TierCount = 24,
+	XpPerBlock = 2,
+	XpPerHeart = 60,
+	XpPerSummit = 35,
+	XpPerRun = 40,
+}
+
+-- XP needed to go from the previous tier to this tier.
+function Shared.passTierXp(tier)
+	if tier < 1 or tier > Shared.Pass.TierCount then
+		return 0
+	end
+	return 30 + 6 * (tier - 1)
+end
+
+-- Total XP needed to unlock a tier (tier 0 -> 0).
+function Shared.passXpForTier(tier)
+	tier = math.clamp(math.floor(tonumber(tier) or 0), 0, Shared.Pass.TierCount)
+	local total = 0
+	for index = 1, tier do
+		total += Shared.passTierXp(index)
+	end
+	return total
+end
+
+-- Highest tier unlocked by an XP total (0..TierCount).
+function Shared.passTierForXp(xp)
+	local points = math.max(0, math.floor(tonumber(xp) or 0))
+	local tier = 0
+	while tier < Shared.Pass.TierCount and points >= Shared.passXpForTier(tier + 1) do
+		tier += 1
+	end
+	return tier
+end
+
+Shared.PassRewards = {}
+do
+	for tier = 1, Shared.Pass.TierCount do
+		local reward = {
+			Tier = tier,
+			Xp = Shared.passTierXp(tier),
+			TotalXp = Shared.passXpForTier(tier),
+			Cash = 80 + tier * 18,
+			Charms = 0,
+			TimeBoosts = 0,
+		}
+		if tier == Shared.Pass.TierCount then
+			reward.Cash = 2500
+			reward.Charms = 3
+			reward.TimeBoosts = 3
+		elseif tier % 6 == 0 then
+			reward.Cash = 500 + tier * 25
+			reward.Charms = 1
+			reward.TimeBoosts = 1
+		elseif tier % 3 == 0 then
+			reward.Cash = 220 + tier * 15
+			reward.TimeBoosts = 1
+		end
+		Shared.PassRewards[tier] = reward
+	end
+end
+
+-- One-line summary like "$1,234 Cash + 2 Charms + 1 Time Boost".
+function Shared.passRewardText(reward)
+	if type(reward) ~= "table" then
+		return ""
+	end
+	local function commas(value)
+		local text = tostring(math.floor(math.abs(value or 0)))
+		local formatted = text:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+		if (value or 0) < 0 then
+			formatted = "-" .. formatted
+		end
+		return formatted
+	end
+	local bits = {}
+	if (reward.Cash or 0) > 0 then
+		table.insert(bits, "$" .. commas(reward.Cash) .. " Cash")
+	end
+	if (reward.Charms or 0) > 0 then
+		table.insert(bits, tostring(reward.Charms) .. " Lucky Charm" .. (reward.Charms == 1 and "" or "s"))
+	end
+	if (reward.TimeBoosts or 0) > 0 then
+		table.insert(bits, tostring(reward.TimeBoosts) .. " Time Boost" .. (reward.TimeBoosts == 1 and "" or "s"))
+	end
+	return table.concat(bits, " + ")
+end
+
+-- 7-day login streak. The cycle day is ((streak - 1) % 7) + 1, so a full week
+-- pays the Day 7 jackpot and then starts the cycle again while keeping the
+-- streak alive.
+Shared.Daily = {
+	CycleDays = 7,
+	Rewards = {
+		{ Day = 1, Cash = 250, Charms = 0, TimeBoosts = 0, PassXp = 20 },
+		{ Day = 2, Cash = 400, Charms = 0, TimeBoosts = 0, PassXp = 25 },
+		{ Day = 3, Cash = 600, Charms = 0, TimeBoosts = 1, PassXp = 30 },
+		{ Day = 4, Cash = 900, Charms = 1, TimeBoosts = 0, PassXp = 35 },
+		{ Day = 5, Cash = 1250, Charms = 0, TimeBoosts = 2, PassXp = 40 },
+		{ Day = 6, Cash = 1800, Charms = 2, TimeBoosts = 0, PassXp = 50 },
+		{ Day = 7, Cash = 3000, Charms = 3, TimeBoosts = 3, PassXp = 70 },
+	},
+}
+
+function Shared.utcDay(timestamp)
+	return math.floor((timestamp or os.time()) / 86400)
+end
+
+function Shared.dailyCycleDay(streak)
+	local cycle = Shared.Daily.CycleDays
+	return ((math.max(1, math.floor(tonumber(streak) or 1)) - 1) % cycle) + 1
+end
+
+function Shared.dailyReward(cycleDay)
+	local cycle = Shared.Daily.CycleDays
+	local index = ((math.floor(tonumber(cycleDay) or 1) - 1) % cycle) + 1
+	return Shared.Daily.Rewards[index]
+end
+
+-- Three daily contracts chosen deterministically from the pool for each UTC
+-- day, so everyone sees the same three and rejoining does not reroll them.
+Shared.Contracts = {
+	Count = 3,
+	Pool = {
+		{
+			Id = "mine_blocks",
+			Metric = "blocks",
+			Name = "Break 80 mountain blocks",
+			Goal = 80,
+			Cash = 280,
+			PassXp = 70,
+		},
+		{
+			Id = "mine_gold",
+			Metric = "gold",
+			Name = "Mine 12 Gold Ore",
+			Goal = 12,
+			Cash = 360,
+			PassXp = 80,
+		},
+		{
+			Id = "mine_diamond",
+			Metric = "diamond",
+			Name = "Mine 3 Diamond Ore",
+			Goal = 3,
+			Cash = 450,
+			PassXp = 90,
+		},
+		{
+			Id = "sell_coins",
+			Metric = "coins",
+			Name = "Earn 800 Coins in runs",
+			Goal = 800,
+			Cash = 320,
+			PassXp = 80,
+		},
+		{
+			Id = "reach_summit",
+			Metric = "summit",
+			Name = "Reach the Summit once",
+			Goal = 1,
+			Cash = 380,
+			PassXp = 80,
+		},
+		{
+			Id = "break_heart",
+			Metric = "heart",
+			Name = "Break the Mountain Heart",
+			Goal = 1,
+			Cash = 500,
+			PassXp = 100,
+		},
+		{
+			Id = "finish_runs",
+			Metric = "runs",
+			Name = "Finish 2 mining runs",
+			Goal = 2,
+			Cash = 350,
+			PassXp = 85,
+		},
+		{
+			Id = "sell_ore",
+			Metric = "sales",
+			Name = "Sell ore at the Smelter 3 times",
+			Goal = 3,
+			Cash = 260,
+			PassXp = 65,
+		},
+	},
+}
+
+function Shared.dailyContracts(day)
+	local pool = Shared.Contracts.Pool
+	local count = #pool
+	local order = {}
+	for index = 1, count do
+		order[index] = index
+	end
+	-- Park-Miller shuffle seeded by the UTC day number (safe integer range).
+	local state = (math.floor(tonumber(day) or 0) % 2147483646) + 1
+	for index = count, 2, -1 do
+		state = (state * 48271) % 2147483647
+		local swap = (state % index) + 1
+		order[index], order[swap] = order[swap], order[index]
+	end
+	local picked = {}
+	for slot = 1, math.min(Shared.Contracts.Count, count) do
+		local def = pool[order[slot]]
+		picked[slot] = {
+			Id = def.Id,
+			Metric = def.Metric,
+			Name = def.Name,
+			Goal = def.Goal,
+			Cash = def.Cash,
+			PassXp = def.PassXp,
+		}
+	end
+	return picked
+end
+
 -- Extra HP added by height and depth. Rounded to the nearest whole hit point.
 function Shared.hardnessBonus(elevation, depth)
 	local bonus = elevation * Shared.Config.HeightHardnessBonus + depth * Shared.Config.DepthHardnessBonus

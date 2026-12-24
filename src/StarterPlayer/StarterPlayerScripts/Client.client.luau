@@ -37,6 +37,8 @@ local ResultsCloseEvent = remotes:WaitForChild("ResultsClose")
 local ReturnToLobbyEvent = remotes:WaitForChild("ReturnToLobby")
 local PickaxeActionEvent = remotes:WaitForChild("PickaxeAction")
 local OpenPickaxeMenuEvent = remotes:WaitForChild("OpenPickaxeMenu")
+local ProgressionEvent = remotes:WaitForChild("Progression")
+local ProgressionActionEvent = remotes:WaitForChild("ProgressionAction")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -75,6 +77,8 @@ local TOAST_STYLES = {
 	heart = { color = COLORS.pink },
 	clear = { color = COLORS.gold },
 	new = { color = COLORS.cyan },
+	daily = { color = COLORS.gold },
+	pass = { color = COLORS.purple },
 }
 
 local BANNER_STYLES = {
@@ -85,6 +89,8 @@ local BANNER_STYLES = {
 	timeup = { color = COLORS.red, pitch = 0.72 },
 	start = { color = COLORS.gold, pitch = 1.1 },
 	new = { color = COLORS.cyan, pitch = 1.2 },
+	pass = { color = COLORS.purple, pitch = 1.12 },
+	daily = { color = COLORS.gold, pitch = 1.06 },
 }
 
 local function new(className, props, parent)
@@ -607,6 +613,135 @@ addCorner(helpButton, 19)
 addStroke(helpButton, COLORS.gold, 1.5, 0.4)
 addPressFeedback(helpButton)
 
+local passMiniUI = {}
+do
+	local minerPassButton = new("TextButton", {
+		Name = "MinerPassButton",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -172, 0, 94),
+		Size = UDim2.new(0, 104, 0, 38),
+		BackgroundColor3 = COLORS.panel,
+		BackgroundTransparency = 0.08,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Font = Enum.Font.GothamBold,
+		TextSize = 10,
+		TextScaled = true,
+		TextColor3 = COLORS.purple,
+		Text = "MINER PASS",
+	}, hud)
+	addCorner(minerPassButton, 19)
+	addStroke(minerPassButton, COLORS.purple, 1.5, 0.4)
+	addPressFeedback(minerPassButton)
+	addTextConstraint(minerPassButton, 11, 8)
+
+	local passMini = new("TextButton", {
+		Name = "PassMini",
+		Position = UDim2.new(0, 14, 0, 114),
+		Size = UDim2.new(0, 300, 0, 46),
+		BackgroundColor3 = COLORS.panel,
+		BackgroundTransparency = 0.08,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "",
+	}, hud)
+	addCorner(passMini, 14)
+	addStroke(passMini, COLORS.purple, 1.4, 0.45)
+	addPanelGradient(passMini, 14)
+	addPressFeedback(passMini, 1.03)
+
+	local miniDot = new("Frame", {
+		Name = "PassMiniDot",
+		Position = UDim2.new(0, 12, 0, 8),
+		Size = UDim2.new(0, 8, 0, 8),
+		BackgroundColor3 = COLORS.purple,
+		BorderSizePixel = 0,
+	}, passMini)
+	addCorner(miniDot, 4)
+
+	new("TextLabel", {
+		Name = "PassMiniTitle",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 26, 0, 5),
+		Size = UDim2.new(0, 110, 0, 14),
+		Font = Enum.Font.GothamBold,
+		TextSize = 10,
+		TextColor3 = COLORS.purple,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "MINER PASS",
+	}, passMini)
+
+	local miniTier = new("TextLabel", {
+		Name = "PassMiniTier",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 4),
+		Size = UDim2.new(0, 150, 0, 16),
+		Font = Enum.Font.GothamBlack,
+		TextSize = 12,
+		TextColor3 = COLORS.gold,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Text = "TIER 0 / 24",
+	}, passMini)
+
+	local miniXp = new("TextLabel", {
+		Name = "PassMiniXp",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 12, 0, 21),
+		Size = UDim2.new(0, 100, 0, 12),
+		Font = Enum.Font.Gotham,
+		TextSize = 10,
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "0 / 36 XP",
+	}, passMini)
+
+	local miniBadge = new("TextLabel", {
+		Name = "PassMiniBadge",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 21),
+		Size = UDim2.new(0, 130, 0, 13),
+		Font = Enum.Font.GothamBold,
+		TextSize = 10,
+		TextColor3 = COLORS.gold,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Text = "DAILY READY!",
+	}, passMini)
+
+	local miniBarBg = new("Frame", {
+		Name = "PassMiniBar",
+		Position = UDim2.new(0, 12, 0, 37),
+		Size = UDim2.new(1, -24, 0, 5),
+		BackgroundColor3 = Color3.fromRGB(12, 12, 20),
+		BackgroundTransparency = 0.15,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+	}, passMini)
+	addCorner(miniBarBg, 3)
+
+	local miniFill = new("Frame", {
+		Name = "PassMiniFill",
+		Size = UDim2.new(0, 0, 1, 0),
+		BackgroundColor3 = COLORS.purple,
+		BorderSizePixel = 0,
+	}, miniBarBg)
+	addCorner(miniFill, 3)
+	new("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(140, 96, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 150, 210)),
+		}),
+	}, miniFill)
+
+	passMiniUI.openButton = minerPassButton
+	passMiniUI.root = passMini
+	passMiniUI.tier = miniTier
+	passMiniUI.xp = miniXp
+	passMiniUI.badge = miniBadge
+	passMiniUI.fill = miniFill
+end
+
 -- ===========================================================================
 -- Toasts (top centre)
 -- ===========================================================================
@@ -619,6 +754,7 @@ local toastContainer = new("Frame", {
 	Size = UDim2.new(0, toastWidth, 0, 10),
 	BackgroundTransparency = 1,
 	AutomaticSize = Enum.AutomaticSize.Y,
+	ZIndex = 60,
 }, hud)
 new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Vertical,
@@ -697,7 +833,7 @@ local function showToast(text, kind)
 
 	if kind == "warn" then
 		playSound(SOUND_HIT, 0.18, 0.62)
-	elseif kind == "upgrade" or kind == "heart" then
+	elseif kind == "upgrade" or kind == "heart" or kind == "daily" then
 		playSound(SOUND_UPGRADE, 0.36, kind == "heart" and 0.82 or 1)
 	end
 
@@ -729,6 +865,7 @@ local bannerFrame = new("Frame", {
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	Visible = false,
+	ZIndex = 61,
 }, hud)
 addCorner(bannerFrame, 22)
 local bannerStroke = addStroke(bannerFrame, COLORS.gold, 2, 1)
@@ -2109,6 +2246,973 @@ local pickMenuFooter = new("TextLabel", {
 }, pickMenuCard)
 
 -- ===========================================================================
+-- Miner Pass overlay: daily streak, daily contracts and 24 reward tiers
+-- ===========================================================================
+
+local passOverlay
+local passCard
+local refreshPassMini
+local refreshPassUI
+
+do
+	local function compactReward(reward, includePassXp)
+		if type(reward) ~= "table" then
+			return ""
+		end
+		local bits = {}
+		if (reward.Cash or 0) > 0 then
+			table.insert(bits, "$" .. formatNumber(reward.Cash) .. " Cash")
+		end
+		if (reward.Charms or 0) > 0 then
+			table.insert(bits, tostring(reward.Charms) .. " Charm" .. (reward.Charms == 1 and "" or "s"))
+		end
+		if (reward.TimeBoosts or 0) > 0 then
+			table.insert(bits, tostring(reward.TimeBoosts) .. " Boost" .. (reward.TimeBoosts == 1 and "" or "s"))
+		end
+		if includePassXp and (reward.PassXp or 0) > 0 then
+			table.insert(bits, tostring(reward.PassXp) .. " Pass XP")
+		end
+		return table.concat(bits, " + ")
+	end
+
+	local confettiColors = { COLORS.gold, COLORS.purple, COLORS.cyan, COLORS.green, COLORS.pink, COLORS.white }
+
+	local function spawnConfetti(count)
+		count = count or 24
+		for index = 1, count do
+			local color = confettiColors[((index - 1) % #confettiColors) + 1]
+			local piece = new("Frame", {
+				Name = "PassConfetti",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, math.random(-180, 180), 0.3, math.random(-24, 24)),
+				Size = UDim2.new(0, math.random(5, 9), 0, math.random(9, 16)),
+				BackgroundColor3 = color,
+				BorderSizePixel = 0,
+				Rotation = math.random(0, 360),
+				ZIndex = 62,
+			}, hud)
+			addCorner(piece, 2)
+			local drift = math.random(-280, 280)
+			TweenService
+				:Create(
+					piece,
+					TweenInfo.new(math.random(70, 120) / 100, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+					{
+						Position = UDim2.new(0.5, drift, 0.9, math.random(-20, 40)),
+						Rotation = piece.Rotation + math.random(-260, 260),
+						BackgroundTransparency = 1,
+					}
+				)
+				:Play()
+			Debris:AddItem(piece, 1.7)
+		end
+	end
+
+	passOverlay = new("Frame", {
+		Name = "PassOverlay",
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+		BackgroundTransparency = 0.45,
+		BorderSizePixel = 0,
+		Visible = false,
+		Active = true,
+		ZIndex = 52,
+	}, hud)
+
+	passCard = new("Frame", {
+		Name = "PassCard",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0.5, 0),
+		Size = UDim2.new(0, 740, 0, 640),
+		BackgroundColor3 = COLORS.panel,
+		BackgroundTransparency = 0.02,
+		BorderSizePixel = 0,
+		ZIndex = 53,
+	}, passOverlay)
+	addCorner(passCard, 22)
+	local passCardStroke = addStroke(passCard, COLORS.purple, 1.8, 0.3)
+	addPanelGradient(passCard, 22)
+
+	local passTitle = new("TextLabel", {
+		Name = "PassTitle",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 20, 0, 12),
+		Size = UDim2.new(1, -150, 0, 32),
+		Font = Enum.Font.GothamBlack,
+		TextSize = 26,
+		TextScaled = true,
+		TextColor3 = COLORS.purple,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "MINER PASS",
+		ZIndex = 54,
+	}, passCard)
+	addTextConstraint(passTitle, 26, 18)
+
+	local passSubtitle = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 20, 0, 44),
+		Size = UDim2.new(1, -40, 0, 16),
+		Font = Enum.Font.Gotham,
+		TextSize = 12,
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "Earn XP from every block, run, summit and the Mountain Heart. Free rewards across 24 tiers.",
+		ZIndex = 54,
+	}, passCard)
+
+	local passTierLabel = new("TextLabel", {
+		Name = "PassTierLabel",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 20, 0, 66),
+		Size = UDim2.new(0, 190, 0, 18),
+		Font = Enum.Font.GothamBold,
+		TextSize = 13,
+		TextColor3 = COLORS.gold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "TIER 0 / 24",
+		ZIndex = 54,
+	}, passCard)
+
+	local passXpText = new("TextLabel", {
+		Name = "PassXpText",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -20, 0, 66),
+		Size = UDim2.new(0, 320, 0, 18),
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Text = "0 / 36 XP to Tier 1",
+		ZIndex = 54,
+	}, passCard)
+
+	local passXpBarBg = new("Frame", {
+		Name = "PassXpBar",
+		Position = UDim2.new(0, 20, 0, 88),
+		Size = UDim2.new(1, -40, 0, 10),
+		BackgroundColor3 = Color3.fromRGB(12, 12, 20),
+		BackgroundTransparency = 0.15,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		ZIndex = 54,
+	}, passCard)
+	addCorner(passXpBarBg, 5)
+	local passXpFill = new("Frame", {
+		Name = "PassXpFill",
+		Size = UDim2.new(0, 0, 1, 0),
+		BackgroundColor3 = COLORS.purple,
+		BorderSizePixel = 0,
+		ZIndex = 55,
+	}, passXpBarBg)
+	addCorner(passXpFill, 5)
+	new("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(140, 96, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 150, 210)),
+		}),
+	}, passXpFill)
+
+	local passCloseButton = new("TextButton", {
+		Name = "PassCloseButton",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, 12),
+		Size = UDim2.new(0, 34, 0, 34),
+		BackgroundColor3 = COLORS.row,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Font = Enum.Font.GothamBlack,
+		TextSize = 16,
+		TextColor3 = COLORS.white,
+		Text = "X",
+		ZIndex = 55,
+	}, passCard)
+	addCorner(passCloseButton, 17)
+	addPressFeedback(passCloseButton)
+
+	local passBody = new("ScrollingFrame", {
+		Name = "PassBody",
+		Position = UDim2.new(0, 16, 0, 106),
+		Size = UDim2.new(1, -32, 1, -166),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = COLORS.purple,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ZIndex = 54,
+	}, passCard)
+	new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Vertical,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 8),
+	}, passBody)
+
+	local function pulsePassCard(color)
+		local tint = color or COLORS.gold
+		passCardStroke.Color = tint
+		passCardStroke.Transparency = 0
+		TweenService:Create(
+			passCardStroke,
+			TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Transparency = 0.3 }
+		):Play()
+		task.delay(0.6, function()
+			if passCardStroke.Transparency >= 0.29 then
+				passCardStroke.Color = COLORS.purple
+			end
+		end)
+	end
+
+	local function celebratePassTier(tier)
+		local message = string.format("Tier %d unlocked - open your Miner Pass to claim the reward!", tier)
+		if bannerFrame.Visible then
+			-- Never steal a summit / clear banner; just toast over it.
+			showToast("Miner Pass: " .. message, "pass")
+		else
+			showBanner("MINER PASS", message, "pass")
+		end
+		spawnConfetti(26)
+		pulsePassCard(COLORS.purple)
+	end
+
+	-- Daily login streak card -------------------------------------------------
+	local dailyCard = new("Frame", {
+		Name = "DailyCard",
+		Size = UDim2.new(1, -8, 0, 136),
+		BackgroundColor3 = COLORS.row,
+		BackgroundTransparency = 0.35,
+		BorderSizePixel = 0,
+		LayoutOrder = 1,
+		ZIndex = 54,
+	}, passBody)
+	addCorner(dailyCard, 14)
+	addStroke(dailyCard, COLORS.gold, 1.4, 0.55)
+	addPanelGradient(dailyCard, 14)
+
+	local dailyTitle = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 14, 0, 10),
+		Size = UDim2.new(0, 220, 0, 16),
+		Font = Enum.Font.GothamBold,
+		TextSize = 13,
+		TextColor3 = COLORS.gold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "DAILY LOGIN STREAK",
+		ZIndex = 55,
+	}, dailyCard)
+
+	local dailyStreakLabel = new("TextLabel", {
+		Name = "DailyStreakLabel",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, 10),
+		Size = UDim2.new(0, 240, 0, 16),
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Text = "Streak: 1 day",
+		ZIndex = 55,
+	}, dailyCard)
+
+	local dailyTiles = {}
+	for day = 1, Shared.Daily.CycleDays do
+		local reward = Shared.dailyReward(day)
+		local tile = new("Frame", {
+			Name = "DailyTile" .. day,
+			Position = UDim2.new((day - 1) / 7, 4, 0, 32),
+			Size = UDim2.new(1 / 7, -8, 0, 50),
+			BackgroundColor3 = COLORS.panel,
+			BackgroundTransparency = 0.15,
+			BorderSizePixel = 0,
+			ZIndex = 55,
+		}, dailyCard)
+		addCorner(tile, 9)
+		local stroke = addStroke(tile, COLORS.white, 1.2, 0.7)
+		local dayLabel = new("TextLabel", {
+			Name = "DailyTileDay",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 0, 0, 3),
+			Size = UDim2.new(1, 0, 0, 12),
+			Font = Enum.Font.GothamBold,
+			TextSize = 9,
+			TextColor3 = COLORS.muted,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Text = "DAY " .. day,
+			ZIndex = 56,
+		}, tile)
+		local mainLabel = new("TextLabel", {
+			Name = "DailyTileMain",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 0, 0, 14),
+			Size = UDim2.new(1, 0, 0, 18),
+			Font = Enum.Font.GothamBlack,
+			TextSize = 13,
+			TextScaled = true,
+			TextColor3 = COLORS.gold,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Text = "$" .. formatNumber(reward.Cash or 0),
+			ZIndex = 56,
+		}, tile)
+		addTextConstraint(mainLabel, 13, 7)
+		local bonusBits = {}
+		if (reward.Charms or 0) > 0 then
+			table.insert(bonusBits, tostring(reward.Charms) .. " CHARM" .. (reward.Charms == 1 and "" or "S"))
+		end
+		if (reward.TimeBoosts or 0) > 0 then
+			table.insert(bonusBits, tostring(reward.TimeBoosts) .. " BOOST" .. (reward.TimeBoosts == 1 and "" or "S"))
+		end
+		local bonusLabel = new("TextLabel", {
+			Name = "DailyTileBonus",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 0, 0, 32),
+			Size = UDim2.new(1, 0, 0, 13),
+			Font = Enum.Font.GothamBold,
+			TextSize = 8,
+			TextScaled = true,
+			TextColor3 = (reward.Charms or 0) > 0 and COLORS.pink or COLORS.cyan,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Text = table.concat(bonusBits, " + "),
+			ZIndex = 56,
+		}, tile)
+		addTextConstraint(bonusLabel, 9, 6)
+		dailyTiles[day] = {
+			tile = tile,
+			stroke = stroke,
+			dayLabel = dayLabel,
+			mainLabel = mainLabel,
+			bonusLabel = bonusLabel,
+		}
+	end
+
+	local dailyHint = new("TextLabel", {
+		Name = "DailyHint",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 14, 0, 92),
+		Size = UDim2.new(1, -210, 0, 32),
+		Font = Enum.Font.Gotham,
+		TextSize = 11,
+		TextColor3 = COLORS.muted,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		Text = "Claim your daily reward!",
+		ZIndex = 55,
+	}, dailyCard)
+
+	local dailyClaimButton = new("TextButton", {
+		Name = "DailyClaimButton",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, 90),
+		Size = UDim2.new(0, 170, 0, 36),
+		BackgroundColor3 = COLORS.gold,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Font = Enum.Font.GothamBlack,
+		TextSize = 13,
+		TextScaled = true,
+		TextColor3 = COLORS.ink,
+		Text = "CLAIM",
+		ZIndex = 56,
+	}, dailyCard)
+	addCorner(dailyClaimButton, 12)
+	addStroke(dailyClaimButton, COLORS.white, 1.2, 0.6)
+	addPressFeedback(dailyClaimButton)
+	addTextConstraint(dailyClaimButton, 13, 9)
+
+	-- Daily contracts card ----------------------------------------------------
+	local contractsCard = new("Frame", {
+		Name = "ContractsCard",
+		Size = UDim2.new(1, -8, 0, 196),
+		BackgroundColor3 = COLORS.row,
+		BackgroundTransparency = 0.35,
+		BorderSizePixel = 0,
+		LayoutOrder = 2,
+		ZIndex = 54,
+	}, passBody)
+	addCorner(contractsCard, 14)
+	addStroke(contractsCard, COLORS.cyan, 1.4, 0.55)
+	addPanelGradient(contractsCard, 14)
+
+	new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 14, 0, 10),
+		Size = UDim2.new(0, 220, 0, 16),
+		Font = Enum.Font.GothamBold,
+		TextSize = 13,
+		TextColor3 = COLORS.cyan,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "DAILY CONTRACTS",
+		ZIndex = 55,
+	}, contractsCard)
+
+	new("TextLabel", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, 10),
+		Size = UDim2.new(0, 260, 0, 16),
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Text = "3 new contracts at 00:00 UTC",
+		ZIndex = 55,
+	}, contractsCard)
+
+	local contractRows = {}
+	for index = 1, Shared.Contracts.Count do
+		local ref = {}
+		local row = new("Frame", {
+			Name = "ContractRow" .. index,
+			Position = UDim2.new(0, 8, 0, 30 + (index - 1) * 52),
+			Size = UDim2.new(1, -16, 0, 50),
+			BackgroundColor3 = COLORS.panel,
+			BackgroundTransparency = 0.22,
+			BorderSizePixel = 0,
+			ZIndex = 55,
+		}, contractsCard)
+		addCorner(row, 10)
+		local questName = new("TextLabel", {
+			Name = "QuestName",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 10, 0, 5),
+			Size = UDim2.new(1, -132, 0, 16),
+			Font = Enum.Font.GothamBold,
+			TextSize = 12,
+			TextScaled = true,
+			TextColor3 = COLORS.white,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Text = "Loading today's contracts...",
+			ZIndex = 56,
+		}, row)
+		addTextConstraint(questName, 12, 9)
+		local questReward = new("TextLabel", {
+			Name = "QuestReward",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 10, 0, 21),
+			Size = UDim2.new(1, -132, 0, 14),
+			Font = Enum.Font.Gotham,
+			TextSize = 10,
+			TextScaled = true,
+			TextColor3 = COLORS.muted,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Text = "",
+			ZIndex = 56,
+		}, row)
+		addTextConstraint(questReward, 10, 7)
+		local barBg = new("Frame", {
+			Name = "QuestBar",
+			Position = UDim2.new(0, 10, 0, 40),
+			Size = UDim2.new(1, -126, 0, 5),
+			BackgroundColor3 = Color3.fromRGB(12, 12, 20),
+			BackgroundTransparency = 0.15,
+			BorderSizePixel = 0,
+			ClipsDescendants = true,
+			ZIndex = 56,
+		}, row)
+		addCorner(barBg, 3)
+		local fill = new("Frame", {
+			Name = "QuestFill",
+			Size = UDim2.new(0, 0, 1, 0),
+			BackgroundColor3 = COLORS.cyan,
+			BorderSizePixel = 0,
+			ZIndex = 57,
+		}, barBg)
+		addCorner(fill, 3)
+		local button = new("TextButton", {
+			Name = "QuestClaimButton",
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -8, 0.5, 0),
+			Size = UDim2.new(0, 104, 0, 32),
+			BackgroundColor3 = COLORS.row,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Font = Enum.Font.GothamBlack,
+			TextSize = 11,
+			TextScaled = true,
+			TextColor3 = COLORS.muted,
+			Text = "WAIT",
+			Active = false,
+			ZIndex = 56,
+		}, row)
+		addCorner(button, 10)
+		addPressFeedback(button, 1.03)
+		addTextConstraint(button, 11, 8)
+
+		ref.row = row
+		ref.name = questName
+		ref.reward = questReward
+		ref.barBg = barBg
+		ref.fill = fill
+		ref.button = button
+		ref.questId = nil
+		ref.lastFrac = -1
+		contractRows[index] = ref
+
+		button.Activated:Connect(function()
+			if ref.questId and button.Active then
+				ProgressionActionEvent:FireServer("claim_quest", ref.questId)
+				playSound(SOUND_COIN, 0.3, 1.12)
+				spawnConfetti(18)
+				pulsePassCard(COLORS.cyan)
+			end
+		end)
+	end
+
+	-- Miner Pass reward track ------------------------------------------------
+	local trackHeader = new("TextLabel", {
+		Name = "PassTrackHeader",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -8, 0, 22),
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		TextColor3 = COLORS.purple,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 3,
+		Text = "MINER PASS REWARDS  -  24 TIERS",
+		ZIndex = 54,
+	}, passBody)
+
+	local passRows = {}
+	for tier = 1, Shared.Pass.TierCount do
+		local reward = Shared.PassRewards[tier]
+		local row = new("Frame", {
+			Name = "PassRow" .. tier,
+			Size = UDim2.new(1, -8, 0, 56),
+			BackgroundColor3 = COLORS.row,
+			BackgroundTransparency = 0.35,
+			BorderSizePixel = 0,
+			LayoutOrder = 10 + tier,
+			ZIndex = 54,
+		}, passBody)
+		addCorner(row, 10)
+		local accent = new("Frame", {
+			Name = "Accent",
+			Size = UDim2.new(0, 3, 0, 56),
+			BackgroundColor3 = COLORS.muted,
+			BorderSizePixel = 0,
+			ZIndex = 55,
+		}, row)
+		addCorner(accent, 1)
+		local badge = new("TextLabel", {
+			Name = "PassTierTag",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 14, 0, 8),
+			Size = UDim2.new(0, 80, 0, 16),
+			Font = Enum.Font.GothamBold,
+			TextSize = 12,
+			TextColor3 = COLORS.gold,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Text = "TIER " .. tier,
+			ZIndex = 55,
+		}, row)
+		local need = new("TextLabel", {
+			Name = "PassXpNeed",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 14, 0, 26),
+			Size = UDim2.new(0, 80, 0, 14),
+			Font = Enum.Font.Gotham,
+			TextSize = 10,
+			TextColor3 = COLORS.muted,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Text = formatNumber(reward.TotalXp or 0) .. " XP",
+			ZIndex = 55,
+		}, row)
+		local rewardLabel = new("TextLabel", {
+			Name = "PassRewardText",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 100, 0, 8),
+			Size = UDim2.new(1, -220, 0, 20),
+			Font = Enum.Font.GothamBold,
+			TextSize = 13,
+			TextScaled = true,
+			TextColor3 = COLORS.white,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Text = compactReward(reward),
+			ZIndex = 55,
+		}, row)
+		addTextConstraint(rewardLabel, 13, 8)
+		local stateLabel = new("TextLabel", {
+			Name = "PassStateText",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 100, 0, 28),
+			Size = UDim2.new(1, -220, 0, 16),
+			Font = Enum.Font.GothamBold,
+			TextSize = 10,
+			TextScaled = true,
+			TextColor3 = COLORS.muted,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Text = "",
+			ZIndex = 55,
+		}, row)
+		addTextConstraint(stateLabel, 10, 7)
+		local button = new("TextButton", {
+			Name = "PassClaimButton",
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -10, 0.5, 0),
+			Size = UDim2.new(0, 100, 0, 32),
+			BackgroundColor3 = COLORS.row,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Font = Enum.Font.GothamBlack,
+			TextSize = 11,
+			TextScaled = true,
+			TextColor3 = COLORS.muted,
+			Text = "LOCKED",
+			Active = false,
+			ZIndex = 56,
+		}, row)
+		addCorner(button, 10)
+		addPressFeedback(button, 1.04)
+		addTextConstraint(button, 11, 8)
+
+		local ref = {
+			row = row,
+			accent = accent,
+			badge = badge,
+			need = need,
+			rewardLabel = rewardLabel,
+			stateLabel = stateLabel,
+			button = button,
+		}
+		passRows[tier] = ref
+		button.Activated:Connect(function()
+			if button.Active then
+				ProgressionActionEvent:FireServer("claim_pass", tier)
+				playSound(SOUND_COIN, 0.3, 1.08)
+				spawnConfetti(20)
+				pulsePassCard(COLORS.purple)
+			end
+		end)
+	end
+
+	-- Fixed footer: claim-all shortcut.
+	local footerRule = new("Frame", {
+		Name = "PassFooterRule",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -56),
+		Size = UDim2.new(1, -40, 0, 1),
+		BackgroundColor3 = COLORS.white,
+		BackgroundTransparency = 0.82,
+		BorderSizePixel = 0,
+		ZIndex = 54,
+	}, passCard)
+
+	local passClaimAllButton = new("TextButton", {
+		Name = "PassClaimAll",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -10),
+		Size = UDim2.new(0, 280, 0, 38),
+		BackgroundColor3 = COLORS.gold,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Font = Enum.Font.GothamBlack,
+		TextSize = 15,
+		TextScaled = true,
+		TextColor3 = COLORS.ink,
+		Text = "CLAIM ALL READY",
+		ZIndex = 55,
+	}, passCard)
+	addCorner(passClaimAllButton, 12)
+	addStroke(passClaimAllButton, COLORS.white, 1.5, 0.55)
+	addPressFeedback(passClaimAllButton, 1.02)
+	addTextConstraint(passClaimAllButton, 15, 11)
+
+	-- Claim buttons -----------------------------------------------------------
+	dailyClaimButton.Activated:Connect(function()
+		if not dailyClaimButton.Active then
+			return
+		end
+		ProgressionActionEvent:FireServer("claim_daily")
+		playSound(SOUND_COIN, 0.32, 1.1)
+		spawnConfetti(22)
+		pulsePassCard(COLORS.gold)
+	end)
+
+	passClaimAllButton.Activated:Connect(function()
+		if not passClaimAllButton.Active then
+			return
+		end
+		ProgressionActionEvent:FireServer("claim_pass_all")
+		playSound(SOUND_UPGRADE, 0.35, 1.08)
+		spawnConfetti(30)
+		pulsePassCard(COLORS.purple)
+	end)
+
+	-- Refresh helpers ---------------------------------------------------------
+	local progression = nil
+	local progressionVersion = 0
+	local passMiniKey = ""
+	local passTierKnown = false
+	local knownPassTier = 0
+	local passUiKey = ""
+
+	refreshPassMini = function(force)
+		local xpAttr = player:GetAttribute("PassXp")
+		local tier = player:GetAttribute("PassTier") or 0
+		local xp = xpAttr or 0
+		local xpNext = player:GetAttribute("PassXpNext") or 0
+		local claimable = player:GetAttribute("PassClaimable") or 0
+		local dailyReady = player:GetAttribute("DailyReady") == true
+		local questReady = player:GetAttribute("QuestClaimable") or 0
+
+		if xpAttr ~= nil then
+			if not passTierKnown then
+				passTierKnown = true
+				knownPassTier = tier
+			elseif tier > knownPassTier then
+				knownPassTier = tier
+				celebratePassTier(tier)
+			elseif tier < knownPassTier then
+				knownPassTier = tier
+			end
+		end
+
+		local key = table.concat({ tier, xp, xpNext, claimable, dailyReady and 1 or 0, questReady }, "|")
+		if not force and key == passMiniKey then
+			return
+		end
+		passMiniKey = key
+
+		local maxTier = Shared.Pass.TierCount
+		if tier >= maxTier then
+			passMiniUI.tier.Text = string.format("TIER %d / %d MAX", tier, maxTier)
+			passMiniUI.xp.Text = "MAX TIER!"
+			tweenBar(passMiniUI.fill, "miniPass", UDim2.new(1, 0, 1, 0), 0.3)
+		else
+			local prev = Shared.passXpForTier(tier)
+			local nextAt = xpNext > 0 and xpNext or Shared.passXpForTier(tier + 1)
+			local need = math.max(1, nextAt - prev)
+			local into = math.clamp(xp - prev, 0, need)
+			passMiniUI.tier.Text = string.format("TIER %d / %d", tier, maxTier)
+			passMiniUI.xp.Text = string.format("%s / %s XP", formatNumber(into), formatNumber(need))
+			tweenBar(passMiniUI.fill, "miniPass", UDim2.new(into / need, 0, 1, 0), 0.3)
+		end
+
+		if dailyReady then
+			passMiniUI.badge.Text = "DAILY READY!"
+			passMiniUI.badge.TextColor3 = COLORS.gold
+		elseif claimable > 0 then
+			passMiniUI.badge.Text = string.format("%d CLAIM%s!", claimable, claimable == 1 and "" or "S")
+			passMiniUI.badge.TextColor3 = COLORS.purple
+		elseif questReady > 0 then
+			passMiniUI.badge.Text = string.format("%d CONTRACT%s!", questReady, questReady == 1 and "" or "S")
+			passMiniUI.badge.TextColor3 = COLORS.cyan
+		else
+			passMiniUI.badge.Text = "KEEP DIGGING"
+			passMiniUI.badge.TextColor3 = COLORS.muted
+		end
+	end
+
+	refreshPassUI = function(force)
+		local snap = progression
+		local xp = player:GetAttribute("PassXp") or (snap and snap.PassXp) or 0
+		local tier = player:GetAttribute("PassTier") or (snap and snap.PassTier) or 0
+		local version = progressionVersion
+		local key = table.concat({ xp, tier, version, passOverlay.Visible and 1 or 0 }, "|")
+		if not force and key == passUiKey then
+			return
+		end
+		passUiKey = key
+
+		local maxTier = Shared.Pass.TierCount
+		passTierLabel.Text = string.format("TIER %d / %d", tier, maxTier)
+		if tier >= maxTier then
+			passXpText.Text = string.format("%s XP  -  MAX TIER!", formatNumber(xp))
+			tweenBar(passXpFill, "pass", UDim2.new(1, 0, 1, 0), 0.35)
+		else
+			local prev = Shared.passXpForTier(tier)
+			local nextAt = Shared.passXpForTier(tier + 1)
+			local need = math.max(1, nextAt - prev)
+			local into = math.clamp(xp - prev, 0, need)
+			passXpText.Text = string.format("%s / %s XP to Tier %d", formatNumber(into), formatNumber(need), tier + 1)
+			tweenBar(passXpFill, "pass", UDim2.new(into / need, 0, 1, 0), 0.35)
+		end
+
+		local claimedMap = (snap and snap.PassClaimed) or {}
+		local readyCount = 0
+		for t = 1, tier do
+			if not claimedMap[t] then
+				readyCount += 1
+			end
+		end
+		if readyCount > 0 then
+			passClaimAllButton.Active = true
+			passClaimAllButton.BackgroundColor3 = COLORS.gold
+			passClaimAllButton.TextColor3 = COLORS.ink
+			passClaimAllButton.Text = string.format("CLAIM ALL READY (%d)", readyCount)
+		else
+			passClaimAllButton.Active = false
+			passClaimAllButton.BackgroundColor3 = COLORS.row
+			passClaimAllButton.TextColor3 = COLORS.muted
+			passClaimAllButton.Text = tier >= maxTier and "ALL 24 TIERS CLAIMED" or "NOTHING READY TO CLAIM YET"
+		end
+
+		local dailyReady = snap and snap.DailyReady == true
+			or (snap == nil and player:GetAttribute("DailyReady") == true)
+		local cycle = math.clamp(tonumber(snap and snap.DailyPreviewDay) or 1, 1, Shared.Daily.CycleDays)
+		local streakShown = math.max(1, tonumber(snap and snap.DailyPreviewStreak) or 1)
+		dailyStreakLabel.Text = string.format("Streak: %d day%s", streakShown, streakShown == 1 and "" or "s")
+		for day = 1, Shared.Daily.CycleDays do
+			local tileRef = dailyTiles[day]
+			local active = day == cycle
+			tileRef.dayLabel.Text = active and (dailyReady and "TODAY" or "CLAIMED") or ("DAY " .. day)
+			tileRef.dayLabel.TextColor3 = active and (dailyReady and COLORS.gold or COLORS.green) or COLORS.muted
+			tileRef.stroke.Color = active and (dailyReady and COLORS.gold or COLORS.green) or COLORS.white
+			tileRef.stroke.Transparency = active and 0.1 or 0.72
+			tileRef.tile.BackgroundColor3 = active and Color3.fromRGB(48, 42, 62) or COLORS.panel
+			tileRef.tile.BackgroundTransparency = active and 0.05 or 0.15
+		end
+		local todayReward = Shared.dailyReward(cycle)
+		if dailyReady then
+			dailyClaimButton.Active = true
+			dailyClaimButton.BackgroundColor3 = COLORS.gold
+			dailyClaimButton.TextColor3 = COLORS.ink
+			dailyClaimButton.Text = string.format("CLAIM DAY %d", cycle)
+			dailyHint.Text = string.format("Day %d reward: %s", cycle, compactReward(todayReward, true))
+		else
+			dailyClaimButton.Active = false
+			dailyClaimButton.BackgroundColor3 = COLORS.row
+			dailyClaimButton.TextColor3 = COLORS.muted
+			dailyClaimButton.Text = "CLAIMED TODAY"
+			dailyHint.Text = string.format("Day %d claimed! Come back tomorrow for Day %d.", cycle, cycle % 7 + 1)
+		end
+
+		local contracts = snap and snap.Contracts or nil
+		for index = 1, #contractRows do
+			local ref = contractRows[index]
+			local def = contracts and contracts[index] or nil
+			if not def then
+				ref.questId = nil
+				ref.name.Text = "Loading today's contracts..."
+				ref.name.TextColor3 = COLORS.white
+				ref.reward.Text = "Waiting for your profile..."
+				ref.reward.TextColor3 = COLORS.muted
+				ref.button.Active = false
+				ref.button.BackgroundColor3 = COLORS.row
+				ref.button.TextColor3 = COLORS.muted
+				ref.button.Text = "WAIT"
+			else
+				ref.questId = def.Id
+				local goal = math.max(1, def.Goal or 1)
+				local progress = math.clamp(def.Progress or 0, 0, goal)
+				local frac = progress / goal
+				local complete = progress >= goal
+				ref.name.Text = def.Name or def.Id
+				ref.name.TextColor3 = def.Claimed and COLORS.muted or COLORS.white
+				local rewardBit = string.format("+$%s Cash + %d Pass XP", formatNumber(def.Cash or 0), def.PassXp or 0)
+				if def.Claimed then
+					ref.reward.Text = rewardBit .. "  |  CLAIMED"
+					ref.reward.TextColor3 = COLORS.green
+				else
+					ref.reward.Text =
+						string.format("%s  |  %s / %s", rewardBit, formatNumber(progress), formatNumber(goal))
+					ref.reward.TextColor3 = complete and COLORS.green or COLORS.muted
+				end
+				ref.fill.BackgroundColor3 = complete and COLORS.green or COLORS.cyan
+				if ref.lastFrac ~= frac then
+					ref.lastFrac = frac
+					tweenBar(ref.fill, "quest" .. index, UDim2.new(frac, 0, 1, 0), 0.3)
+				end
+				if def.Claimed then
+					ref.button.Active = false
+					ref.button.BackgroundColor3 = COLORS.row
+					ref.button.TextColor3 = COLORS.green
+					ref.button.Text = "CLAIMED"
+				elseif complete then
+					ref.button.Active = true
+					ref.button.BackgroundColor3 = COLORS.gold
+					ref.button.TextColor3 = COLORS.ink
+					ref.button.Text = "CLAIM"
+				else
+					ref.button.Active = false
+					ref.button.BackgroundColor3 = COLORS.row
+					ref.button.TextColor3 = COLORS.muted
+					ref.button.Text = "IN PROGRESS"
+				end
+			end
+		end
+
+		for t = 1, Shared.Pass.TierCount do
+			local rowRef = passRows[t]
+			local reward = Shared.PassRewards[t]
+			local unlocked = t <= tier
+			local claimed = claimedMap[t] == true
+			if claimed then
+				rowRef.accent.BackgroundColor3 = COLORS.green
+				rowRef.stateLabel.Text = "CLAIMED - reward added"
+				rowRef.stateLabel.TextColor3 = COLORS.green
+				rowRef.button.Text = "CLAIMED"
+				rowRef.button.Active = false
+				rowRef.button.BackgroundColor3 = COLORS.row
+				rowRef.button.TextColor3 = COLORS.green
+			elseif unlocked then
+				rowRef.accent.BackgroundColor3 = COLORS.purple
+				rowRef.stateLabel.Text = "READY TO CLAIM!"
+				rowRef.stateLabel.TextColor3 = COLORS.gold
+				rowRef.button.Text = "CLAIM"
+				rowRef.button.Active = true
+				rowRef.button.BackgroundColor3 = COLORS.gold
+				rowRef.button.TextColor3 = COLORS.ink
+			else
+				rowRef.accent.BackgroundColor3 = COLORS.muted
+				local remaining = math.max(0, (reward.TotalXp or 0) - xp)
+				rowRef.stateLabel.Text =
+					string.format("Needs %s XP (%s to go)", formatNumber(reward.TotalXp or 0), formatNumber(remaining))
+				rowRef.stateLabel.TextColor3 = COLORS.muted
+				rowRef.button.Text = "LOCKED"
+				rowRef.button.Active = false
+				rowRef.button.BackgroundColor3 = COLORS.row
+				rowRef.button.TextColor3 = COLORS.muted
+			end
+			rowRef.badge.TextColor3 = (unlocked or claimed) and COLORS.gold or COLORS.muted
+			rowRef.rewardLabel.TextColor3 = (unlocked or claimed) and COLORS.white or COLORS.muted
+		end
+	end
+
+	local function openPassMenu()
+		passOverlay.Visible = true
+		modalOverlay.Visible = false
+		caseOverlay.Visible = false
+		pickMenuOverlay.Visible = false
+		ProgressionActionEvent:FireServer("sync")
+		refreshPassUI(true)
+		playSound(SOUND_HIT, 0.16, 1.2)
+	end
+
+	local function togglePassMenu()
+		if passOverlay.Visible then
+			passOverlay.Visible = false
+		else
+			openPassMenu()
+		end
+	end
+
+	ProgressionEvent.OnClientEvent:Connect(function(data)
+		if type(data) ~= "table" then
+			return
+		end
+		progression = data
+		progressionVersion += 1
+		refreshPassMini(false)
+		if passOverlay.Visible then
+			refreshPassUI(true)
+		end
+	end)
+
+	passMiniUI.openButton.Activated:Connect(togglePassMenu)
+	passMiniUI.root.Activated:Connect(togglePassMenu)
+	passCloseButton.Activated:Connect(function()
+		passOverlay.Visible = false
+	end)
+
+	ProgressionActionEvent:FireServer("sync")
+end
+
+-- ===========================================================================
 -- Responsive layout
 -- ===========================================================================
 
@@ -2165,6 +3269,14 @@ local function updateLayout()
 	resultsTitle.TextSize = vp.X < 620 and 24 or 28
 	caseCard.Size = UDim2.new(0, math.min(620, vp.X - 28), 0, math.min(560, vp.Y - 24))
 	pickMenuCard.Size = UDim2.new(0, math.min(640, vp.X - 28), 0, math.min(600, vp.Y - 24))
+	passCard.Size = UDim2.new(0, math.min(740, vp.X - 28), 0, math.min(640, vp.Y - 24))
+	-- Below 760px the timer pill drops to y=94 in the center; keep the mini
+	-- pass card narrow enough to clear it on small phones.
+	local miniW = walletW
+	if not wideTop then
+		miniW = math.min(walletW, math.max(180, math.floor(vp.X / 2) - 97))
+	end
+	passMiniUI.root.Size = UDim2.new(0, miniW, 0, 46)
 end
 
 local function bindLayoutCamera()
@@ -2530,6 +3642,19 @@ local function handleFX(data)
 			burst(data.Position, color, 28, 12, 24, 0.5, 0.45, 0.85)
 			shockwave(data.Position, color, 12, 0.45)
 		end
+	elseif kind == "Celebrate" then
+		local color = typeof(data.Color) == "Color3" and data.Color or COLORS.gold
+		local position = data.Position
+		if typeof(position) == "Vector3" then
+			burst(position, color, 34, 12, 26, 0.56, 0.55, 1.0)
+			burst(position, COLORS.white, 18, 8, 20, 0.42, 0.5, 0.95)
+			shockwave(position, color, 24, 0.6)
+			flash(position, color, 26, 0.5)
+			if type(data.Text) == "string" and data.Text ~= "" then
+				floatingText(position + Vector3.new(0, 4.5, 0), data.Text, color, 26, 8)
+			end
+		end
+		playSound(SOUND_UPGRADE, 0.38, 1.08)
 	elseif kind == "Banner" then
 		showBanner(data.Title, data.Subtitle, data.Theme)
 	end
@@ -2599,6 +3724,9 @@ end)
 
 helpButton.Activated:Connect(function()
 	modalOverlay.Visible = not modalOverlay.Visible
+	if modalOverlay.Visible then
+		passOverlay.Visible = false
+	end
 end)
 modalButton.Activated:Connect(function()
 	modalOverlay.Visible = false
@@ -3141,6 +4269,7 @@ end)
 CaseOpenEvent.OnClientEvent:Connect(function()
 	modalOverlay.Visible = false
 	pickMenuOverlay.Visible = false
+	passOverlay.Visible = false
 	caseOverlay.Visible = true
 	caseResultBanner.Visible = false
 	caseRollBusy = false
@@ -3296,6 +4425,7 @@ local function openPickaxeMenu()
 	pickMenuOverlay.Visible = true
 	modalOverlay.Visible = false
 	caseOverlay.Visible = false
+	passOverlay.Visible = false
 	refreshPickaxeMenu(true)
 end
 
@@ -3321,6 +4451,7 @@ RunResultsEvent.OnClientEvent:Connect(function(data)
 	modalOverlay.Visible = false
 	caseOverlay.Visible = false
 	pickMenuOverlay.Visible = false
+	passOverlay.Visible = false
 	local cleared = data.Reason == "cleared"
 	resultsTitle.Text = cleared and "MOUNTAIN CLEARED!" or "RUN COMPLETE!"
 	resultsTitle.TextColor3 = cleared and COLORS.green or COLORS.gold
@@ -3390,12 +4521,16 @@ local mineCooldown = 0
 RunService.RenderStepped:Connect(function(deltaTime)
 	bindLayoutCamera()
 	refreshTopHud()
+	refreshPassMini(false)
 	refreshTimerPill()
 	if caseOverlay.Visible then
 		refreshCaseUI()
 	end
 	if pickMenuOverlay.Visible then
 		refreshPickaxeMenu()
+	end
+	if passOverlay.Visible then
+		refreshPassUI(false)
 	end
 
 	mineCooldown = math.max(0, mineCooldown - deltaTime)

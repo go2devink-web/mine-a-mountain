@@ -2,9 +2,11 @@
 
 A complete, self-contained Roblox mining game: **meet in the lobby, roll the Mystery Case with Cash, pick a 30, 20 or 15-minute run, dig into a 160-stud-tall voxel mountain for Coins where stone gets tougher the higher or deeper you go, spend Coins at the camp Forge and stations, then bank your leftover Coins as Cash and spend it in the lobby Pickaxe Workshop to turn any pickaxe tier Reinforced, then Military Grade - or save up for the endgame Excavator and Drill power tools that beat every pickaxe.**
 
+On top of every run you earn **Pass XP** for a 24-tier **Miner Pass**, claim a **daily login reward** that builds a 7-day streak, and complete **three daily contracts** for bonus Cash and Pass XP - tuned so the main progression takes about 30-60 minutes and maxing everything spans a couple of days.
+
 Zero external assets. Every block, tree, cloud, building, lobby crate, pickaxe, particle and pixel of HUD is built from Luau code at run time.
 
-![status](https://img.shields.io/badge/status-playable%20v5-ffbe50)
+![status](https://img.shields.io/badge/status-playable%20v6-ffbe50)
 ![engine](https://img.shields.io/badge/engine-Roblox-6ee1ff)
 ![players](https://img.shields.io/badge/players-1%2B%20co--op-78eb96)
 
@@ -73,6 +75,7 @@ Players joining during Starting or Running are teleported straight to the arena 
 | **Sell ore** | Walk within 15 studs of the **Ore Smelter** at camp - sells automatically for Coins | Same | Same |
 | **Use a mountain station** | Press **E** at the station prompt | Tap the on-screen prompt | Press **X** at the prompt |
 | **Open Pickaxe Workshop** | **PICKAXES** button (top-right) or the Workshop prompt in the lobby | Tap **PICKAXES** or the Workshop prompt | Workshop prompt in the lobby |
+| **Open Miner Pass** | **MINER PASS** button (top-right) or the **Pass Mini** bar under the wallet | Tap **MINER PASS** or the Pass Mini bar | Mini bar / MINER PASS button |
 | **Roll Mystery Case** | Step into the glowing circle on the right side of the lobby | Same | Same |
 | **Start a run** | Press **E** at a difficulty pad prompt | Tap the prompt | Press **X** at the pad prompt |
 | **Switch tools** | Click a tool in the Roblox hotbar or press its number key | Tap the tool in the hotbar | Use the hotbar |
@@ -346,6 +349,81 @@ Both lobby stations are off the straight spawn-to-pads path, so walking up to a 
 
 ---
 
+## Miner Pass, daily rewards and daily contracts (v6)
+
+The v6 retention layer adds three reward tracks on top of the existing loops. Everything is saved per player, and every fresh profile still starts with **$0 Cash**.
+
+### Miner Pass - 24 tiers
+
+You earn **Pass XP** from normal play:
+
+| Action | Pass XP |
+|---|---:|
+| Break any block | +2 (the Mountain Heart block pays +62: +2 block +60 bonus) |
+| Finish a run (timer out or mountain cleared) | +40 |
+| Claim the summit | +35 |
+
+- Tier `t` unlocks at `30 + 6 x (t-1)` XP **into that tier** (Tier 1 needs 30 XP, Tier 2 needs 36 more, Tier 3 needs 42 more ... Tier 24 needs 168 more).
+- Cumulative gates: **30, 66, 108, 156, 210, 270, 336, 408, 486, 570, 660, 756, 858, 966, 1,080, 1,200, 1,326, 1,458, 1,596, 1,740, 1,890, 2,046, 2,208 and 2,376 XP**.
+- Each unlocked tier is claimed with a click in the Miner Pass overlay, or with **CLAIM ALL READY**.
+- Every 3rd tier pays a **Time Boost**, every 6th tier also pays a **Lucky Charm**, and Tier 24 is a jackpot:
+
+| Tiers | Cash | Bonus |
+|---|---:|---|
+| 1-2 | $98, $116 | - |
+| 3 | $265 | +1 Time Boost |
+| 4-5 | $152, $170 | - |
+| 6 | $650 | +1 Lucky Charm, +1 Time Boost |
+| 7-23 | `$80 + tier x $18` normally; every 3rd tier `$220 + tier x $15` + 1 Boost; every 6th tier `$500 + tier x $25` + 1 Charm + 1 Boost | |
+| 24 | $2,500 | +3 Lucky Charms, +3 Time Boosts |
+
+- Full track total: **$11,236 Cash, 6 Lucky Charms and 10 Time Boosts**. The first four tiers already pay $631; tiers 1-7 pay $1,657.
+- Claiming a tier pops a gold **Celebrate** burst + confetti, a toast (or a **MINER PASS** banner when the centre slot is free), and "1 REWARD CLAIMED!" / "N REWARDS CLAIMED!" for CLAIM ALL.
+
+### Daily login reward - 7-day streak
+
+Claim once per UTC day with the **CLAIM DAY N** button in the Miner Pass overlay (or the Daily tile). Missing a day resets the streak to Day 1; after Day 7 the cycle wraps back to Day 1 while the streak keeps counting.
+
+| Cycle day | Cash | Bonus | Pass XP |
+|---|---:|---|---:|
+| Day 1 | $250 | - | 20 |
+| Day 2 | $400 | - | 25 |
+| Day 3 | $600 | +1 Time Boost | 30 |
+| Day 4 | $900 | +1 Lucky Charm | 35 |
+| Day 5 | $1,250 | +2 Time Boosts | 40 |
+| Day 6 | $1,800 | +2 Lucky Charms | 50 |
+| Day 7 | $3,000 | +3 Lucky Charms, +3 Time Boosts | 70 |
+
+- A full 7-day cycle pays **$8,200 Cash, 6 Lucky Charms, 6 Time Boosts and 270 Pass XP**.
+- The overlay shows all seven tiles with TODAY / CLAIMED / DAY N states, your streak, and a "Come back tomorrow for Day N" hint after claiming.
+
+### Daily contracts - three per UTC day
+
+Every UTC day gives each player three different contracts chosen from a pool of eight, shown on the **CONTRACTS** rows in the Miner Pass overlay. Claim each one from there when it is complete.
+
+| Contract | Goal | Reward |
+|---|---|---:|
+| Break 80 mountain blocks | 80 blocks | $280 Cash + 70 Pass XP |
+| Mine 12 Gold Ore | 12 Gold Ore | $360 Cash + 80 Pass XP |
+| Mine 3 Diamond Ore | 3 Diamond Ore | $450 Cash + 90 Pass XP |
+| Earn 800 Coins in runs | 800 Coins | $320 Cash + 80 Pass XP |
+| Reach the Summit once | 1 summit | $380 Cash + 80 Pass XP |
+| Break the Mountain Heart | 1 Heart | $500 Cash + 100 Pass XP |
+| Finish 2 mining runs | 2 finished runs | $350 Cash + 85 Pass XP |
+| Sell ore at the Smelter 3 times | 3 sales | $260 Cash + 65 Pass XP |
+
+- Progress tracks automatically while you play (for example, finishing a run counts toward Finish 2 mining runs, and the end-of-run backpack auto-sell counts as a Smelter sale).
+- Contracts reset at UTC midnight; the three on offer change each day and any unclaimed progress or rewards from yesterday are cleared.
+
+### How it looks and feels
+
+- Top-right HUD gains a gold **MINER PASS** button; the **Pass Mini** bar under the wallet shows your tier (`TIER 5 / 24`), XP progress toward the next tier and a badge (`2 CLAIMS!`, `1 CONTRACT!`, `DAILY READY!`, or `KEEP DIGGING`).
+- Crossing into a new tier pops a **MINER PASS** banner ("Tier N unlocked - open your Miner Pass to claim the reward!") + confetti, or a toast if a banner is already showing.
+- The Miner Pass overlay is a scrollable card: header (tier + XP to next), 7 daily tiles + claim button, 3 contract rows, 24 pass rows (XP needed, reward text, LOCKED / gold CLAIM / green CLAIMED), and a fixed **CLAIM ALL READY (n)** footer. It closes when a run starts, a case opens, the Workshop opens, the Help card opens, or on **X**.
+- It fits desktop (1280x720 card 740x640) and phones (844x390 card 740x366; 568x320 card 540x296 with the mini bar shrinking to 187 px to clear the timer pill).
+
+---
+
 ## Saving
 
 Progress is saved with Roblox **DataStoreService** (`MineAMountain_v1`):
@@ -356,10 +434,13 @@ Progress is saved with Roblox **DataStoreService** (`MineAMountain_v1`):
 - Backpack tier and Boots tier
 - Summits claimed and lifetime stats (ores mined, blocks mined, trips)
 - Owned Lucky Charms and Time Boosts
+- **Miner Pass** progress: total Pass XP, which of the 24 tiers are claimed
+- **Daily reward** state: last claimed UTC day and streak
+- **Daily contracts** state: the UTC day, progress per contract and which ones are claimed
 
 **Not saved:** mountain Coins / temporary Forge tier / backpack contents / run results / current mountain (they reset each run by design).
 
-Old v2 saves are migrated: their stored `coins` wallet is read as lobby **Cash**; any old single `pickTier` is not kept as a permanent tier because regular tiers are now temporary per-run. `DataStore` failures are wrapped in `pcall`; in Studio without API access the game quietly runs as session-only.
+Old v2 saves are migrated: their stored `coins` wallet is read as lobby **Cash**; any old single `pickTier` is not kept as a permanent tier because regular tiers are now temporary per-run. Older saves without the v6 fields simply load with 0 Pass XP, no daily claim and no contract progress. `DataStore` failures are wrapped in `pcall`; in Studio without API access the game quietly runs as session-only.
 
 ---
 
@@ -370,9 +451,9 @@ MineAMountain.rbxlx                      <- open this in Roblox Studio (one-clic
 default.project.json                     <- Rojo project for live-sync editing
 stylua.toml                              <- formatter settings
 build/build_rbxlx.py                     <- packs the three scripts into MineAMountain.rbxlx
-src/ReplicatedStorage/Shared.luau        <- balance tables: blocks, pickaxes, grades, case, difficulties, locations, hardness helpers
-src/ServerScriptService/Main.server.luau <- world/lobby builders, mountain generator, run state machine, Cash/Coins economy, Workshop + Power Tools, saving
-src/StarterPlayer/StarterPlayerScripts/Client.client.luau <- HUD, timer pill, Workshop/Case/Results UIs, input, FX, sounds
+src/ReplicatedStorage/Shared.luau        <- balance tables: blocks, pickaxes, grades, case, difficulties, locations, hardness helpers, Miner Pass / daily / contracts
+src/ServerScriptService/Main.server.luau <- world/lobby builders, mountain generator, run state machine, Cash/Coins economy, Workshop + Power Tools, saving, retention rewards
+src/StarterPlayer/StarterPlayerScripts/Client.client.luau <- HUD, timer pill, Workshop/Case/Results UIs, Miner Pass overlay, input, FX, sounds
 README.md                                <- this file
 WORKLOG.md                               <- dated record of changes and next steps
 ```
@@ -406,6 +487,7 @@ Most tuning lives in [`src/ReplicatedStorage/Shared.luau`](src/ReplicatedStorage
 - `Case`: roll cost and reward weights/amounts
 - `Backpacks`, `Boots`: Coin costs, capacity, speed, jump
 - `Blocks`: sell value, base HP, visuals, scaling flag
+- `Pass`, `PassRewards`, `Daily`, `Contracts`: Miner Pass tier XP, 24 tier rewards, 7-day login cycle and daily contract pool
 
 Mountain shape and ore odds live in `generateMountain` / `rollOre` in `Main.server.luau`.
 
@@ -430,7 +512,7 @@ Roblox Studio was not opened while building this update, so verification used lo
 - **Formatter:** `stylua --check` passes with the repo's `stylua.toml`.
 - **Roblox API check:** every `Enum.*`, class name, property and method used was checked against the Roblox API dump (8 MB, 978 classes, 682 enums).
 - **Place file:** `python build/build_rbxlx.py` validates the XML and verifies embedded scripts byte-identical to source; `rojo build` succeeds.
-- **Offline mock playthrough:** **496 desktop checks** and **65 touch/small-screen checks** pass (**561 total**). Coverage includes:
+- **Offline mock playthrough:** **735 desktop checks** and **79 touch/small-screen checks** pass (**814 total**). Coverage includes:
   - giant mountain generation (~13,000 blocks), hardness formula for every generated block, Stone 4..23 HP, Heart 60 HP, Dirt 1 HP
   - regular pickaxe damage 1/2/4/6/9/14; all 18 grade combinations (6 tiers x 3 grades) with exact names, damage, cooldown and hit checks; Reinforced/Military Grade costs; full table total $29,840 Cash
   - lobby start with Cash $0 / Coins $0, Cash wallet label, PICKAXES button, Workshop overlay with all six rows, muted unaffordable styling and explicit "Need $X Cash" rejection with no Cash taken
@@ -445,6 +527,7 @@ Roblox Studio was not opened while building this update, so verification used lo
   - Lucky Charms & Time Boosts via case rolls (Tester and a preseeded Roller): Cash-only docking, charm payout multiplier, starter-only Time Boost, timer pill bonus chips, Hard 1.6x payout, Coins-vs-Cash separation during the run
   - persistence of Cash, all permanent grades, bags, boots, summits, charms and boosts across rejoin; old schema keys absent; lobby death/respawn keeps grades; mid-run join starts at Regular Wooden; DataStore-off fallback; Smith buying all 12 grade upgrades for $29,840 Cash to verify every tier
   - mobile: PICKAXES button/Workshop overlay with the Excavator + Drill cards and Cash prices, help card mentioning Power Tools, Cash wallet, step-in case, Easy run, 4 touch hold ticks to break 4-HP Stone, 844x390 and 568x320 layouts including the workshop card
+  - **retention (v6):** Miner Pass 24-tier table and cumulative gates (30 / 66 / 108 / 270 / 2,376 XP total), Tier 1/3/6/24 rewards and $11,236 track total; 7-day daily table and wrap-around; daily contract pool, deterministic daily triples and unknown-id ignoring; fresh profile $0 and daily-ready snapshot; +2 block / +62 Heart / +40 run / +35 summit XP; claiming locked, valid and duplicate tiers from the server; CLAIM ALL single and multi reward notifications, cash/charm/boost totals and Celebrate FX; contract completion, claim validation and day rollover resets (days 20445, 20448, 20449); save/rejoin restoring Pass XP, claimed tiers, streak, contracts, Cash, Charms and Boosts; desktop UI for the Miner Pass overlay (7 tiles, 3 contracts, 24 rows, progress text, button states, CLAIM ALL, toasts, banners, overlay coordination with help/case/workshop/results); mobile overlay layout at 844x390 and 568x320 with the Pass Mini bar clearing the narrow timer pill
 - **Real bugs caught and fixed in earlier/current iterations:**
   - `upright()` returning multiple values broke world building; `ProximityPrompt.MaxDistance` -> `MaxActivationDistance`; `Highlight.OutlineSize` -> `LineThickness`.
   - Missing `local resultsStroke` crashed the Results UI on run end.
@@ -458,12 +541,13 @@ Roblox Studio was not opened while building this update, so verification used lo
 
 ## Status & next steps
 
-**Status:** playable v5 (2026-12-24). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools, height/depth hardness, 4-hit Wooden Stone, smelting smoke and a full visual/HUD/FX pass are complete; not yet published to Roblox or visually playtested in Studio.
+**Status:** playable v6 (2026-12-24). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools, height/depth hardness, 4-hit Wooden Stone, smelting smoke, full visual/HUD/FX pass, and the retention layer (24-tier Miner Pass, 7-day daily streak, three daily contracts, tier-up banners and confetti) are complete; not yet published to Roblox or visually playtested in Studio.
 
 **Suggested next steps:**
 1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5, and test the full loop: mine with Wooden, sell for Coins, buy temporary Stone at the Forge, see Results bank leftover Coins as Cash, then upgrade Wooden/Stone at the lobby Workshop and replay.
 2. Test the endgame tools in Studio: give yourself enough Cash over a few runs (or temporarily lower `PowerTools.Excavator.Cost` / `Drill.Cost` in `Shared.luau`), buy them in the Workshop, switch tools from the hotbar, dig a 3x3 patch with the Excavator and one-shot the Heart with the Drill.
-3. Check the pacing: first run income vs Workshop costs ($60/$180 Wooden, $150/$400 Stone, ...) and Power Tool prices ($20,000 / $25,000); adjust `ReinforceCost`, `MilitaryCost`, `PowerTools` or Camp station costs in `Shared.luau`.
-4. Watch performance on first spawn and after Results regenerates the ~22,000-part mountain; lower `GridRadius` (18 -> 16) or `PeakHeight` (32 -> 28) if phones struggle.
-5. Publish the place to Roblox and record the live URL here.
-6. Future ideas: more reward types, cosmetic pickaxe skins, power tool upgrades/tiers, case-opening multi-roll, cave biome inside the mountain.
+3. Check the retention overlay in Studio on desktop and phone: open **MINER PASS**, claim Day 1, dig a few blocks to hit 30 XP and confirm the tier-up banner + confetti, then claim Tier 1 with **CLAIM** and **CLAIM ALL READY**.
+4. Check the pacing: first run income vs Workshop costs ($60/$180 Wooden, $150/$400 Stone, ...) and Power Tool prices ($20,000 / $25,000); adjust `ReinforceCost`, `MilitaryCost`, `PowerTools`, `PassRewards`, `Daily` or `Contracts` in `Shared.luau`.
+5. Watch performance on first spawn, after Results regenerates the ~22,000-part mountain, and while the Miner Pass overlay is scrolling 24 rows; lower `GridRadius` (18 -> 16) or `PeakHeight` (32 -> 28) if phones struggle.
+6. Publish the place to Roblox and record the live URL here.
+7. Future ideas: more reward types, cosmetic pickaxe skins, power tool upgrades/tiers, case-opening multi-roll, cave biome inside the mountain.

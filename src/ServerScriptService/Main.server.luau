@@ -87,6 +87,14 @@ local OpenPickaxeMenuEvent = Instance.new("RemoteEvent")
 OpenPickaxeMenuEvent.Name = "OpenPickaxeMenu"
 OpenPickaxeMenuEvent.Parent = remotes
 
+local ProgressionEvent = Instance.new("RemoteEvent")
+ProgressionEvent.Name = "Progression"
+ProgressionEvent.Parent = remotes
+
+local ProgressionActionEvent = Instance.new("RemoteEvent")
+ProgressionActionEvent.Name = "ProgressionAction"
+ProgressionActionEvent.Parent = remotes
+
 -- ===========================================================================
 -- State
 -- ===========================================================================
@@ -201,6 +209,13 @@ local function defaultProfile()
 		Trips = 0,
 		Charms = 0,
 		TimeBoosts = 0,
+		PassXp = 0, -- Miner Pass XP (2,376 total finishes all 24 tiers)
+		PassClaimed = {}, -- [tier] = true once its reward was claimed
+		DailyClaimedDay = 0, -- UTC day number of the last claimed login reward
+		DailyStreak = 0, -- consecutive days claimed
+		QuestDay = 0, -- UTC day number the contract progress belongs to
+		QuestProgress = {}, -- [contractId] = progress today
+		QuestClaimed = {}, -- [contractId] = true once claimed today
 		Bag = {},
 		BagCount = 0,
 		SummitRun = 0,
@@ -251,6 +266,34 @@ local function profileFromSave(data)
 	profile.Trips = clampInt(data.trips, 0, 1000000, 0)
 	profile.Charms = clampInt(data.charms, 0, 99, 0)
 	profile.TimeBoosts = clampInt(data.timeBoosts, 0, 99, 0)
+	profile.PassXp = clampInt(data.passXp, 0, 1000000000, 0)
+	profile.PassClaimed = {}
+	if type(data.passClaimed) == "table" then
+		for tier = 1, Shared.Pass.TierCount do
+			if data.passClaimed[tier] == true or data.passClaimed[tostring(tier)] == true then
+				profile.PassClaimed[tier] = true
+			end
+		end
+	end
+	profile.DailyClaimedDay = clampInt(data.dailyClaimedDay, 0, 100000000, 0)
+	profile.DailyStreak = clampInt(data.dailyStreak, 0, 1000000, 0)
+	profile.QuestDay = clampInt(data.questDay, 0, 100000000, 0)
+	profile.QuestProgress = {}
+	if type(data.questProgress) == "table" then
+		for id, value in pairs(data.questProgress) do
+			if type(id) == "string" and type(value) == "number" and value == value then
+				profile.QuestProgress[id] = clampInt(value, 0, 1000000, 0)
+			end
+		end
+	end
+	profile.QuestClaimed = {}
+	if type(data.questClaimed) == "table" then
+		for id, value in pairs(data.questClaimed) do
+			if type(id) == "string" and value == true then
+				profile.QuestClaimed[id] = true
+			end
+		end
+	end
 	return profile
 end
 
@@ -269,6 +312,13 @@ local function savePayload(profile)
 		trips = profile.Trips,
 		charms = profile.Charms,
 		timeBoosts = profile.TimeBoosts,
+		passXp = profile.PassXp or 0,
+		passClaimed = table.clone(profile.PassClaimed or {}),
+		dailyClaimedDay = profile.DailyClaimedDay or 0,
+		dailyStreak = profile.DailyStreak or 0,
+		questDay = profile.QuestDay or 0,
+		questProgress = table.clone(profile.QuestProgress or {}),
+		questClaimed = table.clone(profile.QuestClaimed or {}),
 	}
 end
 
@@ -1316,6 +1366,360 @@ end
 -- Economy: selling ore, camp upgrades and the lobby Pickaxe Workshop
 -- ===========================================================================
 
+-- ===========================================================================
+-- Retention: Miner Pass, daily streak rewards and daily contracts
+-- ===========================================================================
+
+local function rewardSummary(reward)
+	local bits = {}
+	if (reward.Cash or 0) > 0 then
+		table.insert(bits, "+$" .. formatNumber(reward.Cash) .. " Cash")
+	end
+	if (reward.Charms or 0) > 0 then
+		table.insert(bits, "+" .. tostring(reward.Charms) .. " Lucky Charm" .. (reward.Charms == 1 and "" or "s"))
+	end
+	if (reward.TimeBoosts or 0) > 0 then
+		table.insert(
+			bits,
+			"+" .. tostring(reward.TimeBoosts) .. " Time Boost" .. (reward.TimeBoosts == 1 and "" or "s")
+		)
+	end
+	if (reward.PassXp or 0) > 0 then
+		table.insert(bits, "+" .. tostring(reward.PassXp) .. " Pass XP")
+	end
+	return table.concat(bits, ", ")
+end
+
+local function ensureQuestDay(profile)
+	local today = Shared.utcDay()
+	if profile.QuestDay ~= today then
+		profile.QuestDay = today
+		profile.QuestProgress = {}
+		profile.QuestClaimed = {}
+	end
+	return today
+end
+
+local function passTier(profile)
+	return Shared.passTierForXp(profile.PassXp or 0)
+end
+
+local function passClaimable(profile)
+	local tier = passTier(profile)
+	local count = 0
+	for index = 1, tier do
+		if not profile.PassClaimed[index] then
+			count += 1
+		end
+	end
+	return count
+end
+
+local function questSummary(profile)
+	ensureQuestDay(profile)
+	local contracts = Shared.dailyContracts(profile.QuestDay)
+	local list = {}
+	local claimable = 0
+	for _, def in ipairs(contracts) do
+		local progress = math.min(def.Goal, math.max(0, profile.QuestProgress[def.Id] or 0))
+		local claimed = profile.QuestClaimed[def.Id] == true
+		if not claimed and progress >= def.Goal then
+			claimable += 1
+		end
+		table.insert(list, {
+			Id = def.Id,
+			Metric = def.Metric,
+			Name = def.Name,
+			Goal = def.Goal,
+			Cash = def.Cash,
+			PassXp = def.PassXp,
+			Progress = progress,
+			Claimed = claimed,
+		})
+	end
+	return list, claimable
+end
+
+local function dailyPreview(profile)
+	local today = Shared.utcDay()
+	local streak
+	if profile.DailyClaimedDay == today then
+		streak = profile.DailyStreak or 0
+	elseif profile.DailyClaimedDay == today - 1 then
+		streak = (profile.DailyStreak or 0) + 1
+	else
+		streak = 1
+	end
+	return streak, Shared.dailyCycleDay(streak)
+end
+
+-- Writes the small summary attributes the HUD reads every frame.
+local function syncProgressionStats(player, profile)
+	if not (player and profile) then
+		return
+	end
+	local today = Shared.utcDay()
+	ensureQuestDay(profile)
+	local _, questReady = questSummary(profile)
+	local tier = passTier(profile)
+	player:SetAttribute("PassXp", profile.PassXp or 0)
+	player:SetAttribute("PassTier", tier)
+	player:SetAttribute("PassClaimable", passClaimable(profile))
+	player:SetAttribute("PassXpNext", tier < Shared.Pass.TierCount and Shared.passXpForTier(tier + 1) or 0)
+	player:SetAttribute("DailyReady", profile.DailyClaimedDay ~= today)
+	player:SetAttribute("DailyStreak", profile.DailyStreak or 0)
+	player:SetAttribute("QuestClaimable", questReady)
+end
+
+local function pushProgression(player, profile, justDaily)
+	if not (player and player.Parent and profile) then
+		return
+	end
+	local today = Shared.utcDay()
+	ensureQuestDay(profile)
+	local tier = passTier(profile)
+	local contracts, questReady = questSummary(profile)
+	local predictedStreak, predictedCycle = dailyPreview(profile)
+	local claimed = {}
+	for index = 1, Shared.Pass.TierCount do
+		if profile.PassClaimed[index] then
+			claimed[index] = true
+		end
+	end
+	syncProgressionStats(player, profile)
+	ProgressionEvent:FireClient(player, {
+		Today = today,
+		PassXp = profile.PassXp or 0,
+		PassTier = tier,
+		PassClaimed = claimed,
+		PassClaimable = passClaimable(profile),
+		Contracts = contracts,
+		QuestClaimable = questReady,
+		DailyReady = profile.DailyClaimedDay ~= today,
+		DailyClaimedDay = profile.DailyClaimedDay or 0,
+		DailyClaimedToday = profile.DailyClaimedDay == today,
+		DailyStreak = profile.DailyStreak or 0,
+		DailyPreviewStreak = predictedStreak,
+		DailyPreviewDay = predictedCycle,
+		JustClaimedDaily = justDaily == true,
+		Cash = profile.Cash,
+		Charms = profile.Charms,
+		TimeBoosts = profile.TimeBoosts,
+	})
+end
+
+local function addPassXp(player, profile, amount)
+	if not profile or not amount or amount <= 0 then
+		return false
+	end
+	local before = passTier(profile)
+	profile.PassXp = (profile.PassXp or 0) + amount
+	return passTier(profile) > before
+end
+
+-- Adds progress to whichever of today's three contracts uses this metric.
+-- Returns the contracts that just reached their goal.
+local function addContractProgress(profile, metric, amount)
+	if not profile or not metric then
+		return {}
+	end
+	ensureQuestDay(profile)
+	local completed = {}
+	for _, def in ipairs(Shared.dailyContracts(profile.QuestDay)) do
+		if def.Metric == metric and not profile.QuestClaimed[def.Id] then
+			local current = math.min(def.Goal, math.max(0, profile.QuestProgress[def.Id] or 0))
+			local updated = math.min(def.Goal, current + (amount or 1))
+			if updated ~= current then
+				profile.QuestProgress[def.Id] = updated
+				if current < def.Goal and updated >= def.Goal then
+					table.insert(completed, def)
+				end
+			end
+		end
+	end
+	return completed
+end
+
+local function grantReward(profile, reward)
+	if not profile or not reward then
+		return
+	end
+	profile.Cash += reward.Cash or 0
+	if (reward.Charms or 0) > 0 then
+		profile.Charms = math.min(99, (profile.Charms or 0) + reward.Charms)
+	end
+	if (reward.TimeBoosts or 0) > 0 then
+		profile.TimeBoosts = math.min(99, (profile.TimeBoosts or 0) + reward.TimeBoosts)
+	end
+	if (reward.PassXp or 0) > 0 then
+		addPassXp(nil, profile, reward.PassXp)
+	end
+end
+
+local function celebrate(player, color, text)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local position = root and (root.Position + Vector3.new(0, 4, 0)) or (Shared.Lobby.Center + Vector3.new(0, 7, 0))
+	FXEvent:FireAllClients({
+		Kind = "Celebrate",
+		Position = position,
+		Color = color or Color3.fromRGB(255, 190, 80),
+		Text = text,
+	})
+end
+
+local function claimDaily(player, profile)
+	local today = Shared.utcDay()
+	if profile.DailyClaimedDay == today then
+		notify(player, "Daily reward already claimed today - come back tomorrow!", "info")
+		return
+	end
+	local streak = (profile.DailyClaimedDay == today - 1) and ((profile.DailyStreak or 0) + 1) or 1
+	local cycleDay = Shared.dailyCycleDay(streak)
+	local reward = Shared.dailyReward(cycleDay)
+	profile.DailyClaimedDay = today
+	profile.DailyStreak = streak
+	grantReward(profile, reward)
+	updateStats(player, profile)
+	saveProfile(player)
+	notify(
+		player,
+		string.format("Daily reward Day %d (streak %d): %s!", cycleDay, streak, rewardSummary(reward)),
+		"daily"
+	)
+	pushProgression(player, profile, true)
+	celebrate(player, Color3.fromRGB(255, 190, 80), string.format("DAILY DAY %d!", cycleDay))
+end
+
+local function applyPassReward(profile, tier)
+	local reward = Shared.PassRewards[tier]
+	if not reward then
+		return nil
+	end
+	profile.PassClaimed[tier] = true
+	grantReward(profile, reward)
+	return reward
+end
+
+local function claimPassTier(player, profile, tier)
+	tier = tonumber(tier)
+	if not tier or tier ~= math.floor(tier) or tier < 1 or tier > Shared.Pass.TierCount then
+		return
+	end
+	if profile.PassClaimed[tier] then
+		notify(player, string.format("Miner Pass Tier %d reward is already claimed.", tier), "info")
+		return
+	end
+	if passTier(profile) < tier then
+		notify(
+			player,
+			string.format(
+				"Reach Miner Pass Tier %d to claim this reward (%s / %s XP).",
+				tier,
+				formatNumber(profile.PassXp or 0),
+				formatNumber(Shared.passXpForTier(tier))
+			),
+			"warn"
+		)
+		return
+	end
+	local reward = applyPassReward(profile, tier)
+	updateStats(player, profile)
+	saveProfile(player)
+	notify(player, string.format("Miner Pass Tier %d claimed: %s!", tier, rewardSummary(reward)), "upgrade")
+	pushProgression(player, profile)
+	celebrate(player, Color3.fromRGB(204, 146, 255), string.format("TIER %d CLAIMED!", tier))
+end
+
+local function claimAllPass(player, profile)
+	local tier = passTier(profile)
+	local count = 0
+	local cash = 0
+	local charms = 0
+	local boosts = 0
+	for index = 1, tier do
+		if not profile.PassClaimed[index] then
+			local reward = applyPassReward(profile, index)
+			if reward then
+				count += 1
+				cash += reward.Cash or 0
+				charms += reward.Charms or 0
+				boosts += reward.TimeBoosts or 0
+			end
+		end
+	end
+	if count == 0 then
+		notify(player, "No Miner Pass rewards are ready to claim yet - keep mining to earn XP!", "info")
+		return
+	end
+	updateStats(player, profile)
+	saveProfile(player)
+	local bits = { string.format("+$%s Cash", formatNumber(cash)) }
+	if charms > 0 then
+		table.insert(bits, "+" .. tostring(charms) .. " Lucky Charm" .. (charms == 1 and "" or "s"))
+	end
+	if boosts > 0 then
+		table.insert(bits, "+" .. tostring(boosts) .. " Time Boost" .. (boosts == 1 and "" or "s"))
+	end
+	notify(
+		player,
+		string.format("Claimed %d Miner Pass reward%s: %s!", count, count == 1 and "" or "s", table.concat(bits, ", ")),
+		"upgrade"
+	)
+	pushProgression(player, profile)
+	celebrate(
+		player,
+		Color3.fromRGB(204, 146, 255),
+		count == 1 and "1 REWARD CLAIMED!" or string.format("%d REWARDS CLAIMED!", count)
+	)
+end
+
+local function claimContract(player, profile, questId)
+	if type(questId) ~= "string" then
+		return
+	end
+	ensureQuestDay(profile)
+	local active = nil
+	for _, def in ipairs(Shared.dailyContracts(profile.QuestDay)) do
+		if def.Id == questId then
+			active = def
+			break
+		end
+	end
+	if not active then
+		return
+	end
+	if profile.QuestClaimed[active.Id] then
+		notify(player, string.format("Contract already claimed today: %s.", active.Name), "info")
+		return
+	end
+	local progress = profile.QuestProgress[active.Id] or 0
+	if progress < active.Goal then
+		notify(
+			player,
+			string.format("Contract not finished yet: %s (%d / %d).", active.Name, math.floor(progress), active.Goal),
+			"warn"
+		)
+		return
+	end
+	profile.QuestClaimed[active.Id] = true
+	grantReward(profile, { Cash = active.Cash, PassXp = active.PassXp })
+	updateStats(player, profile)
+	saveProfile(player)
+	notify(
+		player,
+		string.format(
+			"Contract complete: %s - +$%s Cash, +%d Pass XP!",
+			active.Name,
+			formatNumber(active.Cash),
+			active.PassXp
+		),
+		"upgrade"
+	)
+	pushProgression(player, profile)
+	celebrate(player, Color3.fromRGB(110, 225, 255), "CONTRACT DONE!")
+end
+
 local function sellOre(player, profile)
 	if phase ~= "Running" or not profile or not profile.InRun or profile.BagCount <= 0 then
 		return false
@@ -1329,6 +1733,9 @@ local function sellOre(player, profile)
 	profile.RunCoins += payout -- mountain Coins; banked as lobby Cash at Results
 	profile.RunCash += payout -- gross Coins earned this run (for the results breakdown)
 	profile.Trips += 1
+	addContractProgress(profile, "coins", payout)
+	addContractProgress(profile, "sales", 1)
+	syncProgressionStats(player, profile)
 	updateStats(player, profile)
 
 	-- The Smelter puffs smoke and flares up whenever ore is sold.
@@ -2070,6 +2477,22 @@ local function breakBlock(block, info, player, profile)
 	profile.RunBlocks += 1
 	profile.RunOres += 1
 
+	-- Miner Pass XP + daily contract progress (silent; the client celebrates
+	-- when it sees PassClaimable / QuestClaimable rise).
+	profile.PassXp = (profile.PassXp or 0) + Shared.Pass.XpPerBlock
+	if oreKey == "Heart" then
+		profile.PassXp += Shared.Pass.XpPerHeart
+	end
+	addContractProgress(profile, "blocks", 1)
+	if oreKey == "Gold" then
+		addContractProgress(profile, "gold", 1)
+	elseif oreKey == "Diamond" then
+		addContractProgress(profile, "diamond", 1)
+	elseif oreKey == "Heart" then
+		addContractProgress(profile, "heart", 1)
+	end
+	syncProgressionStats(player, profile)
+
 	local center = block.Position
 	local color = block.Color
 	FXEvent:FireAllClients({
@@ -2290,6 +2713,16 @@ endRun = function(reason)
 			end
 			profile.RunCoins = 0
 
+			-- Miner Pass XP and daily contract progress for finishing the run.
+			local xpGained = Shared.Pass.XpPerRun
+			profile.PassXp = (profile.PassXp or 0) + xpGained
+			addContractProgress(profile, "runs", 1)
+			if autoSold > 0 then
+				addContractProgress(profile, "coins", autoSold)
+				addContractProgress(profile, "sales", 1)
+			end
+			syncProgressionStats(player, profile)
+
 			updateStats(player, profile)
 			saveProfile(player)
 
@@ -2310,6 +2743,8 @@ endRun = function(reason)
 				ClearBonus = clearBonus,
 				AutoSold = autoSold,
 				Duration = runDuration,
+				PassXp = xpGained,
+				PassTier = passTier(profile),
 			})
 		end
 	end
@@ -2455,6 +2890,9 @@ local function claimSummit(player, profile)
 	profile.Summits += 1
 	profile.RunCoins += Config.SummitReward
 	profile.RunCash += Config.SummitReward
+	profile.PassXp = (profile.PassXp or 0) + Shared.Pass.XpPerSummit
+	addContractProgress(profile, "summit", 1)
+	syncProgressionStats(player, profile)
 	updateStats(player, profile)
 	saveProfile(player)
 
@@ -5317,6 +5755,24 @@ PickaxeActionEvent.OnServerEvent:Connect(function(player, action, tierIndex)
 	handlePickaxeAction(player, action, tierIndex)
 end)
 
+ProgressionActionEvent.OnServerEvent:Connect(function(player, action, arg)
+	local profile = profiles[player]
+	if not profile then
+		return
+	end
+	if action == "sync" then
+		pushProgression(player, profile)
+	elseif action == "claim_daily" then
+		claimDaily(player, profile)
+	elseif action == "claim_pass" then
+		claimPassTier(player, profile, arg)
+	elseif action == "claim_pass_all" then
+		claimAllPass(player, profile)
+	elseif action == "claim_quest" then
+		claimContract(player, profile, arg)
+	end
+end)
+
 -- ===========================================================================
 -- Player lifecycle
 -- ===========================================================================
@@ -5412,6 +5868,7 @@ local function onPlayerAdded(player)
 	summits.Parent = leaderstats
 
 	updateStats(player, profile)
+	pushProgression(player, profile)
 
 	player.CharacterAdded:Connect(function(character)
 		onCharacterAdded(player, character)
