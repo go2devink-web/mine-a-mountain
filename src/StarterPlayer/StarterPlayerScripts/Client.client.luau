@@ -117,6 +117,78 @@ local function addTextConstraint(label, maxSize, minSize)
 	}, label)
 end
 
+-- A vertical gradient background drawn by a child frame, so the panel's own
+-- background stays flat and none of its text inherits the gradient.
+local function addPanelGradient(panel, radius)
+	local base = panel.BackgroundColor3
+	local transparency = panel.BackgroundTransparency
+	panel.BackgroundTransparency = 1
+	local fill = new("Frame", {
+		Name = "Gradient",
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundColor3 = base,
+		BackgroundTransparency = transparency,
+		BorderSizePixel = 0,
+	}, panel)
+	addCorner(fill, radius)
+	new("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, base:Lerp(COLORS.white, 0.08)),
+			ColorSequenceKeypoint.new(0.55, base),
+			ColorSequenceKeypoint.new(1, base:Lerp(Color3.new(0, 0, 0), 0.2)),
+		}),
+		Rotation = 90,
+	}, fill)
+	return fill
+end
+
+-- Hover / press scale feedback for a button.
+local function addPressFeedback(button, hoverScale)
+	local scale = new("UIScale", { Scale = 1 }, button)
+	local hover = hoverScale or 1.04
+	local function tweenTo(goal, duration)
+		TweenService
+			:Create(scale, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = goal })
+			:Play()
+	end
+	button.MouseEnter:Connect(function()
+		tweenTo(hover, 0.12)
+	end)
+	button.MouseLeave:Connect(function()
+		tweenTo(1, 0.16)
+	end)
+	button.MouseButton1Down:Connect(function()
+		tweenTo(0.95, 0.08)
+	end)
+	button.MouseButton1Up:Connect(function()
+		tweenTo(hover, 0.12)
+	end)
+	return scale
+end
+
+-- Smoothly animates a bar fill instead of snapping it.
+local barTweens = {}
+local function tweenBar(frame, key, goal, duration)
+	local previous = barTweens[key]
+	if previous then
+		previous:Cancel()
+	end
+	barTweens[key] = TweenService:Create(
+		frame,
+		TweenInfo.new(duration or 0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = goal }
+	)
+	barTweens[key]:Play()
+end
+
+-- A quick "pop" on a label that already owns a UIScale.
+local function pulseScale(scale, peak, duration)
+	scale.Scale = peak or 1.16
+	TweenService
+		:Create(scale, TweenInfo.new(duration or 0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+		:Play()
+end
+
 local function formatNumber(value)
 	local text = tostring(math.floor(math.abs(value or 0)))
 	local formatted = text:reverse():gsub("(%d%d%d)", "%1,"):reverse()
@@ -169,6 +241,33 @@ local hud = new("ScreenGui", {
 	DisplayOrder = 10,
 }, playerGui)
 
+-- Soft dark edges that pull the eye to the middle of the screen.
+do
+	local bands = {
+		{ "VignetteTop", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 84), 90 },
+		{ "VignetteBottom", UDim2.new(0, 0, 1, -84), UDim2.new(1, 0, 0, 84), 270 },
+		{ "VignetteLeft", UDim2.new(0, 0, 0, 0), UDim2.new(0, 120, 1, 0), 0 },
+		{ "VignetteRight", UDim2.new(1, -120, 0, 0), UDim2.new(0, 120, 1, 0), 180 },
+	}
+	for _, band in ipairs(bands) do
+		local frame = new("Frame", {
+			Name = band[1],
+			Position = band[2],
+			Size = band[3],
+			BackgroundColor3 = Color3.new(0, 0, 0),
+			BackgroundTransparency = 0,
+			BorderSizePixel = 0,
+		}, hud)
+		new("UIGradient", {
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.68),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			Rotation = band[4],
+		}, frame)
+	end
+end
+
 -- ===========================================================================
 -- Top-left: wallet / gear panel
 -- ===========================================================================
@@ -183,11 +282,31 @@ local walletPanel = new("Frame", {
 }, hud)
 addCorner(walletPanel, 18)
 addStroke(walletPanel, COLORS.gold, 1.4, 0.55)
+addPanelGradient(walletPanel, 18)
+local walletAccent = new("Frame", {
+	Name = "Accent",
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(0, 1, 0.5, 0),
+	Size = UDim2.new(0, 3, 0.52, 0),
+	BackgroundColor3 = COLORS.gold,
+	BorderSizePixel = 0,
+	ZIndex = 2,
+}, walletPanel)
+addCorner(walletAccent, 2)
+local brandDot = new("Frame", {
+	Name = "BrandDot",
+	Position = UDim2.new(0, 16, 0, 13),
+	Size = UDim2.new(0, 6, 0, 6),
+	BackgroundColor3 = COLORS.gold,
+	BorderSizePixel = 0,
+	ZIndex = 2,
+}, walletPanel)
+addCorner(brandDot, 3)
 
 local brandLabel = new("TextLabel", {
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 16, 0, 8),
-	Size = UDim2.new(1, -86, 0, 14),
+	Position = UDim2.new(0, 26, 0, 8),
+	Size = UDim2.new(1, -96, 0, 14),
 	Font = Enum.Font.GothamBold,
 	TextSize = 11,
 	TextColor3 = COLORS.gold,
@@ -221,6 +340,7 @@ local coinLabel = new("TextLabel", {
 	Text = "$0",
 }, walletPanel)
 addTextConstraint(coinLabel, 28, 14)
+local coinScale = new("UIScale", { Scale = 1 }, coinLabel)
 
 local oreLabel = new("TextLabel", {
 	Name = "Ore",
@@ -251,6 +371,12 @@ local oreBarFill = new("Frame", {
 	BorderSizePixel = 0,
 }, oreBarBg)
 addCorner(oreBarFill, 4)
+new("UIGradient", {
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(60, 180, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(150, 240, 255)),
+	}),
+}, oreBarFill)
 
 local pickLabel = new("TextLabel", {
 	Name = "PickaxeName",
@@ -296,11 +422,31 @@ local progressPanel = new("Frame", {
 }, hud)
 addCorner(progressPanel, 18)
 addStroke(progressPanel, COLORS.white, 1.2, 0.78)
+addPanelGradient(progressPanel, 18)
+local progressAccent = new("Frame", {
+	Name = "Accent",
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(0, 1, 0.5, 0),
+	Size = UDim2.new(0, 3, 0.56, 0),
+	BackgroundColor3 = COLORS.cyan,
+	BorderSizePixel = 0,
+	ZIndex = 2,
+}, progressPanel)
+addCorner(progressAccent, 2)
+local progressDot = new("Frame", {
+	Name = "TitleDot",
+	Position = UDim2.new(0, 16, 0, 14),
+	Size = UDim2.new(0, 6, 0, 6),
+	BackgroundColor3 = COLORS.cyan,
+	BorderSizePixel = 0,
+	ZIndex = 2,
+}, progressPanel)
+addCorner(progressDot, 3)
 
 local progressTitle = new("TextLabel", {
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 16, 0, 9),
-	Size = UDim2.new(1, -118, 0, 16),
+	Position = UDim2.new(0, 26, 0, 9),
+	Size = UDim2.new(1, -128, 0, 16),
 	Font = Enum.Font.GothamBold,
 	TextSize = 11,
 	TextScaled = true,
@@ -386,6 +532,7 @@ local timerPill = new("Frame", {
 }, hud)
 addCorner(timerPill, 16)
 local timerStroke = addStroke(timerPill, COLORS.cyan, 1.5, 0.35)
+addPanelGradient(timerPill, 16)
 
 local timerTitle = new("TextLabel", {
 	Name = "TimerTitle",
@@ -440,6 +587,7 @@ local pickMenuButton = new("TextButton", {
 }, hud)
 addCorner(pickMenuButton, 19)
 addStroke(pickMenuButton, COLORS.gold, 1.5, 0.4)
+addPressFeedback(pickMenuButton)
 
 local helpButton = new("TextButton", {
 	Name = "HelpButton",
@@ -457,6 +605,7 @@ local helpButton = new("TextButton", {
 }, hud)
 addCorner(helpButton, 19)
 addStroke(helpButton, COLORS.gold, 1.5, 0.4)
+addPressFeedback(helpButton)
 
 -- ===========================================================================
 -- Toasts (top centre)
@@ -504,6 +653,7 @@ local function showToast(text, kind)
 	}, toastContainer)
 	addCorner(toast, 12)
 	local toastStroke = addStroke(toast, style.color, 1.5, 1)
+	local toastScale = new("UIScale", { Scale = 0.86 }, toast)
 
 	local dot = new("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
@@ -540,6 +690,7 @@ local function showToast(text, kind)
 
 	local inInfo = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	TweenService:Create(toast, inInfo, { BackgroundTransparency = 0.1 }):Play()
+	TweenService:Create(toastScale, inInfo, { Scale = 1 }):Play()
 	TweenService:Create(toastStroke, inInfo, { Transparency = 0.35 }):Play()
 	TweenService:Create(dot, inInfo, { BackgroundTransparency = 0 }):Play()
 	TweenService:Create(label, inInfo, { TextTransparency = 0 }):Play()
@@ -581,6 +732,17 @@ local bannerFrame = new("Frame", {
 }, hud)
 addCorner(bannerFrame, 22)
 local bannerStroke = addStroke(bannerFrame, COLORS.gold, 2, 1)
+local bannerScale = new("UIScale", { Scale = 1 }, bannerFrame)
+local bannerAccent = new("Frame", {
+	Name = "BannerAccent",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -10),
+	Size = UDim2.new(0.42, 0, 0, 4),
+	BackgroundColor3 = COLORS.gold,
+	BorderSizePixel = 0,
+	BackgroundTransparency = 1,
+}, bannerFrame)
+addCorner(bannerAccent, 2)
 
 local bannerTitle = new("TextLabel", {
 	Name = "BannerTitle",
@@ -622,6 +784,9 @@ local function showBanner(title, subtitle, theme)
 	bannerFrame.BackgroundTransparency = 1
 	bannerStroke.Color = style.color
 	bannerStroke.Transparency = 1
+	bannerAccent.BackgroundColor3 = style.color
+	bannerAccent.BackgroundTransparency = 1
+	bannerScale.Scale = 0.9
 	bannerTitle.Text = title or ""
 	bannerTitle.TextColor3 = style.color
 	bannerTitle.TextTransparency = 1
@@ -631,6 +796,8 @@ local function showBanner(title, subtitle, theme)
 	local inInfo = TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 	TweenService:Create(bannerFrame, inInfo, { BackgroundTransparency = 0.14 }):Play()
 	TweenService:Create(bannerStroke, TweenInfo.new(0.25), { Transparency = 0.15 }):Play()
+	TweenService:Create(bannerAccent, TweenInfo.new(0.25), { BackgroundTransparency = 0 }):Play()
+	TweenService:Create(bannerScale, inInfo, { Scale = 1 }):Play()
 	TweenService:Create(bannerTitle, TweenInfo.new(0.25), { TextTransparency = 0 }):Play()
 	TweenService:Create(bannerSubtitle, TweenInfo.new(0.25), { TextTransparency = 0 }):Play()
 
@@ -643,6 +810,7 @@ local function showBanner(title, subtitle, theme)
 		local outInfo = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		TweenService:Create(bannerFrame, outInfo, { BackgroundTransparency = 1 }):Play()
 		TweenService:Create(bannerStroke, outInfo, { Transparency = 1 }):Play()
+		TweenService:Create(bannerAccent, outInfo, { BackgroundTransparency = 1 }):Play()
 		TweenService:Create(bannerTitle, outInfo, { TextTransparency = 1 }):Play()
 		TweenService:Create(bannerSubtitle, outInfo, { TextTransparency = 1 }):Play()
 		task.wait(0.38)
@@ -668,6 +836,7 @@ local hintPill = new("Frame", {
 }, hud)
 addCorner(hintPill, 19)
 addStroke(hintPill, COLORS.white, 1, 0.85)
+addPanelGradient(hintPill, 19)
 
 local hintLabel = new("TextLabel", {
 	Name = "Hint",
@@ -694,6 +863,7 @@ local targetPanel = new("Frame", {
 }, hud)
 addCorner(targetPanel, 18)
 local targetStroke = addStroke(targetPanel, COLORS.cyan, 1.6, 0.3)
+addPanelGradient(targetPanel, 18)
 
 local targetIcon = new("Frame", {
 	Position = UDim2.new(0, 14, 0, 14),
@@ -773,6 +943,7 @@ local stationPanel = new("Frame", {
 }, hud)
 addCorner(stationPanel, 18)
 local stationStroke = addStroke(stationPanel, COLORS.gold, 1.6, 0.3)
+addPanelGradient(stationPanel, 18)
 
 local stationTitle = new("TextLabel", {
 	Name = "StationTitle",
@@ -837,15 +1008,26 @@ local reticle = new("Frame", {
 	Name = "Reticle",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(0.5, 0, 0.5, 0),
-	Size = UDim2.new(0, 9, 0, 9),
-	BackgroundColor3 = COLORS.white,
-	BackgroundTransparency = 0.35,
+	Size = UDim2.new(0, 14, 0, 14),
+	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	Visible = isTouch,
 	ZIndex = 3,
 }, hud)
-addCorner(reticle, 5)
-addStroke(reticle, COLORS.ink, 2, 0.25)
+addCorner(reticle, 7)
+addStroke(reticle, COLORS.white, 1.6, 0.5)
+local reticleDot = new("Frame", {
+	Name = "Dot",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0, 4, 0, 4),
+	BackgroundColor3 = COLORS.white,
+	BackgroundTransparency = 0.08,
+	BorderSizePixel = 0,
+	ZIndex = 4,
+}, reticle)
+addCorner(reticleDot, 2)
+addStroke(reticleDot, COLORS.ink, 1, 0.35)
 
 local mineButton = new("TextButton", {
 	Name = "MineButton",
@@ -886,7 +1068,7 @@ local modalCard = new("Frame", {
 	Name = "HelpCard",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(0.5, 0, 0.5, 0),
-	Size = UDim2.new(0, 550, 0, 440),
+	Size = UDim2.new(0, 620, 0, 560),
 	BackgroundColor3 = COLORS.panel,
 	BackgroundTransparency = 0.02,
 	BorderSizePixel = 0,
@@ -894,6 +1076,7 @@ local modalCard = new("Frame", {
 }, modalOverlay)
 addCorner(modalCard, 22)
 addStroke(modalCard, COLORS.gold, 1.8, 0.3)
+addPanelGradient(modalCard, 22)
 
 local modalTitle = new("TextLabel", {
 	Name = "ModalTitle",
@@ -921,7 +1104,7 @@ local modalSubtitle = new("TextLabel", {
 local modalBody = new("ScrollingFrame", {
 	Name = "HelpBody",
 	Position = UDim2.new(0, 20, 0, 70),
-	Size = UDim2.new(1, -40, 1, -166),
+	Size = UDim2.new(1, -40, 1, -200),
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	CanvasSize = UDim2.new(0, 0, 0, 0),
@@ -937,9 +1120,21 @@ new("UIListLayout", {
 	Padding = UDim.new(0, 5),
 }, modalBody)
 
+local helpDotColors = {
+	Color3.fromRGB(200, 146, 255),
+	Color3.fromRGB(255, 190, 80),
+	Color3.fromRGB(120, 235, 150),
+	Color3.fromRGB(255, 190, 80),
+	Color3.fromRGB(110, 225, 255),
+	Color3.fromRGB(255, 112, 164),
+}
+
+-- Rows grow with their text and keep a padded card, so long tips never
+-- overlap the next row or the footnote.
 local function addHelpRow(markup, order)
 	local row = new("Frame", {
-		Size = UDim2.new(1, -8, 0, 40),
+		Size = UDim2.new(1, -8, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = COLORS.row,
 		BackgroundTransparency = 0.45,
 		BorderSizePixel = 0,
@@ -947,26 +1142,33 @@ local function addHelpRow(markup, order)
 		ZIndex = 43,
 	}, modalBody)
 	addCorner(row, 10)
-	new("Frame", {
+	new("UIPadding", {
+		PaddingTop = UDim.new(0, 9),
+		PaddingBottom = UDim.new(0, 9),
+		PaddingLeft = UDim.new(0, 14),
+		PaddingRight = UDim.new(0, 14),
+	}, row)
+	local dot = new("Frame", {
 		AnchorPoint = Vector2.new(0, 0),
-		Position = UDim2.new(0, 10, 0, 8),
+		Position = UDim2.new(0, 0, 0, 4),
 		Size = UDim2.new(0, 7, 0, 7),
-		BackgroundColor3 = COLORS.gold,
+		BackgroundColor3 = helpDotColors[order] or COLORS.gold,
 		BorderSizePixel = 0,
 		ZIndex = 44,
 	}, row)
-	addCorner(row, 4)
+	addCorner(dot, 4)
 	local label = new("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.new(0, 25, 0, 3),
-		Size = UDim2.new(1, -35, 0, 34),
+		Position = UDim2.new(0, 16, 0, 0),
+		Size = UDim2.new(1, -16, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
 		Font = Enum.Font.Gotham,
 		TextSize = 13,
 		TextColor3 = COLORS.text,
 		RichText = true,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Top,
 		Text = markup,
 		ZIndex = 44,
 	}, row)
@@ -1007,8 +1209,8 @@ addHelpRow(
 local modalFootnote = new("TextLabel", {
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(0, 1),
-	Position = UDim2.new(0, 20, 1, -92),
-	Size = UDim2.new(1, -40, 0, 30),
+	Position = UDim2.new(0, 20, 1, -80),
+	Size = UDim2.new(1, -40, 0, 44),
 	Font = Enum.Font.Gotham,
 	TextSize = 12,
 	TextColor3 = COLORS.muted,
@@ -1033,6 +1235,7 @@ local modalButton = new("TextButton", {
 }, modalCard)
 addCorner(modalButton, 12)
 addStroke(modalButton, COLORS.white, 1.5, 0.55)
+addPressFeedback(modalButton, 1.03)
 
 -- ===========================================================================
 -- Results overlay (shown when a run ends)
@@ -1061,6 +1264,7 @@ local resultsCard = new("Frame", {
 }, resultsOverlay)
 addCorner(resultsCard, 22)
 local resultsStroke = addStroke(resultsCard, COLORS.gold, 1.8, 0.3)
+addPanelGradient(resultsCard, 22)
 
 local resultsTitle = new("TextLabel", {
 	Name = "ResultsTitle",
@@ -1095,7 +1299,7 @@ addTextConstraint(resultsSubtitle, 12, 8)
 local resultsBody = new("ScrollingFrame", {
 	Name = "ResultsBody",
 	Position = UDim2.new(0, 20, 0, 64),
-	Size = UDim2.new(1, -40, 1, -70),
+	Size = UDim2.new(1, -40, 1, -134),
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	CanvasSize = UDim2.new(0, 0, 0, 0),
@@ -1197,6 +1401,12 @@ local resultsPercentFill = new("Frame", {
 	ZIndex = 51,
 }, resultsPercentBarBg)
 addCorner(resultsPercentFill, 4)
+new("UIGradient", {
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(110, 225, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 235, 150)),
+	}),
+}, resultsPercentFill)
 
 local resultsBreakdown = new("TextLabel", {
 	Name = "ResultsBreakdown",
@@ -1229,6 +1439,7 @@ local resultsButton = new("TextButton", {
 }, resultsCard)
 addCorner(resultsButton, 12)
 addStroke(resultsButton, COLORS.white, 1.5, 0.55)
+addPressFeedback(resultsButton, 1.02)
 addTextConstraint(resultsButton, 15, 11)
 
 -- ===========================================================================
@@ -1258,6 +1469,7 @@ local caseCard = new("Frame", {
 }, caseOverlay)
 addCorner(caseCard, 22)
 addStroke(caseCard, COLORS.purple, 1.8, 0.3)
+addPanelGradient(caseCard, 22)
 
 local caseTitle = new("TextLabel", {
 	Name = "CaseTitle",
@@ -1303,6 +1515,7 @@ local caseCloseButton = new("TextButton", {
 	ZIndex = 46,
 }, caseCard)
 addCorner(caseCloseButton, 17)
+addPressFeedback(caseCloseButton)
 
 local caseSubtitle = new("TextLabel", {
 	BackgroundTransparency = 1,
@@ -1415,6 +1628,7 @@ local caseRollButton = new("TextButton", {
 }, caseBody)
 addCorner(caseRollButton, 12)
 addStroke(caseRollButton, COLORS.white, 1.5, 0.55)
+addPressFeedback(caseRollButton, 1.03)
 addTextConstraint(caseRollButton, 16, 12)
 
 local caseResultBanner = new("Frame", {
@@ -1563,7 +1777,7 @@ local pickMenuCard = new("Frame", {
 	Name = "PickaxeCard",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(0.5, 0, 0.5, 0),
-	Size = UDim2.new(0, 640, 0, 560),
+	Size = UDim2.new(0, 640, 0, 600),
 	BackgroundColor3 = COLORS.panel,
 	BackgroundTransparency = 0.02,
 	BorderSizePixel = 0,
@@ -1571,6 +1785,7 @@ local pickMenuCard = new("Frame", {
 }, pickMenuOverlay)
 addCorner(pickMenuCard, 22)
 addStroke(pickMenuCard, COLORS.gold, 1.8, 0.3)
+addPanelGradient(pickMenuCard, 22)
 
 local pickMenuTitle = new("TextLabel", {
 	Name = "PickaxeTitle",
@@ -1616,6 +1831,7 @@ local pickMenuCloseButton = new("TextButton", {
 	ZIndex = 44,
 }, pickMenuCard)
 addCorner(pickMenuCloseButton, 17)
+addPressFeedback(pickMenuCloseButton)
 
 local pickMenuSubtitle = new("TextLabel", {
 	BackgroundTransparency = 1,
@@ -1634,7 +1850,7 @@ addTextConstraint(pickMenuSubtitle, 12, 8)
 local pickMenuBody = new("ScrollingFrame", {
 	Name = "PickaxeBody",
 	Position = UDim2.new(0, 20, 0, 64),
-	Size = UDim2.new(1, -40, 1, -82),
+	Size = UDim2.new(1, -40, 1, -108),
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	CanvasSize = UDim2.new(0, 0, 0, 0),
@@ -1866,14 +2082,27 @@ for orderIndex, key in ipairs(Shared.PowerToolOrder) do
 	powerToolRows[key] = rowRef
 end
 
+local pickMenuRule = new("Frame", {
+	Name = "FooterRule",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 1, -40),
+	Size = UDim2.new(1, -40, 0, 1),
+	BackgroundColor3 = COLORS.white,
+	BackgroundTransparency = 0.86,
+	BorderSizePixel = 0,
+	ZIndex = 44,
+}, pickMenuCard)
+
 local pickMenuFooter = new("TextLabel", {
+	Name = "PickaxeFooter",
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 0, 1, -12),
-	Size = UDim2.new(1, -40, 0, 14),
+	Position = UDim2.new(0.5, 0, 1, -8),
+	Size = UDim2.new(1, -40, 0, 28),
 	Font = Enum.Font.Gotham,
 	TextSize = 11,
 	TextColor3 = COLORS.muted,
+	TextWrapped = true,
 	TextXAlignment = Enum.TextXAlignment.Center,
 	Text = "Grades apply whenever you reach a tier in a run. Power Tools are permanent and sit in your hotbar next to your Pickaxe.",
 	ZIndex = 44,
@@ -1924,12 +2153,12 @@ local function updateLayout()
 
 	bannerFrame.Size = UDim2.new(0, math.min(800, vp.X - 28), 0, 112)
 
-	modalCard.Size = UDim2.new(0, math.min(560, vp.X - 28), 0, math.min(446, vp.Y - 24))
+	modalCard.Size = UDim2.new(0, math.min(620, vp.X - 28), 0, math.min(560, vp.Y - 24))
 	modalTitle.TextSize = vp.X < 620 and 22 or 26
 
-	local cardHeight = math.min(446, vp.Y - 24)
-	modalFootnote.Visible = cardHeight >= 330
-	modalBody.Size = UDim2.new(1, -40, 1, cardHeight >= 330 and -166 or -130)
+	local cardHeight = math.min(560, vp.Y - 24)
+	modalFootnote.Visible = cardHeight >= 420
+	modalBody.Size = UDim2.new(1, -40, 1, cardHeight >= 420 and -200 or -140)
 
 	local resultsHeight = math.min(520, vp.Y - 24)
 	resultsCard.Size = UDim2.new(0, math.min(560, vp.X - 28), 0, resultsHeight)
@@ -1992,6 +2221,92 @@ local function burst(position, color, count, speedMin, speedMax, size, lifeMin, 
 	holder.Parent = fxFolder
 	emitter:Emit(math.min(count, 30))
 	Debris:AddItem(holder, (lifeMax or 0.5) + 0.35)
+end
+
+-- A short point-light flash: the block "lights up" for a moment.
+local function flash(position, color, range, duration)
+	local holder = Instance.new("Part")
+	holder.Name = "FXFlash"
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.Transparency = 1
+	holder.Size = Vector3.new(0.2, 0.2, 0.2)
+	holder.CFrame = CFrame.new(position)
+
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = range
+	light.Brightness = 2.2
+	light.Shadows = false
+	light.Parent = holder
+	holder.Parent = fxFolder
+	TweenService
+		:Create(light, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Brightness = 0 })
+		:Play()
+	Debris:AddItem(holder, duration + 0.1)
+end
+
+-- An expanding neon disc that faces the camera: the "thump" of a break.
+local function shockwave(position, color, maxSize, duration)
+	local camera = workspace.CurrentCamera
+	local look = camera and camera.CFrame.LookVector or Vector3.new(0, 0, -1)
+	local ring = Instance.new("Part")
+	ring.Name = "FXShockwave"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.CastShadow = false
+	ring.Material = Enum.Material.Neon
+	ring.Color = color
+	ring.Transparency = 0.45
+	ring.Size = Vector3.new(0.1, 1.2, 1.2)
+	ring.CFrame = CFrame.lookAt(position, position + look) * CFrame.Angles(0, math.rad(90), 0)
+	ring.Parent = fxFolder
+	TweenService:Create(
+		ring,
+		TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(0.1, maxSize, maxSize), Transparency = 1 }
+	):Play()
+	Debris:AddItem(ring, duration + 0.1)
+end
+
+-- A soft dust cloud for plain stone, dirt and coal.
+local function dustPuff(position, color)
+	local holder = Instance.new("Part")
+	holder.Name = "FXDust"
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.Transparency = 1
+	holder.Size = Vector3.new(0.2, 0.2, 0.2)
+	holder.CFrame = CFrame.new(position)
+
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Rate = 0
+	emitter.Lifetime = NumberRange.new(0.5, 0.95)
+	emitter.Speed = NumberRange.new(2, 5)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Acceleration = Vector3.new(0, 1.4, 0)
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.0),
+		NumberSequenceKeypoint.new(1, 2.6),
+	})
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.5),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Color = ColorSequence.new(color:Lerp(Color3.fromRGB(214, 214, 220), 0.55))
+	emitter.LightEmission = 0
+	emitter.LightInfluence = 0.8
+	emitter.Parent = holder
+	holder.Parent = fxFolder
+	emitter:Emit(6)
+	Debris:AddItem(holder, 1.4)
 end
 
 local function smokeBurst(position)
@@ -2098,6 +2413,11 @@ local function floatingText(position, text, color, textSize, riseHeight)
 	label.Text = text
 	label.Parent = gui
 
+	local pop = Instance.new("UIScale")
+	pop.Scale = 0.6
+	pop.Parent = label
+	TweenService:Create(pop, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
 	TweenService:Create(
 		gui,
 		TweenInfo.new(1.0, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
@@ -2128,6 +2448,7 @@ local function handleFX(data)
 		local color = def and def.Accent or COLORS.white
 		if typeof(data.Position) == "Vector3" then
 			burst(data.Position, color, 8, 7, 13, 0.32, 0.18, 0.35)
+			flash(data.Position, color, 6, 0.1)
 		end
 		local pitch = 0.88 + math.random() * 0.25
 		if data.Ore == "Stone" or data.Ore == "Dirt" then
@@ -2146,6 +2467,13 @@ local function handleFX(data)
 			or (def and def.Color or Color3.fromRGB(140, 140, 150))
 		local accent = def and def.Accent or COLORS.white
 		burst(center, accent, 24, 10, 22, 0.42, 0.3, 0.6)
+		flash(center, accent, 11, 0.18)
+		shockwave(center, accent, data.Ore == "Heart" and 16 or 8.5, 0.34)
+		if data.Ore == "Stone" or data.Ore == "Dirt" or data.Ore == "Coal" then
+			dustPuff(center, baseColor)
+		else
+			burst(center, COLORS.white, 8, 12, 24, 0.22, 0.2, 0.45)
+		end
 		spawnChips(center, baseColor, data.Ore, data.Ore == "Heart" and 16 or 8)
 		floatingText(
 			center + Vector3.new(0, 2.6, 0),
@@ -2166,24 +2494,30 @@ local function handleFX(data)
 		if typeof(position) == "Vector3" then
 			floatingText(position, "+" .. formatNumber(data.Amount or 0) .. " Coins", COLORS.green, 22, 4)
 			burst(position, COLORS.gold, 14, 6, 12, 0.3, 0.35, 0.7)
+			flash(position, COLORS.gold, 9, 0.2)
 		end
 		playSound(SOUND_COIN, 0.45, 1)
 	elseif kind == "Upgrade" then
 		local color = typeof(data.Color) == "Color3" and data.Color or COLORS.gold
 		if typeof(data.Position) == "Vector3" then
 			burst(data.Position, color, 24, 10, 20, 0.4, 0.35, 0.75)
+			shockwave(data.Position, color, 9, 0.4)
 		end
 	elseif kind == "HeartBurst" then
 		local position = data.Position
 		if typeof(position) == "Vector3" then
 			burst(position, COLORS.pink, 28, 14, 28, 0.58, 0.5, 0.95)
 			burst(position, COLORS.gold, 24, 10, 22, 0.46, 0.5, 0.95)
+			shockwave(position, COLORS.pink, 22, 0.6)
+			flash(position, COLORS.pink, 24, 0.5)
 		end
 	elseif kind == "SummitBurst" then
 		local position = data.Position
 		if typeof(position) == "Vector3" then
 			burst(position, COLORS.gold, 26, 14, 26, 0.52, 0.5, 0.95)
 			burst(position, COLORS.cyan, 20, 10, 20, 0.44, 0.5, 0.95)
+			shockwave(position, COLORS.gold, 18, 0.55)
+			flash(position, COLORS.gold, 20, 0.4)
 		end
 	elseif kind == "Smelt" then
 		if typeof(data.Position) == "Vector3" then
@@ -2194,6 +2528,7 @@ local function handleFX(data)
 		local color = typeof(data.Color) == "Color3" and data.Color or COLORS.gold
 		if typeof(data.Position) == "Vector3" then
 			burst(data.Position, color, 28, 12, 24, 0.5, 0.45, 0.85)
+			shockwave(data.Position, color, 12, 0.45)
 		end
 	elseif kind == "Banner" then
 		showBanner(data.Title, data.Subtitle, data.Theme)
@@ -2376,12 +2711,13 @@ local function refreshTopHud()
 		coinLabel.Text = "$" .. formatNumber(shown)
 		walletKindLabel.Text = kind
 		walletKindLabel.TextColor3 = showCoins and COLORS.green or COLORS.gold
+		pulseScale(coinScale, 1.14, 0.24)
 	end
 	if hudCache.ore ~= ore or hudCache.capacity ~= capacity then
 		hudCache.ore = ore
 		hudCache.capacity = capacity
 		oreLabel.Text = string.format("ORE %d / %d", ore, capacity)
-		oreBarFill.Size = UDim2.new(capacity > 0 and math.clamp(ore / capacity, 0, 1) or 0, 0, 1, 0)
+		tweenBar(oreBarFill, "ore", UDim2.new(capacity > 0 and math.clamp(ore / capacity, 0, 1) or 0, 0, 1, 0), 0.18)
 	end
 	if hudCache.pick ~= pickTier or hudCache.pickGrade ~= pickGrade or hudCache.heldName ~= heldName then
 		hudCache.pick = pickTier
@@ -2406,7 +2742,7 @@ local function refreshTopHud()
 		hudCache.blocksLeft = blocksLeft
 		hudCache.blocksTotal = blocksTotal
 		local frac = blocksTotal > 0 and math.clamp(1 - blocksLeft / blocksTotal, 0, 1) or 0
-		progressBarFill.Size = UDim2.new(frac, 0, 1, 0)
+		tweenBar(progressBarFill, "progress", UDim2.new(frac, 0, 1, 0), 0.35)
 		progressPercent.Text = string.format("%d%%", math.floor(frac * 100 + 0.5))
 		blocksLeftLabel.Text = formatNumber(blocksLeft) .. " blocks left"
 	end
@@ -2675,7 +3011,7 @@ local function updateTargetPanel(block)
 		targetMeta.Text = string.format("Sells for $%s", formatNumber(def.Value))
 		targetHpLabel.Text = string.format("HP %d / %d", math.max(0, math.floor(hp + 0.5)), maxHp)
 		targetHpFill.BackgroundColor3 = panelColor
-		targetHpFill.Size = UDim2.new(math.clamp(hp / maxHp, 0, 1), 0, 1, 0)
+		tweenBar(targetHpFill, "targetHp", UDim2.new(math.clamp(hp / maxHp, 0, 1), 0, 1, 0), 0.12)
 		highlight.FillColor = iconColor
 		highlight.OutlineColor = panelColor
 	end
@@ -2998,7 +3334,7 @@ RunResultsEvent.OnClientEvent:Connect(function(data)
 	resultsCash.Text = "+$" .. formatNumber(data.Cash or 0)
 	local percent = math.clamp(tonumber(data.Percent) or 0, 0, 100)
 	resultsPercent.Text = string.format("%.1f%%", percent)
-	resultsPercentFill.Size = UDim2.new(percent / 100, 0, 1, 0)
+	tweenBar(resultsPercentFill, "results", UDim2.new(percent / 100, 0, 1, 0), 0.7)
 
 	local lines = {}
 	table.insert(lines, string.format("Coins earned in the mountain: %s", formatNumber(data.CoinsEarned or 0)))
@@ -3092,6 +3428,11 @@ RunService.RenderStepped:Connect(function(deltaTime)
 		targetBlock, hitPos = findTarget(character, useCenterAim)
 	end
 	updateTargetPanel(targetBlock)
+	if targetBlock then
+		local beat = math.sin(os.clock() * 7)
+		highlight.OutlineTransparency = 0.12 + 0.12 * beat
+		highlight.FillTransparency = 0.74 + 0.07 * beat
+	end
 
 	-- Bottom-centre messaging: target info wins, then camp station info, then hint.
 	local hintText = nil

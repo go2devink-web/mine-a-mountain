@@ -4,7 +4,7 @@ A complete, self-contained Roblox mining game: **meet in the lobby, roll the Mys
 
 Zero external assets. Every block, tree, cloud, building, lobby crate, pickaxe, particle and pixel of HUD is built from Luau code at run time.
 
-![status](https://img.shields.io/badge/status-playable%20v4-ffbe50)
+![status](https://img.shields.io/badge/status-playable%20v5-ffbe50)
 ![engine](https://img.shields.io/badge/engine-Roblox-6ee1ff)
 ![players](https://img.shields.io/badge/players-1%2B%20co--op-78eb96)
 
@@ -411,6 +411,17 @@ Mountain shape and ore odds live in `generateMountain` / `rollOre` in `Main.serv
 
 ---
 
+## Visual pass (v5)
+
+No gameplay numbers changed in v5 - this pass was lighting, atmosphere, models, effects and HUD polish:
+
+- **Lighting and sky:** warmer low sun with soft shadows, layered atmosphere haze, richer blue-purple sky gradient, glowing clouds, stars and far mountain silhouettes around the valley.
+- **Mountain and valley:** snow-capped summit, altitude rock colour bands, darker dirt near the surface, grassy valley floor with a stream, boulders, scattered rocks, pine and blossom trees, hills that ring the arena and hide the invisible walls.
+- **Arena camp and lobby:** rebuilt Smelter (chimney smoke, fire glow, glowing sell grate), Forge (anvil, glowing coals, tool rack), Backpack Tent (striped canvas, lantern, crates), Boots Stand (sign, shelves of boots), campfire with stone ring, wooden trail with lantern posts, and a decorated lobby plaza with banners, lamps, crates and a summit viewing platform.
+- **Tools:** pickaxes now have a pommel, wrapped grip, socket, head cap and swing trail; the Excavator has hazard stripes, exhaust, teeth and a bucket trail; the Drill has a side handle, battery, vents and a neon bit trail.
+- **Block-breaking effects:** light flashes, neon shockwave rings, dust puffs for Stone/Dirt/Coal, extra ore shards, popping floating numbers, extra bursts and flashes on rare ore, the Heart, summit, upgrades, case rolls and sales.
+- **HUD:** gradient panels and cards, hover/press scale feedback on buttons, smoothly animated bars, coin pop, toast/banner pop-in, soft dark screen vignette, a ring reticle with a center dot on touch, auto-sizing help rows, a footnote rule on the Workshop card and tidier Results/Workshop layout.
+
 ## Verification
 
 Roblox Studio was not opened while building this update, so verification used local tools plus an offline mock of Roblox running the real `Shared`, server and client scripts together:
@@ -441,13 +452,13 @@ Roblox Studio was not opened while building this update, so verification used lo
   - Case circle originally sat in the spawn-to-pads path; moved right. Lobby lanterns floated off the plaza; moved inward.
   - Forge/Pickaxe Workshop split reworked mid-build to match the requested economy: permanent grades use lobby Cash, temporary Forge tiers use mountain Coins, and every run banks unspent Coins at Results.
 
-**Not yet done:** a visual playtest inside real Roblox Studio. Physics, camera feel, pickaxe grip angle and extra grade parts, Excavator/Drill grip and model scale, hotbar switching, Workshop/Case UI spacing (including the new Power Tool cards), the 22k-part mountain's load time and frame rate on real devices all need one F5 pass before publishing to Roblox.
+**Not yet done:** a visual playtest inside real Roblox Studio. Physics, camera feel, pickaxe grip angle and extra grade parts, Excavator/Drill grip and model scale, hotbar switching, Workshop/Case UI spacing (including the new Power Tool cards), HUD readability over the new lighting, the 22k-part mountain's load time and frame rate on real devices all need one F5 pass before publishing to Roblox. Offline preview renders (`renders\*.png` in the test workspace) approximate the look; they are not a Studio screenshot.
 
 ---
 
 ## Status & next steps
 
-**Status:** playable v4 (2026-12-24). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools (stronger than the best pickaxe), height/depth hardness, 4-hit Wooden Stone and smelting smoke are complete; not yet published to Roblox or visually playtested in Studio.
+**Status:** playable v5 (2026-12-24). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools, height/depth hardness, 4-hit Wooden Stone, smelting smoke and a full visual/HUD/FX pass are complete; not yet published to Roblox or visually playtested in Studio.
 
 **Suggested next steps:**
 1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5, and test the full loop: mine with Wooden, sell for Coins, buy temporary Stone at the Forge, see Results bank leftover Coins as Cash, then upgrade Wooden/Stone at the lobby Workshop and replay.

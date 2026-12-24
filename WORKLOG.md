@@ -241,3 +241,25 @@
 2. Feel the prices ($20,000 / $25,000 Cash) against real run income and tune `PowerTools` in `Shared.luau` if needed.
 3. Check the Workshop overlay spacing/scroll with the two extra cards on desktop and phone, and the 22,000-part mountain load/frame rate.
 4. Publish the place to Roblox and record the live link.
+
+## 2026-12-24 (v5) - Visual pass: lighting, valley, detailed camp/lobby, tool models, FX and HUD polish
+
+- `Main.server.luau` world:
+  - Lighting/atmosphere rebuilt: warm low sun, soft shadow settings, atmosphere haze, richer sky gradient, stars, drifting glowing clouds, far mountain silhouettes.
+  - Scenery: valley floor, stream, boulders, grass tufts, pine/blossom trees, rock clusters, surrounding hills (outside the arena/lobby walkable space so walls stay invisible).
+  - Mountain: snow caps on upper layers, rock banding by altitude, darker damp dirt at the surface, cosmetic-only variation with a separate RNG (`visRng = Random.new(seed + 9173)`) so ore odds are untouched.
+  - Camp/forge/smelter/backpack tent/boots stand/campfire/lantern trail/lobby rebuilt with extra detail; new `beamBetween` helper for beams/ropes/poles.
+- Tools: pickaxe and power tool models detailed (pommel, grip wraps, socket, cap, rounded tips, swing trails; Excavator hazard stripes/exhaust/teeth/bucket trail; Drill side handle/battery/vents/bit trail).
+- `Client.client.luau`:
+  - HUD polish helpers: `addPanelGradient`, `addPressFeedback`, `tweenBar`, `pulseScale`; gradient backgrounds and accents on panels/cards, animated bars, coin pop, toast/banner intro scale, vignette bands.
+  - FX upgrades: `flash`, `shockwave`, `dustPuff`; extra bursts/flash/shockwave on rare ore, Heart, summit, upgrades and sales; pop-in floating text; pulsing target highlight.
+  - HUD layout fixes: help rows auto-size (`AutomaticSize` + `UIPadding`), bigger Help card (620x560), Results body leaves room for the button, Workshop footer wraps above a rule (640x600), touch reticle is a ring with center dot.
+- Offline preview tooling (test workspace, not committed): `dump_hud.luau` + `render_hud.py` render 10 HUD states (help, lobby, workshop, case, results, mining, phone variants) from the real scripts through the mock harness.
+- Docs: README v5 visual section, regenerated `MineAMountain.rbxlx` (284 KB) and verified with `rojo build`.
+
+**Verified:** `stylua --check` clean, `luau-compile` exit 0 for all scripts, API dump check clean, place rebuild verified; offline mock **496 desktop + 65 mobile = 561 checks** passing. Real Roblox Studio look/feel still unverified (not opened).
+
+**Published:** https://github.com/go2devink-web/mine-a-mountain (v5 push to `main`).
+
+**Next:** retention update (tuned for roughly 30-60 minutes of progression, not hours): Miner Pass track, daily streak rewards, daily contracts and a little more visual celebration.
+

@@ -600,6 +600,41 @@ local function attachPickaxePart(tool, handle, name, size, shape, material, colo
 	return part
 end
 
+-- A soft ribbon between two points on a tool. It only shows while the tool
+-- moves, so every swing leaves a short coloured swoosh behind the head.
+local function addToolTrail(tool, partA, offsetA, partB, offsetB, color, lifetime)
+	local attachA = Instance.new("Attachment")
+	attachA.Name = "TrailA"
+	attachA.Position = offsetA
+	attachA.Parent = partA
+	local attachB = Instance.new("Attachment")
+	attachB.Name = "TrailB"
+	attachB.Position = offsetB
+	attachB.Parent = partB
+
+	local trail = Instance.new("Trail")
+	trail.Name = "SwingTrail"
+	trail.Attachment0 = attachA
+	trail.Attachment1 = attachB
+	trail.Lifetime = lifetime or 0.16
+	trail.MinLength = 0.05
+	trail.MaxLength = 7
+	trail.FaceCamera = true
+	trail.LightEmission = 0.7
+	trail.LightInfluence = 0.2
+	trail.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.35))
+	trail.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.3),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	trail.WidthScale = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(1, 0.1),
+	})
+	trail.Parent = tool
+	return trail
+end
+
 local function makePickaxe(tierIndex, gradeIndex)
 	tierIndex = tierIndex or 1
 	gradeIndex = gradeIndex or 1
@@ -733,6 +768,73 @@ local function makePickaxe(tierIndex, gradeIndex)
 			CFrame.new(0, -0.25, 0)
 		)
 	end
+
+	-- Shared detailing: pommel, grip wraps, head socket, top cap, rounded
+	-- pick points and a swing trail that follows the head.
+	local darkWrap = Color3.fromRGB(58, 44, 36)
+	attachPickaxePart(
+		tool,
+		handle,
+		"Pommel",
+		Vector3.new(0.24, 0.6, 0.6),
+		Enum.PartType.Cylinder,
+		Enum.Material.Metal,
+		visual.BandColor,
+		CFrame.new(0, -1.78, 0) * CFrame.Angles(0, 0, math.rad(90))
+	)
+	for index, wrapY in ipairs({ -1.25, -0.95 }) do
+		attachPickaxePart(
+			tool,
+			handle,
+			"GripWrap" .. index,
+			Vector3.new(0.47, 0.14, 0.47),
+			nil,
+			Enum.Material.Fabric,
+			darkWrap,
+			CFrame.new(0, wrapY, 0)
+		)
+	end
+	attachPickaxePart(
+		tool,
+		handle,
+		"HeadSocket",
+		Vector3.new(0.5, 0.74, 0.74),
+		Enum.PartType.Cylinder,
+		visual.HandleMaterial,
+		visual.HandleColor:Lerp(Color3.new(0, 0, 0), 0.25),
+		CFrame.new(0, 0.72, 0) * CFrame.Angles(0, 0, math.rad(90))
+	)
+	attachPickaxePart(
+		tool,
+		handle,
+		"TopCap",
+		Vector3.new(0.48, 0.16, 0.48),
+		nil,
+		Enum.Material.Metal,
+		visual.BandColor,
+		CFrame.new(0, 1.52, 0)
+	)
+	local leftPoint = attachPickaxePart(
+		tool,
+		handle,
+		"HeadLeftPoint",
+		Vector3.new(0.95, 0.5, 0.5),
+		Enum.PartType.Ball,
+		visual.HeadMaterial,
+		visual.HeadColor,
+		CFrame.new(-1.05, -0.3, 0) * CFrame.Angles(0, 0, math.rad(35)) * CFrame.new(-0.85, 0, 0)
+	)
+	local rightPoint = attachPickaxePart(
+		tool,
+		handle,
+		"HeadRightPoint",
+		Vector3.new(0.95, 0.5, 0.5),
+		Enum.PartType.Ball,
+		visual.HeadMaterial,
+		visual.HeadColor,
+		CFrame.new(1.05, -0.3, 0) * CFrame.Angles(0, 0, math.rad(-35)) * CFrame.new(0.85, 0, 0)
+	)
+	addToolTrail(tool, leftPoint, Vector3.new(0, 0, 0), rightPoint, Vector3.new(0, 0, 0), visual.HeadColor)
 
 	return tool
 end
@@ -947,6 +1049,97 @@ local function makePowerTool(key)
 		light.Brightness = 1.2
 		light.Shadows = false
 		light.Parent = lightPart
+	end
+
+	if key == "Excavator" then
+		-- Tracked base, hazard stripes, an exhaust stack and steel bucket teeth.
+		for _, side in ipairs({ -1, 1 }) do
+			attachPickaxePart(
+				tool,
+				handle,
+				"ExTrack",
+				Vector3.new(0.5, 0.5, 2.6),
+				nil,
+				Enum.Material.Slate,
+				Color3.fromRGB(40, 42, 52),
+				CFrame.new(side * 0.95, 0.55, 0)
+			)
+			attachPickaxePart(
+				tool,
+				handle,
+				"ExHazard",
+				Vector3.new(0.08, 0.26, 1.2),
+				nil,
+				Enum.Material.SmoothPlastic,
+				Color3.fromRGB(30, 30, 36),
+				CFrame.new(side * 0.77, 1.15, 0)
+			)
+		end
+		attachPickaxePart(
+			tool,
+			handle,
+			"ExExhaust",
+			Vector3.new(0.9, 0.3, 0.3),
+			Enum.PartType.Cylinder,
+			Enum.Material.Metal,
+			Color3.fromRGB(52, 54, 66),
+			CFrame.new(0.62, 2.0, -0.35) * CFrame.Angles(0, 0, math.rad(90))
+		)
+		for tooth = -1, 1 do
+			attachPickaxePart(
+				tool,
+				handle,
+				"ExTooth",
+				Vector3.new(0.3, 0.2, 0.5),
+				nil,
+				Enum.Material.Metal,
+				Color3.fromRGB(220, 224, 232),
+				CFrame.new(tooth * 0.8, 0.36, -3.2)
+			)
+		end
+		local lip = tool:FindFirstChild("ExBucketLip")
+		if lip then
+			addToolTrail(tool, lip, Vector3.new(-1.1, 0, 0), lip, Vector3.new(1.1, 0, 0), def.Color, 0.2)
+		end
+	elseif key == "Drill" then
+		-- Side handle, battery pack and cooling vents.
+		attachPickaxePart(
+			tool,
+			handle,
+			"DrillSideHandle",
+			Vector3.new(0.9, 0.26, 0.26),
+			Enum.PartType.Cylinder,
+			Enum.Material.SmoothPlastic,
+			Color3.fromRGB(36, 38, 46),
+			CFrame.new(-0.95, 1.2, -0.35)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"DrillBattery",
+			Vector3.new(0.9, 0.5, 0.7),
+			nil,
+			Enum.Material.SmoothPlastic,
+			Color3.fromRGB(36, 38, 46),
+			CFrame.new(0, -0.95, 0.1)
+		)
+		for vent = 0, 2 do
+			attachPickaxePart(
+				tool,
+				handle,
+				"DrillVent",
+				Vector3.new(1.14, 0.1, 0.5),
+				nil,
+				Enum.Material.SmoothPlastic,
+				Color3.fromRGB(36, 38, 46),
+				CFrame.new(0, 1.0 + vent * 0.2, 0.55)
+			)
+		end
+		local tip = tool:FindFirstChild("DrillTip")
+		local back = tool:FindFirstChild("DrillBack")
+		if tip and back then
+			addToolTrail(tool, tip, Vector3.new(0, 0, 0), back, Vector3.new(0, 0.3, 0), def.Accent, 0.12)
+		end
 	end
 
 	return tool
