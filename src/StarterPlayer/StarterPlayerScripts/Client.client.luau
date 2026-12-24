@@ -2,7 +2,7 @@
 	Mine a Mountain - client
 
 	Owns everything the player sees and touches:
-	  * HUD (coins, backpack, pickaxe, boots, mountain progress, heart status)
+	  * HUD (lobby Cash / mountain Coins, backpack, pickaxe, boots, progress, heart)
 	  * Target highlight + block info panel and the mobile MINE button
 	  * Help card, toasts and big event banners
 	  * Block-breaking particles, debris, floating numbers and sounds
@@ -35,6 +35,8 @@ local CaseResultEvent = remotes:WaitForChild("CaseResult")
 local RunResultsEvent = remotes:WaitForChild("RunResults")
 local ResultsCloseEvent = remotes:WaitForChild("ResultsClose")
 local ReturnToLobbyEvent = remotes:WaitForChild("ReturnToLobby")
+local PickaxeActionEvent = remotes:WaitForChild("PickaxeAction")
+local OpenPickaxeMenuEvent = remotes:WaitForChild("OpenPickaxeMenu")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -185,7 +187,7 @@ addStroke(walletPanel, COLORS.gold, 1.4, 0.55)
 local brandLabel = new("TextLabel", {
 	BackgroundTransparency = 1,
 	Position = UDim2.new(0, 16, 0, 8),
-	Size = UDim2.new(1, -32, 0, 14),
+	Size = UDim2.new(1, -86, 0, 14),
 	Font = Enum.Font.GothamBold,
 	TextSize = 11,
 	TextColor3 = COLORS.gold,
@@ -193,8 +195,21 @@ local brandLabel = new("TextLabel", {
 	Text = "MINE A MOUNTAIN",
 }, walletPanel)
 
+local walletKindLabel = new("TextLabel", {
+	Name = "WalletKind",
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 8),
+	Size = UDim2.new(0, 70, 0, 14),
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "CASH",
+}, walletPanel)
+
 local coinLabel = new("TextLabel", {
-	Name = "Coins",
+	Name = "Cash",
 	BackgroundTransparency = 1,
 	Position = UDim2.new(0, 16, 0, 22),
 	Size = UDim2.new(1, -164, 0, 34),
@@ -408,6 +423,23 @@ local timerSub = new("TextLabel", {
 	Text = "Pick a difficulty pad",
 }, timerPill)
 addTextConstraint(timerSub, 9, 7)
+
+local pickMenuButton = new("TextButton", {
+	Name = "PickaxesButton",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -60, 0, 94),
+	Size = UDim2.new(0, 104, 0, 38),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.08,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextColor3 = COLORS.gold,
+	Text = "PICKAXES",
+}, hud)
+addCorner(pickMenuButton, 19)
+addStroke(pickMenuButton, COLORS.gold, 1.5, 0.4)
 
 local helpButton = new("TextButton", {
 	Name = "HelpButton",
@@ -758,7 +790,7 @@ local stationDetail = new("TextLabel", {
 	Name = "StationDetail",
 	BackgroundTransparency = 1,
 	Position = UDim2.new(0, 16, 0, 21),
-	Size = UDim2.new(1, -150, 0, 22),
+	Size = UDim2.new(1, -166, 0, 22),
 	Font = Enum.Font.GothamBold,
 	TextSize = 16,
 	TextScaled = true,
@@ -773,13 +805,15 @@ local stationCost = new("TextLabel", {
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -16, 0, 20),
-	Size = UDim2.new(0, 110, 0, 24),
+	Size = UDim2.new(0, 128, 0, 24),
 	Font = Enum.Font.GothamBlack,
-	TextSize = 18,
+	TextSize = 15,
+	TextScaled = true,
 	TextColor3 = COLORS.green,
 	TextXAlignment = Enum.TextXAlignment.Right,
-	Text = "$150",
+	Text = "150 Coins",
 }, stationPanel)
+addTextConstraint(stationCost, 15, 9)
 
 local stationStatus = new("TextLabel", {
 	Name = "StationStatus",
@@ -949,24 +983,24 @@ else
 end
 
 addHelpRow(
-	'<font color="#C892FF"><b>LOBBY</b></font>  Step into the glowing circle to roll the Mystery Case, or use a difficulty pad to start a run.',
+	'<font color="#C892FF"><b>LOBBY</b></font>  Step into the glowing circle on the right to roll the Mystery Case with Cash. Visit the Pickaxe Workshop on the left for permanent grades. Pick a difficulty pad to start.',
 	1
 )
 addHelpRow(mineRowText, 2)
 addHelpRow(
-	'<font color="#78EB96"><b>SELL</b></font>  Walk up to the Ore Smelter at camp. It smokes and sells your ore automatically.',
+	'<font color="#78EB96"><b>SELL</b></font>  Walk up to the Ore Smelter at camp. It smokes and sells your ore for Coins - the money used in the mountain.',
 	3
 )
 addHelpRow(
-	'<font color="#FFBE50"><b>UPGRADE</b></font>  Start with a Wooden Pickaxe (4 hits on low Stone). Stone, Iron, Gold, Crystal and Diamond pickaxes hit harder. Higher and deeper stone is tougher. Backpacks and boots are at camp too.',
+	'<font color="#FFBE50"><b>UPGRADE</b></font>  With Coins in the mountain: Forge temporary tiers (Wooden to Diamond, resets after each run), Backpack Tent and Boots. With Cash in the lobby: Pickaxe Workshop permanently makes any tier Reinforced, then Military Grade. Higher and deeper stone is tougher.',
 	4
 )
 addHelpRow(
-	'<font color="#6EE1FF"><b>TIMER</b></font>  Easy 30:00, Medium 20:00, Hard 15:00. When time runs out, your results show the cash you earned and the % of the mountain you destroyed.',
+	'<font color="#6EE1FF"><b>TIMER</b></font>  Easy 30:00, Medium 20:00, Hard 15:00. At Results, unspent Coins are banked as Cash and you see the Cash you earned plus the % of the mountain destroyed.',
 	5
 )
 addHelpRow(
-	'<font color="#FF70A4"><b>SUMMIT &amp; HEART</b></font>  Climb to the summit flag for +$150. Find the Mountain Heart for $1,500.',
+	'<font color="#FF70A4"><b>SUMMIT &amp; HEART</b></font>  Summit flag +150 Coins. Mountain Heart worth 1,500 Coins - banked as Cash when the run ends.',
 	6
 )
 
@@ -979,7 +1013,7 @@ local modalFootnote = new("TextLabel", {
 	TextSize = 12,
 	TextColor3 = COLORS.muted,
 	TextWrapped = true,
-	Text = "Mystery Case: $150 per roll - Cash, More Cash, A Lot of Cash, Lucky Charm (+25% next run) or Time Boost (+60s next run).",
+	Text = "Coins earned in the mountain become Cash in the lobby at Results. Spend Coins on temporary tiers and camp upgrades, or bank them for permanent Reinforced & Military Grade pickaxes. Case rolls cost $150 Cash.",
 	ZIndex = 42,
 }, modalCard)
 
@@ -1279,7 +1313,7 @@ local caseSubtitle = new("TextLabel", {
 	TextScaled = true,
 	TextColor3 = COLORS.muted,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	Text = "Roll for cash or a boost - $150 per roll",
+	Text = "Roll for Cash or a boost - $150 Cash per roll",
 	ZIndex = 46,
 }, caseCard)
 addTextConstraint(caseSubtitle, 12, 8)
@@ -1511,6 +1545,229 @@ local caseFooter = new("TextLabel", {
 }, caseCard)
 
 -- ===========================================================================
+-- Pickaxe Workshop overlay (permanent grades, paid with lobby Cash)
+-- ===========================================================================
+
+local pickMenuOverlay = new("Frame", {
+	Name = "PickaxeOverlay",
+	Size = UDim2.new(1, 0, 1, 0),
+	BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+	BackgroundTransparency = 0.45,
+	BorderSizePixel = 0,
+	Visible = false,
+	Active = true,
+	ZIndex = 42,
+}, hud)
+
+local pickMenuCard = new("Frame", {
+	Name = "PickaxeCard",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0, 640, 0, 560),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.02,
+	BorderSizePixel = 0,
+	ZIndex = 43,
+}, pickMenuOverlay)
+addCorner(pickMenuCard, 22)
+addStroke(pickMenuCard, COLORS.gold, 1.8, 0.3)
+
+local pickMenuTitle = new("TextLabel", {
+	Name = "PickaxeTitle",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 20, 0, 12),
+	Size = UDim2.new(1, -200, 0, 30),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 26,
+	TextScaled = true,
+	TextColor3 = COLORS.gold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "PICKAXE WORKSHOP",
+	ZIndex = 44,
+}, pickMenuCard)
+addTextConstraint(pickMenuTitle, 26, 16)
+
+local pickMenuCash = new("TextLabel", {
+	Name = "PickaxeCash",
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -58, 0, 15),
+	Size = UDim2.new(0, 150, 0, 26),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 20,
+	TextColor3 = COLORS.gold,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "$0 CASH",
+	ZIndex = 44,
+}, pickMenuCard)
+
+local pickMenuCloseButton = new("TextButton", {
+	Name = "PickaxeCloseButton",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -14, 0, 12),
+	Size = UDim2.new(0, 34, 0, 34),
+	BackgroundColor3 = COLORS.row,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 16,
+	TextColor3 = COLORS.white,
+	Text = "X",
+	ZIndex = 44,
+}, pickMenuCard)
+addCorner(pickMenuCloseButton, 17)
+
+local pickMenuSubtitle = new("TextLabel", {
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 20, 0, 42),
+	Size = UDim2.new(1, -40, 0, 15),
+	Font = Enum.Font.Gotham,
+	TextSize = 12,
+	TextScaled = true,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Permanent grades with lobby Cash. Temporary Wooden-to-Diamond tiers are bought with Coins at the mountain Forge each run.",
+	ZIndex = 44,
+}, pickMenuCard)
+addTextConstraint(pickMenuSubtitle, 12, 8)
+
+local pickMenuBody = new("ScrollingFrame", {
+	Name = "PickaxeBody",
+	Position = UDim2.new(0, 20, 0, 64),
+	Size = UDim2.new(1, -40, 1, -82),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollBarThickness = 3,
+	ScrollBarImageColor3 = COLORS.gold,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	ZIndex = 44,
+}, pickMenuCard)
+new("UIListLayout", {
+	FillDirection = Enum.FillDirection.Vertical,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Padding = UDim.new(0, 8),
+}, pickMenuBody)
+
+local pickMenuRows = {}
+for tierIndex, base in ipairs(Shared.Pickaxes) do
+	local card = new("Frame", {
+		Name = "PickaxeRow" .. tierIndex,
+		Size = UDim2.new(1, -8, 0, 102),
+		BackgroundColor3 = COLORS.row,
+		BackgroundTransparency = 0.35,
+		BorderSizePixel = 0,
+		LayoutOrder = tierIndex,
+		ZIndex = 45,
+		ClipsDescendants = true,
+	}, pickMenuBody)
+	addCorner(card, 12)
+	local accent = new("Frame", {
+		Name = "Accent",
+		Position = UDim2.new(0, 0, 0, 0),
+		Size = UDim2.new(0, 6, 1, 0),
+		BackgroundColor3 = base.HeadColor,
+		BorderSizePixel = 0,
+		ZIndex = 46,
+	}, card)
+	local nameLabel = new("TextLabel", {
+		Name = "Name",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 16, 0, 6),
+		Size = UDim2.new(1, -190, 0, 20),
+		Font = Enum.Font.GothamBold,
+		TextSize = 15,
+		TextScaled = true,
+		TextColor3 = COLORS.white,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 46,
+	}, card)
+	addTextConstraint(nameLabel, 15, 11)
+	local badgeLabel = new("TextLabel", {
+		Name = "Badge",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 8),
+		Size = UDim2.new(0, 156, 0, 16),
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 46,
+	}, card)
+	local statsLabel = new("TextLabel", {
+		Name = "Stats",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 16, 0, 27),
+		Size = UDim2.new(1, -28, 0, 15),
+		Font = Enum.Font.Gotham,
+		TextSize = 12,
+		TextColor3 = COLORS.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 46,
+	}, card)
+	local previewLabel = new("TextLabel", {
+		Name = "Preview",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 16, 0, 43),
+		Size = UDim2.new(1, -28, 0, 14),
+		Font = Enum.Font.Gotham,
+		TextSize = 11,
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 46,
+	}, card)
+	local actionButton = new("TextButton", {
+		Name = "Action",
+		Position = UDim2.new(0, 16, 0, 64),
+		Size = UDim2.new(1, -32, 0, 30),
+		BackgroundColor3 = COLORS.gold,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Font = Enum.Font.GothamBlack,
+		TextSize = 13,
+		TextScaled = true,
+		TextColor3 = COLORS.ink,
+		Text = "REINFORCE - $60 CASH",
+		ZIndex = 46,
+	}, card)
+	addCorner(actionButton, 9)
+	addTextConstraint(actionButton, 13, 9)
+
+	local rowRef = {
+		card = card,
+		accent = accent,
+		nameLabel = nameLabel,
+		badgeLabel = badgeLabel,
+		statsLabel = statsLabel,
+		previewLabel = previewLabel,
+		actionButton = actionButton,
+		actionKind = "none",
+	}
+	actionButton.Activated:Connect(function()
+		if rowRef.actionKind == "upgrade" then
+			PickaxeActionEvent:FireServer("upgrade", tierIndex)
+		end
+	end)
+	pickMenuRows[tierIndex] = rowRef
+end
+
+local pickMenuFooter = new("TextLabel", {
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -12),
+	Size = UDim2.new(1, -40, 0, 14),
+	Font = Enum.Font.Gotham,
+	TextSize = 11,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Center,
+	Text = "Your permanent grade applies whenever you reach that tier in a run. Wooden is always your starting tier.",
+	ZIndex = 44,
+}, pickMenuCard)
+
+-- ===========================================================================
 -- Responsive layout
 -- ===========================================================================
 
@@ -1566,6 +1823,7 @@ local function updateLayout()
 	resultsCard.Size = UDim2.new(0, math.min(560, vp.X - 28), 0, resultsHeight)
 	resultsTitle.TextSize = vp.X < 620 and 24 or 28
 	caseCard.Size = UDim2.new(0, math.min(620, vp.X - 28), 0, math.min(560, vp.Y - 24))
+	pickMenuCard.Size = UDim2.new(0, math.min(640, vp.X - 28), 0, math.min(600, vp.Y - 24))
 end
 
 local function bindLayoutCamera()
@@ -1794,7 +2052,7 @@ local function handleFX(data)
 	elseif kind == "Sell" then
 		local position = data.Position
 		if typeof(position) == "Vector3" then
-			floatingText(position, "+$" .. formatNumber(data.Amount or 0), COLORS.green, 28, 4)
+			floatingText(position, "+" .. formatNumber(data.Amount or 0) .. " Coins", COLORS.green, 22, 4)
 			burst(position, COLORS.gold, 14, 6, 12, 0.3, 0.35, 0.7)
 		end
 		playSound(SOUND_COIN, 0.45, 1)
@@ -1927,17 +2185,19 @@ else
 	equipHintText = "Equip your Pickaxe from the hotbar to mine"
 end
 local fullHintText = "Backpack full! Walk to the Ore Smelter at camp to sell."
-local lobbyHintText = "Step into the glowing circle for the Mystery Case  |  Pick a difficulty pad to start"
+local lobbyHintText = "Mystery Case & Pickaxe Workshop in the lobby  |  Pick a difficulty pad to start"
 
 local lastHintText = ""
 local lastTargetKey = ""
 local lastStationKey = ""
 
 local hudCache = {
-	coins = -1,
+	wallet = -1,
+	walletKind = "",
 	ore = -1,
 	capacity = -1,
 	pick = -1,
+	pickGrade = -1,
 	bagTier = -1,
 	boots = -1,
 	blocksLeft = -1,
@@ -1945,13 +2205,17 @@ local hudCache = {
 	heartFound = nil,
 }
 
-local function getStatsValues()
+-- Returns lobby Cash, mountain Coins and backpack ore count.
+local function getWallet()
 	local stats = player:FindFirstChild("leaderstats")
-	local coins = 0
-	local ore = 0
+	local cash, coins, ore = 0, 0, 0
 	if stats then
+		local cashValue = stats:FindFirstChild("Cash")
 		local coinsValue = stats:FindFirstChild("Coins")
 		local oreValue = stats:FindFirstChild("Ore")
+		if cashValue and cashValue:IsA("IntValue") then
+			cash = cashValue.Value
+		end
 		if coinsValue and coinsValue:IsA("IntValue") then
 			coins = coinsValue.Value
 		end
@@ -1959,20 +2223,28 @@ local function getStatsValues()
 			ore = oreValue.Value
 		end
 	end
-	return coins, ore
+	return cash, coins, ore
 end
 
 local function refreshTopHud()
-	local coins, ore = getStatsValues()
+	local cash, coins, ore = getWallet()
+	local phase = ReplicatedStorage:GetAttribute("Phase") or "Lobby"
+	local showCoins = phase == "Running"
+	local shown = showCoins and coins or cash
+	local kind = showCoins and "COINS" or "CASH"
 	local pickTier = player:GetAttribute("PickTier") or 1
+	local pickGrade = player:GetAttribute("PickGrade") or 1
 	local bagTier = player:GetAttribute("BagTier") or 1
 	local bootsTier = player:GetAttribute("BootsTier") or 1
 	local bagDef = Shared.Backpacks[bagTier] or Shared.Backpacks[1]
 	local capacity = bagDef.Capacity
 
-	if hudCache.coins ~= coins then
-		hudCache.coins = coins
-		coinLabel.Text = "$" .. formatNumber(coins)
+	if hudCache.wallet ~= shown or hudCache.walletKind ~= kind then
+		hudCache.wallet = shown
+		hudCache.walletKind = kind
+		coinLabel.Text = "$" .. formatNumber(shown)
+		walletKindLabel.Text = kind
+		walletKindLabel.TextColor3 = showCoins and COLORS.green or COLORS.gold
 	end
 	if hudCache.ore ~= ore or hudCache.capacity ~= capacity then
 		hudCache.ore = ore
@@ -1980,10 +2252,10 @@ local function refreshTopHud()
 		oreLabel.Text = string.format("ORE %d / %d", ore, capacity)
 		oreBarFill.Size = UDim2.new(capacity > 0 and math.clamp(ore / capacity, 0, 1) or 0, 0, 1, 0)
 	end
-	if hudCache.pick ~= pickTier then
+	if hudCache.pick ~= pickTier or hudCache.pickGrade ~= pickGrade then
 		hudCache.pick = pickTier
-		local pick = Shared.Pickaxes[pickTier] or Shared.Pickaxes[1]
-		pickLabel.Text = pick.Name
+		hudCache.pickGrade = pickGrade
+		pickLabel.Text = Shared.pickaxeName(pickTier, pickGrade)
 	end
 	if hudCache.bagTier ~= bagTier then
 		hudCache.bagTier = bagTier
@@ -2083,20 +2355,51 @@ local function describeStation(character)
 		return nil
 	end
 	local position = root.Position
-	local coins = getStatsValues()
+	local _, coins = getWallet() -- mountain Coins, used at every camp station
 	local best = nil
 	local bestDistance = math.huge
 
+	local function near(location)
+		local dx = position.X - location.X
+		local dz = position.Z - location.Z
+		return math.sqrt(dx * dx + dz * dz), math.abs(position.Y - location.Y) < 16
+	end
+
+	-- Forge: temporary regular-tier upgrades for this run, paid with Coins.
+	local forgeDistance, forgeNear = near(Shared.Locations.Forge)
+	if forgeNear and forgeDistance <= 12.5 then
+		bestDistance = forgeDistance
+		local pickTier = player:GetAttribute("PickTier") or 1
+		local pickGrade = player:GetAttribute("PickGrade") or 1
+		local nextTier = Shared.Pickaxes[pickTier + 1]
+		if nextTier then
+			local cost = nextTier.Cost
+			local affordable = coins >= cost
+			best = {
+				key = string.format("Forge:%d:%d:%s", pickTier, pickGrade, affordable and "y" or "n"),
+				title = "PICKAXE FORGE",
+				accent = COLORS.gold,
+				detail = Shared.pickaxeName(pickTier, pickGrade),
+				cost = formatNumber(cost) .. " Coins",
+				costColor = affordable and COLORS.green or COLORS.red,
+				status = affordable and string.format("Next: %s - temporary, resets after this run.", nextTier.Name)
+					or string.format("Next: %s - %s Coins short.", nextTier.Name, formatNumber(cost - coins)),
+			}
+		else
+			best = {
+				key = "Forge:max:" .. pickGrade,
+				title = "PICKAXE FORGE",
+				accent = COLORS.gold,
+				detail = Shared.pickaxeName(pickTier, pickGrade),
+				cost = "MAX",
+				costColor = COLORS.muted,
+				status = "Top tier for this run - resets to Wooden (with its permanent grade) after the run.",
+			}
+		end
+	end
+
+	-- Backpack Tent and Boots Stand: permanent upgrades, still paid with run Coins.
 	local upgrades = {
-		{
-			key = "Forge",
-			location = Shared.Locations.Forge,
-			title = "PICKAXE FORGE",
-			accent = COLORS.gold,
-			attr = "PickTier",
-			list = Shared.Pickaxes,
-			radius = 12.5,
-		},
 		{
 			key = "Backpacks",
 			location = Shared.Locations.Backpacks,
@@ -2104,7 +2407,6 @@ local function describeStation(character)
 			accent = COLORS.cyan,
 			attr = "BagTier",
 			list = Shared.Backpacks,
-			radius = 12.5,
 		},
 		{
 			key = "Boots",
@@ -2113,40 +2415,30 @@ local function describeStation(character)
 			accent = COLORS.green,
 			attr = "BootsTier",
 			list = Shared.Boots,
-			radius = 12.5,
 		},
 	}
-
 	for _, station in ipairs(upgrades) do
-		local dx = position.X - station.location.X
-		local dz = position.Z - station.location.Z
-		local distance = math.sqrt(dx * dx + dz * dz)
-		if
-			distance <= station.radius
-			and math.abs(position.Y - station.location.Y) < 16
-			and distance < bestDistance
-		then
+		local distance, closeEnough = near(station.location)
+		if closeEnough and distance <= 12.5 and distance < bestDistance then
 			bestDistance = distance
 			local tier = player:GetAttribute(station.attr) or 1
 			local nextTier = station.list[tier + 1]
 			if nextTier then
 				local affordable = coins >= nextTier.Cost
-				local key = string.format("%s:%d:%s", station.key, tier, affordable and "y" or "n")
 				best = {
-					key = key,
+					key = string.format("%s:%d:%s", station.key, tier, affordable and "y" or "n"),
 					title = station.title,
 					accent = station.accent,
 					detail = "Next: " .. nextTier.Name,
-					cost = "$" .. formatNumber(nextTier.Cost),
+					cost = formatNumber(nextTier.Cost) .. " Coins",
 					costColor = affordable and COLORS.green or COLORS.red,
 					status = affordable and "Affordable - use the station prompt to upgrade."
-						or string.format("Mine more ore - you are $%s short.", formatNumber(nextTier.Cost - coins)),
+						or string.format("Mine more ore - %s Coins short.", formatNumber(nextTier.Cost - coins)),
 				}
 			else
 				local current = station.list[tier] or station.list[1]
-				local key = string.format("%s:%d:max", station.key, tier)
 				best = {
-					key = key,
+					key = string.format("%s:%d:max", station.key, tier),
 					title = station.title,
 					accent = station.accent,
 					detail = current.Name .. " (maxed)",
@@ -2158,13 +2450,10 @@ local function describeStation(character)
 		end
 	end
 
-	-- The Smelter is handled separately because it has no upgrade tiers.
-	local smelter = Shared.Locations.Smelter
-	local dx = position.X - smelter.X
-	local dz = position.Z - smelter.Z
-	local smelterDistance = math.sqrt(dx * dx + dz * dz)
-	if smelterDistance <= 12.5 and math.abs(position.Y - smelter.Y) < 16 and smelterDistance < bestDistance then
-		local _, ore = getStatsValues()
+	-- The Smelter pays Coins for your backpack.
+	local smelterDistance, smelterNear = near(Shared.Locations.Smelter)
+	if smelterNear and smelterDistance <= 12.5 and smelterDistance < bestDistance then
+		local _, _, ore = getWallet()
 		local bagValue = player:GetAttribute("BagValue") or 0
 		if ore > 0 then
 			best = {
@@ -2172,9 +2461,9 @@ local function describeStation(character)
 				title = "ORE SMELTER",
 				accent = COLORS.amber,
 				detail = string.format("Sell %d ore", ore),
-				cost = "+$" .. formatNumber(bagValue),
+				cost = "+" .. formatNumber(bagValue) .. " Coins",
 				costColor = COLORS.green,
-				status = "Step onto the glowing grate to sell automatically.",
+				status = "Step onto the glowing grate to sell for Coins automatically.",
 			}
 		else
 			best = {
@@ -2336,24 +2625,24 @@ local function refreshTimerPill()
 end
 
 local function refreshCaseUI()
-	local coins = getStatsValues()
+	local cash = getWallet()
 	local charms = player:GetAttribute("Charms") or 0
 	local timeBoosts = player:GetAttribute("TimeBoosts") or 0
 	local cost = Shared.Case.RollCost
-	caseCash.Text = "$" .. formatNumber(coins)
+	caseCash.Text = "$" .. formatNumber(cash)
 	caseBoosts.Text = string.format(
-		"Lucky Charms: %d (+%d%% next run)  |  Time Boosts: %d (+%ds next run)",
+		"Lucky Charms: %d (+%d%% Coins each next run)  |  Time Boosts: %d (+%ds next run)",
 		charms,
 		charms * 25,
 		timeBoosts,
 		timeBoosts * 60
 	)
-	if coins >= cost then
-		caseRollButton.Text = string.format("ROLL - $%s", formatNumber(cost))
+	if cash >= cost then
+		caseRollButton.Text = string.format("ROLL - $%s CASH", formatNumber(cost))
 		caseRollButton.BackgroundColor3 = COLORS.gold
 		caseRollButton.TextColor3 = COLORS.ink
 	else
-		caseRollButton.Text = string.format("NEED $%s TO ROLL", formatNumber(cost))
+		caseRollButton.Text = string.format("NEED $%s CASH TO ROLL", formatNumber(cost))
 		caseRollButton.BackgroundColor3 = COLORS.row
 		caseRollButton.TextColor3 = COLORS.muted
 	end
@@ -2363,10 +2652,10 @@ local function attemptCaseRoll()
 	if caseRollBusy then
 		return
 	end
-	local coins = getStatsValues()
+	local cash = getWallet()
 	local cost = Shared.Case.RollCost
-	if coins < cost then
-		showToast(string.format("Need $%d to roll the Mystery Case (you have $%d).", cost, coins), "warn")
+	if cash < cost then
+		showToast(string.format("Need $%d Cash to roll the Mystery Case (you have $%d Cash).", cost, cash), "warn")
 		return
 	end
 	caseRollBusy = true
@@ -2383,6 +2672,7 @@ end)
 
 CaseOpenEvent.OnClientEvent:Connect(function()
 	modalOverlay.Visible = false
+	pickMenuOverlay.Visible = false
 	caseOverlay.Visible = true
 	caseResultBanner.Visible = false
 	caseRollBusy = false
@@ -2406,11 +2696,11 @@ CaseResultEvent.OnClientEvent:Connect(function(data)
 
 	local blurb = data.Blurb or ""
 	if data.Kind == "cash" then
-		blurb = "+$" .. formatNumber(data.Amount or 0) .. " added to your cash!"
+		blurb = "+$" .. formatNumber(data.Amount or 0) .. " Cash added to your lobby wallet!"
 	elseif data.Kind == "charm" then
-		blurb = "Next run: +25% ore cash per charm!"
+		blurb = "Next run: +25% Coins from ore per charm!"
 	elseif data.Kind == "time" then
-		blurb = "Next run: +60 seconds per Time Boost!"
+		blurb = "Next run: +60 seconds per Time Boost when you start a run!"
 	end
 	caseResultSub.Text = blurb
 
@@ -2423,6 +2713,104 @@ CaseResultEvent.OnClientEvent:Connect(function(data)
 	caseRollBusy = false
 end)
 
+-- ===========================================================================
+-- Pickaxe Workshop menu logic (permanent grades bought with lobby Cash)
+-- ===========================================================================
+
+local pickMenuKey = ""
+
+local function refreshPickaxeMenu(force)
+	local cash = getWallet()
+	local parts = { tostring(cash) }
+	for tier = 1, #Shared.Pickaxes do
+		parts[tier + 1] = tostring(player:GetAttribute("Tier" .. tier .. "Grade") or 1)
+	end
+	local key = table.concat(parts, "|")
+	if not force and key == pickMenuKey then
+		return
+	end
+	pickMenuKey = key
+	pickMenuCash.Text = "$" .. formatNumber(cash) .. " CASH"
+
+	for tierIndex, rowRef in ipairs(pickMenuRows) do
+		local grade = player:GetAttribute("Tier" .. tierIndex .. "Grade") or 1
+		local gradeDef = Shared.PickaxeGrades[grade] or Shared.PickaxeGrades[1]
+		local visual = Shared.pickaxeVisual(tierIndex, grade)
+		local damage, cooldown = Shared.pickaxeStats(tierIndex, grade)
+		local hits = math.ceil(4 / damage)
+		local gradeColor = grade >= 3 and Color3.fromRGB(126, 222, 130) or (grade == 2 and COLORS.gold or COLORS.muted)
+
+		rowRef.nameLabel.Text = Shared.pickaxeName(tierIndex, grade)
+		rowRef.nameLabel.TextColor3 = grade >= 3 and Color3.fromRGB(126, 222, 130)
+			or (grade == 2 and COLORS.gold or visual.HeadColor:Lerp(COLORS.white, 0.35))
+		rowRef.accent.BackgroundColor3 = visual.HeadColor
+		rowRef.badgeLabel.Text = string.upper(gradeDef.Name)
+		rowRef.badgeLabel.TextColor3 = gradeColor
+		rowRef.statsLabel.Text = string.format(
+			"Damage %d  |  Swing %.2fs  |  4-HP Stone: %d hit%s",
+			damage,
+			cooldown,
+			hits,
+			hits == 1 and "" or "s"
+		)
+
+		local cost = Shared.pickaxeUpgradeCost(tierIndex, grade)
+		if not cost then
+			rowRef.previewLabel.Text = "Fully upgraded - top grade"
+			rowRef.previewLabel.TextColor3 = COLORS.muted
+			rowRef.actionKind = "none"
+			rowRef.actionButton.Text = "MAXED - MILITARY GRADE"
+			rowRef.actionButton.Active = false
+			rowRef.actionButton.BackgroundColor3 = COLORS.row
+			rowRef.actionButton.TextColor3 = COLORS.muted
+		else
+			local nextGrade = grade + 1
+			local nextName = Shared.pickaxeName(tierIndex, nextGrade)
+			local nextDamage, nextCooldown = Shared.pickaxeStats(tierIndex, nextGrade)
+			local affordable = cash >= cost
+			rowRef.previewLabel.Text =
+				string.format("Next: %s - Damage %d, swing %.2fs", nextName, nextDamage, nextCooldown)
+			rowRef.previewLabel.TextColor3 = affordable and COLORS.green or COLORS.red
+			rowRef.actionKind = "upgrade"
+			rowRef.actionButton.Text = (nextGrade == 2 and "REINFORCE - $" or "MILITARY GRADE - $")
+				.. formatNumber(cost)
+				.. " CASH"
+			rowRef.actionButton.Active = true
+			rowRef.actionButton.BackgroundColor3 = affordable and COLORS.gold or COLORS.row
+			rowRef.actionButton.TextColor3 = affordable and COLORS.ink or COLORS.muted
+		end
+	end
+end
+
+local function openPickaxeMenu()
+	local phase = ReplicatedStorage:GetAttribute("Phase") or "Lobby"
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local inLobby = (phase == "Lobby" or phase == "Results") and root ~= nil and root.Position.Z >= 150
+	if not inLobby then
+		showToast("The Pickaxe Workshop is in the lobby - spend Cash there between runs!", "info")
+		return
+	end
+	pickMenuOverlay.Visible = true
+	modalOverlay.Visible = false
+	caseOverlay.Visible = false
+	refreshPickaxeMenu(true)
+end
+
+pickMenuButton.Activated:Connect(function()
+	if pickMenuOverlay.Visible then
+		pickMenuOverlay.Visible = false
+	else
+		openPickaxeMenu()
+	end
+end)
+pickMenuCloseButton.Activated:Connect(function()
+	pickMenuOverlay.Visible = false
+end)
+OpenPickaxeMenuEvent.OnClientEvent:Connect(function()
+	openPickaxeMenu()
+end)
+
 RunResultsEvent.OnClientEvent:Connect(function(data)
 	if type(data) ~= "table" then
 		return
@@ -2430,12 +2818,13 @@ RunResultsEvent.OnClientEvent:Connect(function(data)
 	resultsVisible = true
 	modalOverlay.Visible = false
 	caseOverlay.Visible = false
+	pickMenuOverlay.Visible = false
 	local cleared = data.Reason == "cleared"
 	resultsTitle.Text = cleared and "MOUNTAIN CLEARED!" or "RUN COMPLETE!"
 	resultsTitle.TextColor3 = cleared and COLORS.green or COLORS.gold
 	resultsStroke.Color = cleared and COLORS.green or COLORS.gold
 	resultsSubtitle.Text = string.format(
-		"%s RUN  -  %s  -  %sx cash",
+		"%s RUN  -  %s  -  %sx Coins",
 		data.Difficulty or "RUN",
 		formatTime(data.Duration or 0),
 		tostring(data.Multiplier or 1)
@@ -2446,20 +2835,28 @@ RunResultsEvent.OnClientEvent:Connect(function(data)
 	resultsPercentFill.Size = UDim2.new(percent / 100, 0, 1, 0)
 
 	local lines = {}
-	table.insert(lines, string.format("Blocks mined by you: %s", formatNumber(data.BlocksMined or 0)))
-	table.insert(lines, string.format("Mountain size: %s blocks", formatNumber(data.BlocksTotal or 0)))
+	table.insert(lines, string.format("Coins earned in the mountain: %s", formatNumber(data.CoinsEarned or 0)))
+	if (data.CoinsSpent or 0) > 0 then
+		table.insert(lines, string.format("Spent on mountain upgrades: -%s Coins", formatNumber(data.CoinsSpent)))
+	end
 	if (data.AutoSold or 0) > 0 then
-		table.insert(lines, string.format("Backpack auto-sold at finish: +$%s", formatNumber(data.AutoSold)))
+		table.insert(lines, string.format("Backpack auto-sold at finish: +%s Coins", formatNumber(data.AutoSold)))
+	end
+	table.insert(lines, string.format("Coins banked as lobby Cash: +$%s", formatNumber(data.CoinsBanked or 0)))
+	if (data.ClearBonus or 0) > 0 then
+		table.insert(lines, string.format("Mountain clear bonus: +$%s Cash", formatNumber(data.ClearBonus)))
 	end
 	if (data.CharmBonus or 0) > 0 then
-		table.insert(lines, string.format("Lucky Charm bonus: +%d%% ore cash", math.floor(data.CharmBonus * 100 + 0.5)))
+		table.insert(
+			lines,
+			string.format("Lucky Charm bonus: +%d%% Coins from ore", math.floor(data.CharmBonus * 100 + 0.5))
+		)
 	end
 	if (data.TimeBonus or 0) > 0 then
 		table.insert(lines, string.format("Time Boost added: +%s", formatTime(data.TimeBonus)))
 	end
-	if (data.ClearBonus or 0) > 0 then
-		table.insert(lines, string.format("Mountain clear bonus: +$%s", formatNumber(data.ClearBonus)))
-	end
+	table.insert(lines, string.format("Blocks mined by you: %s", formatNumber(data.BlocksMined or 0)))
+	table.insert(lines, string.format("Mountain size: %s blocks", formatNumber(data.BlocksTotal or 0)))
 	table.insert(lines, cleared and "Result: 100% cleared - bonus paid!" or "Result: timer ran out.")
 	resultsBreakdown.Text = table.concat(lines, "\n")
 	resultsBreakdown.Size = UDim2.new(1, -8, 0, 26 * #lines + 14)
@@ -2495,11 +2892,17 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	if caseOverlay.Visible then
 		refreshCaseUI()
 	end
+	if pickMenuOverlay.Visible then
+		refreshPickaxeMenu()
+	end
 
 	mineCooldown = math.max(0, mineCooldown - deltaTime)
 
 	local phase = ReplicatedStorage:GetAttribute("Phase") or "Lobby"
 	local running = phase == "Running"
+	if pickMenuOverlay.Visible and not running and phase ~= "Lobby" and phase ~= "Results" then
+		pickMenuOverlay.Visible = false
+	end
 
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -2551,8 +2954,9 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	-- Hold-to-mine: fire at the client's swing rate; the server validates everything.
 	if running and held and targetBlock and hasPickaxe and alive and mineCooldown <= 0 then
 		local tierIndex = player:GetAttribute("PickTier") or 1
-		local tier = Shared.Pickaxes[tierIndex] or Shared.Pickaxes[1]
+		local gradeIndex = player:GetAttribute("PickGrade") or 1
+		local _, cooldown = Shared.pickaxeStats(tierIndex, gradeIndex)
 		MineEvent:FireServer(targetBlock, hitPos)
-		mineCooldown = tier.Cooldown
+		mineCooldown = cooldown
 	end
 end)

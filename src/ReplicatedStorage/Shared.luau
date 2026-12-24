@@ -49,6 +49,7 @@ Shared.Lobby = {
 	Spawn = Vector3.new(0, 4.5, 206),
 	Case = Vector3.new(17, 1, 194), -- off to the right of the spawn-to-pads path
 	CaseRadius = 6.5,
+	Workshop = Vector3.new(-17, 1, 194), -- Pickaxe Workshop, mirrored on the left side
 	Pads = {
 		Easy = Vector3.new(-14, 1, 176),
 		Medium = Vector3.new(0, 1, 172),
@@ -66,7 +67,7 @@ Shared.Difficulties = {
 		Seconds = 1800,
 		Multiplier = 1.0,
 		Color = Color3.fromRGB(120, 235, 150),
-		Blurb = "relaxed dig",
+		Blurb = "1.0x Coins from ore - relaxed dig",
 	},
 	Medium = {
 		Key = "Medium",
@@ -75,7 +76,7 @@ Shared.Difficulties = {
 		Seconds = 1200,
 		Multiplier = 1.25,
 		Color = Color3.fromRGB(255, 190, 80),
-		Blurb = "1.25x cash",
+		Blurb = "1.25x Coins from ore - shorter run",
 	},
 	Hard = {
 		Key = "Hard",
@@ -84,7 +85,7 @@ Shared.Difficulties = {
 		Seconds = 900,
 		Multiplier = 1.6,
 		Color = Color3.fromRGB(255, 108, 118),
-		Blurb = "1.6x cash",
+		Blurb = "1.6x Coins from ore - fast run",
 	},
 }
 
@@ -129,7 +130,7 @@ Shared.Case = {
 			Amount = 1,
 			Weight = 12,
 			Color = Color3.fromRGB(204, 146, 255),
-			Blurb = "Next run: +25% ore cash",
+			Blurb = "Next run: +25% Coins from ore",
 		},
 		{
 			Key = "TimeBoost",
@@ -250,14 +251,15 @@ Shared.Blocks = {
 	},
 }
 
--- Index 1 is the starting tier; each next entry is bought at the Pickaxe Forge.
--- Damage is the only thing that speeds up breaking blocks: Wooden 1, Stone 2,
--- Iron 4, Gold 6, Crystal 9, Diamond 14. Example hit counts: 4-HP low Stone
--- goes 4 -> 2 -> 1 -> 1 -> 1 -> 1; a 23-HP deep Stone goes 23 -> 12 -> 6 -> 4 -> 3 -> 2.
+-- Index 1 is the starting tier. Regular tiers unlock in order; each tier can
+-- then be upgraded on its own to Reinforced and finally Military Grade in the
+-- Pickaxe Workshop menu. Base stats are the Regular grade.
 Shared.Pickaxes = {
 	{
 		Name = "Wooden Pickaxe",
 		Cost = 0,
+		ReinforceCost = 60,
+		MilitaryCost = 180,
 		Damage = 1,
 		Cooldown = 0.42,
 		HeadColor = Color3.fromRGB(176, 124, 74),
@@ -266,6 +268,8 @@ Shared.Pickaxes = {
 	{
 		Name = "Stone Pickaxe",
 		Cost = 100,
+		ReinforceCost = 150,
+		MilitaryCost = 400,
 		Damage = 2,
 		Cooldown = 0.4,
 		HeadColor = Color3.fromRGB(156, 160, 170),
@@ -274,6 +278,8 @@ Shared.Pickaxes = {
 	{
 		Name = "Iron Pickaxe",
 		Cost = 300,
+		ReinforceCost = 450,
+		MilitaryCost = 1100,
 		Damage = 4,
 		Cooldown = 0.36,
 		HeadColor = Color3.fromRGB(200, 206, 218),
@@ -282,6 +288,8 @@ Shared.Pickaxes = {
 	{
 		Name = "Gold Pickaxe",
 		Cost = 750,
+		ReinforceCost = 1100,
+		MilitaryCost = 2500,
 		Damage = 6,
 		Cooldown = 0.33,
 		HeadColor = Color3.fromRGB(255, 200, 62),
@@ -290,6 +298,8 @@ Shared.Pickaxes = {
 	{
 		Name = "Crystal Pickaxe",
 		Cost = 1600,
+		ReinforceCost = 2400,
+		MilitaryCost = 5500,
 		Damage = 9,
 		Cooldown = 0.3,
 		HeadColor = Color3.fromRGB(188, 104, 255),
@@ -298,12 +308,102 @@ Shared.Pickaxes = {
 	{
 		Name = "Diamond Pickaxe",
 		Cost = 3500,
+		ReinforceCost = 5000,
+		MilitaryCost = 11000,
 		Damage = 14,
 		Cooldown = 0.27,
 		HeadColor = Color3.fromRGB(112, 238, 255),
 		HeadMaterial = Enum.Material.Neon,
 	},
 }
+
+-- Grade 1 is Regular, 2 is Reinforced, 3 is Military Grade. Damage is the only
+-- thing that changes how many hits a block takes; higher grades hit harder and
+-- swing faster. Example: 4-HP low Stone takes 4 hits with Wooden Regular,
+-- 2 with Wooden Reinforced or Stone Regular/Reinforced, and 1 from Iron Regular
+-- or Military Grade Stone onward.
+Shared.PickaxeGrades = {
+	{
+		Key = "Regular",
+		Name = "Regular",
+		DamageMultiplier = 1.0,
+		CooldownMultiplier = 1.0,
+	},
+	{
+		Key = "Reinforced",
+		Name = "Reinforced",
+		DamageMultiplier = 1.5,
+		CooldownMultiplier = 0.9,
+	},
+	{
+		Key = "Military",
+		Name = "Military Grade",
+		DamageMultiplier = 2.5,
+		CooldownMultiplier = 0.78,
+	},
+}
+
+function Shared.pickaxeStats(tierIndex, gradeIndex)
+	local base = Shared.Pickaxes[tierIndex] or Shared.Pickaxes[1]
+	local grade = Shared.PickaxeGrades[gradeIndex] or Shared.PickaxeGrades[1]
+	local damage = math.max(1, math.floor(base.Damage * grade.DamageMultiplier + 0.5))
+	local cooldown = math.floor(base.Cooldown * grade.CooldownMultiplier * 100 + 0.5) / 100
+	return damage, cooldown
+end
+
+function Shared.pickaxeName(tierIndex, gradeIndex)
+	local base = Shared.Pickaxes[tierIndex] or Shared.Pickaxes[1]
+	local tierWord = base.Name:gsub(" Pickaxe$", "")
+	if gradeIndex >= 3 then
+		return "Military Grade " .. tierWord .. " Pickaxe"
+	elseif gradeIndex == 2 then
+		return tierWord .. " Reinforced Pickaxe"
+	end
+	return base.Name
+end
+
+-- Cost of the next grade for a tier (Regular -> Reinforced -> Military Grade).
+function Shared.pickaxeUpgradeCost(tierIndex, currentGrade)
+	local base = Shared.Pickaxes[tierIndex]
+	if not base then
+		return nil
+	end
+	if currentGrade <= 1 then
+		return base.ReinforceCost
+	elseif currentGrade == 2 then
+		return base.MilitaryCost
+	end
+	return nil
+end
+
+-- Colours and materials used to build (and preview) a graded pickaxe.
+function Shared.pickaxeVisual(tierIndex, gradeIndex)
+	local base = Shared.Pickaxes[tierIndex] or Shared.Pickaxes[1]
+	if gradeIndex >= 3 then
+		return {
+			HeadColor = base.HeadColor:Lerp(Color3.fromRGB(52, 66, 46), 0.42),
+			HeadMaterial = Enum.Material.Metal,
+			HandleColor = Color3.fromRGB(44, 48, 40),
+			HandleMaterial = Enum.Material.Metal,
+			BandColor = Color3.fromRGB(110, 138, 82),
+		}
+	elseif gradeIndex == 2 then
+		return {
+			HeadColor = base.HeadColor:Lerp(Color3.new(1, 1, 1), 0.16),
+			HeadMaterial = base.HeadMaterial,
+			HandleColor = Color3.fromRGB(84, 62, 44),
+			HandleMaterial = Enum.Material.Wood,
+			BandColor = base.HeadColor,
+		}
+	end
+	return {
+		HeadColor = base.HeadColor,
+		HeadMaterial = base.HeadMaterial,
+		HandleColor = Color3.fromRGB(104, 72, 46),
+		HandleMaterial = Enum.Material.Wood,
+		BandColor = base.HeadColor,
+	}
+end
 
 Shared.Backpacks = {
 	{ Name = "Canvas Backpack", Capacity = 30, Cost = 0 },

@@ -79,6 +79,14 @@ local ReturnToLobbyEvent = Instance.new("RemoteEvent")
 ReturnToLobbyEvent.Name = "ReturnToLobby"
 ReturnToLobbyEvent.Parent = remotes
 
+local PickaxeActionEvent = Instance.new("RemoteEvent")
+PickaxeActionEvent.Name = "PickaxeAction"
+PickaxeActionEvent.Parent = remotes
+
+local OpenPickaxeMenuEvent = Instance.new("RemoteEvent")
+OpenPickaxeMenuEvent.Name = "OpenPickaxeMenu"
+OpenPickaxeMenuEvent.Parent = remotes
+
 -- ===========================================================================
 -- State
 -- ===========================================================================
@@ -93,6 +101,7 @@ local blockInfo = {} -- [BasePart] = { Ore, Hp, MaxHp }
 local worldFolder
 local stationPrompts = {}
 local difficultyPrompts = {}
+local lobbyWorkshopPrompt = nil
 local lobbyBoardSubtitle = nil
 local caseLid = nil
 local caseLidClosed = nil
@@ -177,8 +186,10 @@ end
 
 local function defaultProfile()
 	return {
-		Coins = 0,
-		PickTier = 1,
+		Cash = 0, -- persistent lobby money: Pickaxe Workshop grades + Mystery Case
+		RunCoins = 0, -- mountain-only money for this run: Forge/camp upgrades; banked as Cash at Results
+		PickTier = 1, -- temporary tier during a run (1 Wooden .. 6 Diamond); resets to 1 in the lobby
+		PickGrades = { 1, 1, 1, 1, 1, 1 }, -- permanent per-tier grade: 1 Regular, 2 Reinforced, 3 Military Grade
 		BagTier = 1,
 		BootsTier = 1,
 		Summits = 0,
@@ -218,8 +229,15 @@ local function profileFromSave(data)
 	if type(data) ~= "table" then
 		return profile
 	end
-	profile.Coins = clampInt(data.coins, 0, 1000000000, 0)
-	profile.PickTier = clampInt(data.pickTier, 1, #Shared.Pickaxes, 1)
+	-- Older saves stored the wallet as "coins"; it becomes lobby Cash. Regular
+	-- pickaxe tiers are now temporary per-run upgrades, so only permanent
+	-- grades are saved.
+	profile.Cash = clampInt(data.cash or data.coins, 0, 1000000000, 0)
+	profile.PickGrades = {}
+	local savedGrades = type(data.pickGrades) == "table" and data.pickGrades or {}
+	for tier = 1, #Shared.Pickaxes do
+		profile.PickGrades[tier] = clampInt(savedGrades[tier], 1, #Shared.PickaxeGrades, 1)
+	end
 	profile.BagTier = clampInt(data.bagTier, 1, #Shared.Backpacks, 1)
 	profile.BootsTier = clampInt(data.bootsTier, 1, #Shared.Boots, 1)
 	profile.Summits = clampInt(data.summits, 0, 1000000, 0)
@@ -234,8 +252,8 @@ end
 local function savePayload(profile)
 	return {
 		v = 1,
-		coins = profile.Coins,
-		pickTier = profile.PickTier,
+		cash = profile.Cash,
+		pickGrades = table.clone(profile.PickGrades),
 		bagTier = profile.BagTier,
 		bootsTier = profile.BootsTier,
 		summits = profile.Summits,
@@ -281,11 +299,15 @@ end
 local function updateStats(player, profile)
 	local stats = player:FindFirstChild("leaderstats")
 	if stats then
+		local cash = stats:FindFirstChild("Cash")
 		local coins = stats:FindFirstChild("Coins")
 		local ore = stats:FindFirstChild("Ore")
 		local summits = stats:FindFirstChild("Summits")
+		if cash and cash:IsA("IntValue") then
+			cash.Value = profile.Cash
+		end
 		if coins and coins:IsA("IntValue") then
-			coins.Value = profile.Coins
+			coins.Value = profile.RunCoins
 		end
 		if ore and ore:IsA("IntValue") then
 			ore.Value = profile.BagCount
@@ -295,6 +317,11 @@ local function updateStats(player, profile)
 		end
 	end
 	player:SetAttribute("PickTier", profile.PickTier)
+	player:SetAttribute("PickGrade", profile.PickGrades[profile.PickTier] or 1)
+	for tier = 1, #Shared.Pickaxes do
+		player:SetAttribute("Tier" .. tier .. "Grade", profile.PickGrades[tier] or 1)
+	end
+	player:SetAttribute("RunCoins", profile.RunCoins)
 	player:SetAttribute("BagTier", profile.BagTier)
 	player:SetAttribute("BootsTier", profile.BootsTier)
 	player:SetAttribute("BagValue", Shared.bagValue(profile.Bag))
@@ -313,6 +340,16 @@ end
 local function formatTime(seconds)
 	seconds = math.max(0, math.floor(seconds))
 	return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
+end
+
+local function formatNumber(value)
+	local text = tostring(math.floor(math.abs(value or 0)))
+	local formatted = text:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	formatted = formatted:gsub("^,", "")
+	if (value or 0) < 0 then
+		formatted = "-" .. formatted
+	end
+	return formatted
 end
 
 local function updatePhaseAttributes()
@@ -468,6 +505,8 @@ local function preparePlayerForRun(player, profile)
 	profile.InRun = true
 	profile.Returned = false
 	profile.RunCash = 0
+	profile.RunCoins = 0 -- every run starts with 0 mountain Coins
+	profile.PickTier = 1 -- every run starts with the Wooden tier (using its permanent grade)
 	profile.RunBlocks = 0
 	profile.RunOres = 0
 	local charms = profile.Charms or 0
@@ -483,6 +522,8 @@ local function clearRunFields(profile)
 	profile.InRun = false
 	profile.Returned = false
 	profile.RunCash = 0
+	profile.RunCoins = 0
+	profile.PickTier = 1 -- temporary run tiers reset to Wooden back in the lobby
 	profile.RunBlocks = 0
 	profile.RunOres = 0
 	profile.RunCharm = 0
@@ -550,14 +591,18 @@ local function attachPickaxePart(tool, handle, name, size, shape, material, colo
 	return part
 end
 
-local function makePickaxe(tierIndex)
-	local tier = Shared.Pickaxes[tierIndex] or Shared.Pickaxes[1]
+local function makePickaxe(tierIndex, gradeIndex)
+	tierIndex = tierIndex or 1
+	gradeIndex = gradeIndex or 1
+	local visual = Shared.pickaxeVisual(tierIndex, gradeIndex)
+	local displayName = Shared.pickaxeName(tierIndex, gradeIndex)
+	local damage, cooldown = Shared.pickaxeStats(tierIndex, gradeIndex)
 
 	local tool = Instance.new("Tool")
 	tool.Name = "Pickaxe"
 	tool.RequiresHandle = true
 	tool.CanBeDropped = false
-	tool.ToolTip = tier.Name .. " - hold click on the mountain to mine"
+	tool.ToolTip = string.format("%s - %d damage, %.2fs swing", displayName, damage, cooldown)
 	tool.Grip = CFrame.new(0, -0.45, 0) * CFrame.Angles(math.rad(-18), 0, math.rad(-16))
 
 	-- The Handle is the part Roblox grips. Every other part is Motor6D-welded
@@ -565,8 +610,8 @@ local function makePickaxe(tierIndex)
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
 	handle.Size = Vector3.new(0.42, 3.4, 0.42)
-	handle.Material = Enum.Material.Wood
-	handle.Color = Color3.fromRGB(104, 72, 46)
+	handle.Material = visual.HandleMaterial
+	handle.Color = visual.HandleColor
 	handle.TopSurface = Enum.SurfaceType.Smooth
 	handle.BottomSurface = Enum.SurfaceType.Smooth
 	handle.CanCollide = false
@@ -580,7 +625,7 @@ local function makePickaxe(tierIndex)
 		Vector3.new(0.52, 0.36, 0.52),
 		nil,
 		Enum.Material.Metal,
-		tier.HeadColor,
+		visual.BandColor,
 		CFrame.new(0, -0.55, 0)
 	)
 
@@ -590,8 +635,8 @@ local function makePickaxe(tierIndex)
 		"HeadCenter",
 		Vector3.new(2.2, 0.64, 0.64),
 		Enum.PartType.Cylinder,
-		tier.HeadMaterial,
-		tier.HeadColor,
+		visual.HeadMaterial,
+		visual.HeadColor,
 		CFrame.new(0, 1.12, 0)
 	)
 
@@ -601,8 +646,8 @@ local function makePickaxe(tierIndex)
 		"HeadLeftTip",
 		Vector3.new(1.7, 0.5, 0.5),
 		Enum.PartType.Cylinder,
-		tier.HeadMaterial,
-		tier.HeadColor,
+		visual.HeadMaterial,
+		visual.HeadColor,
 		CFrame.new(-1.05, -0.3, 0) * CFrame.Angles(0, 0, math.rad(35))
 	)
 
@@ -612,10 +657,67 @@ local function makePickaxe(tierIndex)
 		"HeadRightTip",
 		Vector3.new(1.7, 0.5, 0.5),
 		Enum.PartType.Cylinder,
-		tier.HeadMaterial,
-		tier.HeadColor,
+		visual.HeadMaterial,
+		visual.HeadColor,
 		CFrame.new(1.05, -0.3, 0) * CFrame.Angles(0, 0, math.rad(-35))
 	)
+
+	if gradeIndex == 2 then
+		-- Reinforced: a steel collar braces the pickaxe head onto the handle.
+		attachPickaxePart(
+			tool,
+			handle,
+			"ReinforceCollar",
+			Vector3.new(0.55, 0.62, 0.62),
+			Enum.PartType.Cylinder,
+			Enum.Material.Metal,
+			Color3.fromRGB(196, 202, 214),
+			CFrame.new(0, 0.68, 0) * CFrame.Angles(0, 0, math.rad(90))
+		)
+	elseif gradeIndex >= 3 then
+		-- Military Grade: dark tactical handle, olive brace, gold rank stripe,
+		-- and a top-mounted sight module with a glowing lens.
+		attachPickaxePart(
+			tool,
+			handle,
+			"MilitaryBrace",
+			Vector3.new(0.68, 0.3, 0.68),
+			nil,
+			Enum.Material.Metal,
+			Color3.fromRGB(62, 74, 52),
+			CFrame.new(0, 0.68, 0)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"MilitarySight",
+			Vector3.new(0.62, 0.24, 0.34),
+			nil,
+			Enum.Material.Metal,
+			Color3.fromRGB(58, 66, 50),
+			CFrame.new(0, 1.55, 0.02)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"MilitarySightLens",
+			Vector3.new(0.26, 0.12, 0.12),
+			nil,
+			Enum.Material.Neon,
+			Color3.fromRGB(110, 225, 255),
+			CFrame.new(0, 1.55, -0.18)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"RankStripe",
+			Vector3.new(0.52, 0.14, 0.52),
+			nil,
+			Enum.Material.Metal,
+			Color3.fromRGB(255, 196, 70),
+			CFrame.new(0, -0.25, 0)
+		)
+	end
 
 	return tool
 end
@@ -629,7 +731,7 @@ local function givePickaxe(player, profile, equip)
 	if not backpack then
 		return
 	end
-	local tool = makePickaxe(profile.PickTier)
+	local tool = makePickaxe(profile.PickTier, profile.PickGrades[profile.PickTier] or 1)
 	tool.Parent = backpack
 
 	if equip or wasEquipped then
@@ -642,7 +744,7 @@ local function givePickaxe(player, profile, equip)
 	end
 end
 
-local function swingPickaxe(player, tier)
+local function swingPickaxe(player, cooldown)
 	local character = player.Character
 	if not character then
 		return
@@ -661,7 +763,7 @@ local function swingPickaxe(player, tier)
 
 	local base = tool.Grip
 	weld.C0 = base * CFrame.Angles(math.rad(-68), 0, 0)
-	local duration = math.max(0.12, tier.Cooldown * 0.72)
+	local duration = math.max(0.12, cooldown * 0.72)
 	local tween = TweenService:Create(
 		weld,
 		TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
@@ -672,7 +774,7 @@ local function swingPickaxe(player, tier)
 end
 
 -- ===========================================================================
--- Economy: selling ore and upgrading at camp
+-- Economy: selling ore, camp upgrades and the lobby Pickaxe Workshop
 -- ===========================================================================
 
 local function sellOre(player, profile)
@@ -685,8 +787,8 @@ local function sellOre(player, profile)
 
 	profile.Bag = {}
 	profile.BagCount = 0
-	profile.Coins += payout
-	profile.RunCash += payout
+	profile.RunCoins += payout -- mountain Coins; banked as lobby Cash at Results
+	profile.RunCash += payout -- gross Coins earned this run (for the results breakdown)
 	profile.Trips += 1
 	updateStats(player, profile)
 
@@ -704,47 +806,141 @@ local function sellOre(player, profile)
 	end
 
 	if payout > 0 then
-		notify(player, string.format("Sold %d ore for $%d!", count, payout), "sale")
+		notify(player, string.format("Sold %d ore for %s Coins!", count, formatNumber(payout)), "sale")
 	end
 	saveProfile(player)
 	return true
 end
 
+-- Permanent grade upgrades (Reinforced / Military Grade) are bought with lobby
+-- Cash at the Pickaxe Workshop. They only work while in the lobby.
+local function playerInLobby(player)
+	if phase ~= "Lobby" and phase ~= "Results" then
+		return false
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return root ~= nil and root.Position.Z >= 150
+end
+
+local function handlePickaxeAction(player, action, tierIndex)
+	local profile = profiles[player]
+	if not profile then
+		return
+	end
+	if not playerInLobby(player) then
+		notify(player, "The Pickaxe Workshop is in the lobby - spend Cash there between runs.", "warn")
+		return
+	end
+	if action ~= "upgrade" and action ~= nil then
+		return
+	end
+	if
+		type(tierIndex) ~= "number"
+		or tierIndex ~= math.floor(tierIndex)
+		or tierIndex < 1
+		or tierIndex > #Shared.Pickaxes
+	then
+		return
+	end
+
+	local base = Shared.Pickaxes[tierIndex]
+	local grade = profile.PickGrades[tierIndex] or 1
+	local cost = Shared.pickaxeUpgradeCost(tierIndex, grade)
+	if not cost then
+		notify(player, string.format("%s is already Military Grade!", base.Name), "info")
+		return
+	end
+
+	local nextGrade = grade + 1
+	local nextName = Shared.pickaxeName(tierIndex, nextGrade)
+	if profile.Cash < cost then
+		notify(
+			player,
+			string.format(
+				"Need $%s Cash for the %s (you have $%s Cash).",
+				formatNumber(cost),
+				nextName,
+				formatNumber(profile.Cash)
+			),
+			"warn"
+		)
+		return
+	end
+
+	profile.Cash -= cost
+	profile.PickGrades[tierIndex] = nextGrade
+	updateStats(player, profile)
+	if profile.PickTier == tierIndex then
+		givePickaxe(player, profile, false)
+	end
+	saveProfile(player)
+
+	local damage, cooldown = Shared.pickaxeStats(tierIndex, nextGrade)
+	notify(player, string.format("%s forged! Damage %d, swing %.2fs.", nextName, damage, cooldown), "upgrade")
+	local visual = Shared.pickaxeVisual(tierIndex, nextGrade)
+	FXEvent:FireAllClients({
+		Kind = "Upgrade",
+		Position = Shared.Lobby.Workshop + Vector3.new(0, 5, 0),
+		Color = visual.HeadColor,
+	})
+end
+
+-- Temporary regular tier upgrades (Wooden -> Stone -> ... -> Diamond) are
+-- bought with mountain Coins at the Pickaxe Forge during a run. They use the
+-- permanent grade of whichever tier you reach and reset at the end of the run.
 local function tryUpgradePickaxe(player)
 	local profile = profiles[player]
 	if not profile then
 		return
 	end
 	if phase ~= "Running" or not profile.InRun then
-		notify(player, "Upgrades only work during a mining run.", "warn")
+		notify(player, "The Pickaxe Forge only works during a mining run.", "warn")
 		return
 	end
 	local nextTier = Shared.Pickaxes[profile.PickTier + 1]
 	if not nextTier then
-		notify(player, "Your pickaxe is already maxed out!", "info")
+		notify(player, "Your pickaxe is already Diamond for this run!", "info")
 		return
 	end
-	if profile.Coins < nextTier.Cost then
+	local cost = nextTier.Cost or 0
+	if profile.RunCoins < cost then
 		notify(
 			player,
-			string.format("Need $%d for the %s (you have $%d).", nextTier.Cost, nextTier.Name, profile.Coins),
+			string.format(
+				"Need %s Coins for the %s (you have %s Coins).",
+				formatNumber(cost),
+				nextTier.Name,
+				formatNumber(profile.RunCoins)
+			),
 			"warn"
 		)
 		return
 	end
 
-	profile.Coins -= nextTier.Cost
+	profile.RunCoins -= cost
 	profile.PickTier += 1
 	updateStats(player, profile)
 	givePickaxe(player, profile, false)
-	saveProfile(player)
 
-	local tier = Shared.Pickaxes[profile.PickTier]
-	notify(player, string.format("%s equipped! Pickaxe damage is now %d.", tier.Name, tier.Damage), "upgrade")
+	local grade = profile.PickGrades[profile.PickTier] or 1
+	local displayName = Shared.pickaxeName(profile.PickTier, grade)
+	local damage, cooldown = Shared.pickaxeStats(profile.PickTier, grade)
+	notify(
+		player,
+		string.format(
+			"%s equipped for this run! Damage %d, swing %.2fs. Resets after the run.",
+			displayName,
+			damage,
+			cooldown
+		),
+		"upgrade"
+	)
+	local visual = Shared.pickaxeVisual(profile.PickTier, grade)
 	FXEvent:FireAllClients({
 		Kind = "Upgrade",
 		Position = Shared.Locations.Forge + Vector3.new(0, 5, 0),
-		Color = tier.HeadColor,
+		Color = visual.HeadColor,
 	})
 end
 
@@ -762,21 +958,35 @@ local function tryUpgradeBackpack(player)
 		notify(player, "Your backpack is already maxed out!", "info")
 		return
 	end
-	if profile.Coins < nextTier.Cost then
+	if profile.RunCoins < nextTier.Cost then
 		notify(
 			player,
-			string.format("Need $%d for the %s (you have $%d).", nextTier.Cost, nextTier.Name, profile.Coins),
+			string.format(
+				"Need %s Coins for the %s (you have %s Coins).",
+				formatNumber(nextTier.Cost),
+				nextTier.Name,
+				formatNumber(profile.RunCoins)
+			),
 			"warn"
 		)
 		return
 	end
 
-	profile.Coins -= nextTier.Cost
+	profile.RunCoins -= nextTier.Cost
 	profile.BagTier += 1
 	updateStats(player, profile)
 	saveProfile(player)
 
-	notify(player, string.format("%s bought! Backpack now holds %d ore.", nextTier.Name, nextTier.Capacity), "upgrade")
+	notify(
+		player,
+		string.format(
+			"%s bought for %s Coins! Backpack now holds %d ore.",
+			nextTier.Name,
+			formatNumber(nextTier.Cost),
+			nextTier.Capacity
+		),
+		"upgrade"
+	)
 	FXEvent:FireAllClients({
 		Kind = "Upgrade",
 		Position = Shared.Locations.Backpacks + Vector3.new(0, 7, 0),
@@ -798,16 +1008,21 @@ local function tryUpgradeBoots(player)
 		notify(player, "Your boots are already maxed out!", "info")
 		return
 	end
-	if profile.Coins < nextTier.Cost then
+	if profile.RunCoins < nextTier.Cost then
 		notify(
 			player,
-			string.format("Need $%d for the %s (you have $%d).", nextTier.Cost, nextTier.Name, profile.Coins),
+			string.format(
+				"Need %s Coins for the %s (you have %s Coins).",
+				formatNumber(nextTier.Cost),
+				nextTier.Name,
+				formatNumber(profile.RunCoins)
+			),
 			"warn"
 		)
 		return
 	end
 
-	profile.Coins -= nextTier.Cost
+	profile.RunCoins -= nextTier.Cost
 	profile.BootsTier += 1
 	updateStats(player, profile)
 	applyBoots(player, profile)
@@ -815,7 +1030,13 @@ local function tryUpgradeBoots(player)
 
 	notify(
 		player,
-		string.format("%s laced up! Speed %d, jump power %d.", nextTier.Name, nextTier.Speed, nextTier.Jump),
+		string.format(
+			"%s laced up for %s Coins! Speed %d, jump power %d.",
+			nextTier.Name,
+			formatNumber(nextTier.Cost),
+			nextTier.Speed,
+			nextTier.Jump
+		),
 		"upgrade"
 	)
 	FXEvent:FireAllClients({
@@ -1269,10 +1490,11 @@ local function onMine(player, target, hitPos)
 		return
 	end
 
-	local tier = Shared.Pickaxes[profile.PickTier] or Shared.Pickaxes[1]
+	local grade = profile.PickGrades[profile.PickTier] or 1
+	local damage, cooldown = Shared.pickaxeStats(profile.PickTier, grade)
 	local now = os.clock()
 	local last = lastMine[player]
-	if last and now - last < tier.Cooldown * 0.75 then
+	if last and now - last < cooldown * 0.75 then
 		return
 	end
 
@@ -1300,7 +1522,7 @@ local function onMine(player, target, hitPos)
 	end
 
 	lastMine[player] = now
-	swingPickaxe(player, tier)
+	swingPickaxe(player, cooldown)
 
 	if profile.BagCount >= bagCapacity(profile) then
 		warnThrottled(player, "Backpack full! Sell your ore at the Smelter.", "warn", 1.6)
@@ -1308,7 +1530,7 @@ local function onMine(player, target, hitPos)
 	end
 
 	local fxPos = resolveHit(target, hitPos)
-	info.Hp -= tier.Damage
+	info.Hp -= damage
 	target:SetAttribute("Hp", math.max(0, info.Hp))
 
 	if info.Hp <= 0 then
@@ -1355,7 +1577,7 @@ endRun = function(reason)
 				local baseValue = Shared.bagValue(profile.Bag)
 				if baseValue > 0 then
 					autoSold = orePayout(profile, baseValue)
-					profile.Coins += autoSold
+					profile.RunCoins += autoSold
 					profile.RunCash += autoSold
 					profile.Trips += 1
 					anyAutoSold = true
@@ -1363,10 +1585,17 @@ endRun = function(reason)
 				profile.Bag = {}
 				profile.BagCount = 0
 			end
+
+			-- Unspent mountain Coins are banked 1:1 as lobby Cash. Coins spent on
+			-- temporary tiers or camp upgrades stay spent; the clear bonus is extra.
+			local coinsBanked = profile.RunCoins
+			local coinsEarned = profile.RunCash
+			local coinsSpent = math.max(0, coinsEarned - coinsBanked)
+			profile.Cash += coinsBanked
 			if clearBonus > 0 then
-				profile.Coins += clearBonus
-				profile.RunCash += clearBonus
+				profile.Cash += clearBonus
 			end
+			profile.RunCoins = 0
 
 			updateStats(player, profile)
 			saveProfile(player)
@@ -1376,7 +1605,10 @@ endRun = function(reason)
 				Difficulty = diff.Name,
 				DifficultyKey = diff.Key,
 				Multiplier = diff.Multiplier,
-				Cash = profile.RunCash,
+				Cash = coinsBanked + clearBonus,
+				CoinsEarned = coinsEarned,
+				CoinsSpent = coinsSpent,
+				CoinsBanked = coinsBanked,
 				Percent = percent * 100,
 				BlocksMined = profile.RunBlocks,
 				BlocksTotal = blocksTotal,
@@ -1399,7 +1631,7 @@ endRun = function(reason)
 	if reason == "cleared" then
 		announce(
 			"MOUNTAIN CLEARED!",
-			string.format("100%% destroyed! Every miner earned a $%d clear bonus.", Config.ClearBonus),
+			string.format("100%% destroyed! Every miner earned a $%d clear bonus in Cash.", Config.ClearBonus),
 			"cleared"
 		)
 	else
@@ -1433,6 +1665,8 @@ finishResults = function()
 		if profiles[player] == profile then
 			clearRunFields(profile)
 			updateStats(player, profile)
+			-- Temporary run tiers reset: swap back to the permanent Wooden grade.
+			givePickaxe(player, profile, false)
 			ResultsCloseEvent:FireClient(player)
 			teleportToLobby(player)
 		end
@@ -1526,17 +1760,17 @@ local function claimSummit(player, profile)
 	end
 	profile.SummitRun = currentRun
 	profile.Summits += 1
-	profile.Coins += Config.SummitReward
+	profile.RunCoins += Config.SummitReward
 	profile.RunCash += Config.SummitReward
 	updateStats(player, profile)
 	saveProfile(player)
 
 	local summit = Shared.Locations.Summit
 	FXEvent:FireAllClients({ Kind = "SummitBurst", Position = summit + Vector3.new(0, 4, 0) })
-	notify(player, string.format("Summit bonus +$%d!", Config.SummitReward), "summit")
+	notify(player, string.format("Summit bonus +%d Coins!", Config.SummitReward), "summit")
 	announce(
 		"SUMMIT REACHED!",
-		string.format("%s climbed to the peak - +$%d!", player.DisplayName, Config.SummitReward),
+		string.format("%s climbed to the peak - +%d Coins!", player.DisplayName, Config.SummitReward),
 		"summit"
 	)
 end
@@ -2136,10 +2370,13 @@ local function buildForge(folder)
 		{ Reflectance = 0.15 }
 	)
 
+	-- Temporary regular-tier upgrades (Wooden -> Stone -> ... -> Diamond) are
+	-- bought here with mountain Coins; they reset when the run ends. Permanent
+	-- grades (Reinforced / Military Grade) are bought in the lobby Workshop.
 	local signAnchor = makeAnchor(folder, Vector3.new(x, 10.2, z), "ForgeSignAnchor")
-	addBillboard(signAnchor, "PICKAXE FORGE", "Stronger pickaxe = faster digging", 250, accent, 150)
+	addBillboard(signAnchor, "PICKAXE FORGE", "Temporary tiers with Coins - resets after each run", 310, accent, 150)
 	local promptAnchor = makeAnchor(folder, Vector3.new(x, 3.2, z + 3.9), "ForgePromptAnchor")
-	return makePrompt(promptAnchor, "Pickaxe Forge", "Upgrade Pickaxe", 12)
+	return makePrompt(promptAnchor, "Pickaxe Forge", "Upgrade Tier (Coins)", 12)
 end
 
 local function buildTent(folder)
@@ -2829,6 +3066,78 @@ local function buildLobby(folder)
 	local caseSignAnchor = makeAnchor(folder, Vector3.new(caseX, 8.4, caseZ), "CaseSignAnchor")
 	addBillboard(caseSignAnchor, "MYSTERY CASE", "Step into the circle - $150 per roll", 290, purple, 150)
 
+	-- Pickaxe Workshop: a permanent-grade workbench using lobby Cash, mirrored
+	-- on the left side of the lobby so it is off the spawn-to-pads path too.
+	local wx, wz = lobby.Workshop.X, lobby.Workshop.Z
+	local anvilMetal = Color3.fromRGB(74, 76, 90)
+	cylinder(folder, Vector3.new(wx, 1.07, wz), 0.04, 8.4, gold, Enum.Material.Neon, UPRIGHT, {
+		CanCollide = false,
+		CastShadow = false,
+	})
+	cylinder(folder, Vector3.new(wx, 1.09, wz), 0.04, 7.6, Color3.fromRGB(34, 30, 44), Enum.Material.Slate, UPRIGHT, {
+		CanCollide = false,
+	})
+	newPart(folder, {
+		Name = "WorkshopAnvilFoot",
+		Size = Vector3.new(2.2, 0.9, 1.6),
+		CFrame = CFrame.new(wx, 1.6, wz),
+		Color = anvilMetal,
+		Material = Enum.Material.Metal,
+	})
+	newPart(folder, {
+		Name = "WorkshopAnvilWaist",
+		Size = Vector3.new(1.0, 1.1, 1.0),
+		CFrame = CFrame.new(wx, 2.6, wz),
+		Color = anvilMetal,
+		Material = Enum.Material.Metal,
+	})
+	local anvilTop = newPart(folder, {
+		Name = "WorkshopAnvilTop",
+		Size = Vector3.new(3.4, 0.8, 1.7),
+		CFrame = CFrame.new(wx, 3.55, wz),
+		Color = Color3.fromRGB(84, 86, 100),
+		Material = Enum.Material.Metal,
+	})
+	cylinder(folder, Vector3.new(wx - 2.05, 3.55, wz), 1.2, 0.7, Color3.fromRGB(84, 86, 100), Enum.Material.Metal)
+	local anvilLight = Instance.new("PointLight")
+	anvilLight.Color = Color3.fromRGB(255, 176, 84)
+	anvilLight.Range = 12
+	anvilLight.Brightness = 1.6
+	anvilLight.Shadows = false
+	anvilLight.Parent = anvilTop
+
+	-- Display rack with two pickaxes on the back edge of the workshop disc.
+	newPart(folder, {
+		Name = "WorkshopRack",
+		Size = Vector3.new(3.6, 2.8, 0.3),
+		CFrame = CFrame.new(wx, 4.4, wz - 2.0),
+		Color = Color3.fromRGB(112, 82, 56),
+		Material = Enum.Material.WoodPlanks,
+	})
+	for index, headColor in ipairs({ Color3.fromRGB(196, 202, 214), Color3.fromRGB(255, 200, 62) }) do
+		local rx = wx - 0.9 + (index - 1) * 1.8
+		newPart(folder, {
+			Name = "WorkshopRackHandle",
+			Size = Vector3.new(0.22, 2.5, 0.22),
+			CFrame = CFrame.new(rx, 4.4, wz - 1.78),
+			Color = Color3.fromRGB(96, 68, 44),
+			Material = Enum.Material.Wood,
+		})
+		cylinder(folder, Vector3.new(rx, 5.5, wz - 1.74), 1.8, 0.3, headColor, Enum.Material.Metal)
+	end
+
+	local workshopSignAnchor = makeAnchor(folder, Vector3.new(wx, 8.2, wz), "WorkshopSignAnchor")
+	addBillboard(
+		workshopSignAnchor,
+		"PICKAXE WORKSHOP",
+		"Permanent grades with Cash - Reinforced, then Military Grade",
+		340,
+		gold,
+		140
+	)
+	local workshopPromptAnchor = makeAnchor(folder, Vector3.new(wx, 3.2, wz + 2.3), "WorkshopPromptAnchor")
+	lobbyWorkshopPrompt = makePrompt(workshopPromptAnchor, "Pickaxe Workshop", "Open Pickaxe Menu", 9)
+
 	-- Three difficulty pads: Easy 30:00, Medium 20:00, Hard 15:00.
 	for _, key in ipairs(Shared.DifficultyOrder) do
 		local diff = Shared.Difficulties[key]
@@ -2852,14 +3161,7 @@ local function buildLobby(folder)
 		local promptAnchor = makeAnchor(folder, Vector3.new(pad.X, 3.2, pad.Z), diff.Name .. "PadPromptAnchor")
 		difficultyPrompts[key] = makePrompt(promptAnchor, key .. " Run (" .. diff.Minutes .. ":00)", "Start Run", 9)
 		local signAnchor = makeAnchor(folder, Vector3.new(pad.X, 6.4, pad.Z), diff.Name .. "PadSignAnchor")
-		addBillboard(
-			signAnchor,
-			diff.Name .. " - " .. diff.Minutes .. ":00",
-			string.format("%sx cash - %s", diff.Multiplier, diff.Blurb),
-			220,
-			diff.Color,
-			110
-		)
+		addBillboard(signAnchor, diff.Name .. " - " .. diff.Minutes .. ":00", diff.Blurb, 230, diff.Color, 110)
 	end
 
 	-- Big lobby board with a live status line.
@@ -3193,6 +3495,19 @@ stationPrompts.Boots.Triggered:Connect(function(player)
 	end
 end)
 
+if lobbyWorkshopPrompt then
+	lobbyWorkshopPrompt.Triggered:Connect(function(player)
+		if not profiles[player] then
+			return
+		end
+		if not playerInLobby(player) then
+			notify(player, "The Pickaxe Workshop is only available in the lobby.", "warn")
+			return
+		end
+		OpenPickaxeMenuEvent:FireClient(player)
+	end)
+end
+
 for key, prompt in pairs(difficultyPrompts) do
 	prompt.Triggered:Connect(function(player)
 		if profiles[player] then
@@ -3227,16 +3542,16 @@ CaseRollEvent.OnServerEvent:Connect(function(player)
 		return
 	end
 	local cost = Shared.Case.RollCost
-	if profile.Coins < cost then
-		notify(player, string.format("Need $%d to roll the case (you have $%d).", cost, profile.Coins), "warn")
+	if profile.Cash < cost then
+		notify(player, string.format("Need $%d Cash to roll the case (you have $%d Cash).", cost, profile.Cash), "warn")
 		return
 	end
 
 	lastRoll[player] = now
-	profile.Coins -= cost
+	profile.Cash -= cost
 	local reward = pickCaseReward()
 	if reward.Kind == "cash" then
-		profile.Coins += reward.Amount
+		profile.Cash += reward.Amount
 	elseif reward.Kind == "charm" then
 		profile.Charms = math.min(99, (profile.Charms or 0) + reward.Amount)
 	elseif reward.Kind == "time" then
@@ -3253,7 +3568,7 @@ CaseRollEvent.OnServerEvent:Connect(function(player)
 		Amount = reward.Amount,
 		Blurb = reward.Blurb,
 		Color = reward.Color,
-		Coins = profile.Coins,
+		Cash = profile.Cash,
 		Charms = profile.Charms,
 		TimeBoosts = profile.TimeBoosts,
 	})
@@ -3276,6 +3591,10 @@ ReturnToLobbyEvent.OnServerEvent:Connect(function(player)
 			finishResults()
 		end
 	end
+end)
+
+PickaxeActionEvent.OnServerEvent:Connect(function(player, action, tierIndex)
+	handlePickaxeAction(player, action, tierIndex)
 end)
 
 -- ===========================================================================
@@ -3352,10 +3671,15 @@ local function onPlayerAdded(player)
 	leaderstats.Name = "leaderstats"
 	leaderstats.Parent = player
 
-	local coins = Instance.new("IntValue")
-	coins.Name = "Coins"
-	coins.Value = profile.Coins
-	coins.Parent = leaderstats
+	local cashValue = Instance.new("IntValue")
+	cashValue.Name = "Cash"
+	cashValue.Value = profile.Cash
+	cashValue.Parent = leaderstats
+
+	local coinsValue = Instance.new("IntValue")
+	coinsValue.Name = "Coins"
+	coinsValue.Value = profile.RunCoins
+	coinsValue.Parent = leaderstats
 
 	local ore = Instance.new("IntValue")
 	ore.Name = "Ore"
@@ -3384,6 +3708,11 @@ end
 local function onPlayerRemoving(player)
 	local profile = profiles[player]
 	if profile then
+		-- Leaving mid-run: bank any unspent mountain Coins as lobby Cash.
+		if profile.RunCoins and profile.RunCoins > 0 then
+			profile.Cash += profile.RunCoins
+			profile.RunCoins = 0
+		end
 		saveProfile(player)
 	end
 	profiles[player] = nil
