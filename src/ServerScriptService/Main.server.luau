@@ -100,6 +100,10 @@ local ExcavatorActionEvent = Instance.new("RemoteEvent")
 ExcavatorActionEvent.Name = "ExcavatorAction"
 ExcavatorActionEvent.Parent = remotes
 
+local DrillRigActionEvent = Instance.new("RemoteEvent")
+DrillRigActionEvent.Name = "DrillRigAction"
+DrillRigActionEvent.Parent = remotes
+
 -- ===========================================================================
 -- State
 -- ===========================================================================
@@ -123,6 +127,7 @@ local caseLidOpen = nil
 local caseLidIsOpen = false
 local smelterFx = nil
 local excavator = nil -- drivable camp Excavator rig (built in buildWorld)
+local drillRig = nil -- drivable Giant Drill truck (built in buildWorld)
 
 local store = nil
 local currentRun = 1
@@ -2458,6 +2463,8 @@ local startRun
 local beginRunning
 local ejectExcavator
 local resetExcavator
+local ejectDrillRig
+local resetDrillRig
 
 local function resolveHit(block, hitPos)
 	local localPos = block.CFrame:PointToObjectSpace(hitPos)
@@ -2679,8 +2686,9 @@ endRun = function(reason)
 	phase = "Results"
 	resultsEndsAt = os.clock() + Config.ResultsDuration
 
-	-- Anyone still in the Excavator cab hops out (and the rig returns to its bay).
+	-- Anyone still in a rig cab hops out (and the rigs return to their bays).
 	ejectExcavator()
+	ejectDrillRig()
 
 	local diff = selectedDifficulty or Shared.Difficulties.Easy
 	local percent = 0
@@ -2765,6 +2773,7 @@ endRun = function(reason)
 	end
 
 	resetExcavator()
+	resetDrillRig()
 	updatePhaseAttributes()
 	updateLobbyBoard(true)
 
@@ -2795,6 +2804,7 @@ finishResults = function()
 	runTimeBonus = 0
 	closeAllCases()
 	resetExcavator()
+	resetDrillRig()
 
 	local snapshot = {}
 	for player, profile in pairs(profiles) do
@@ -2847,7 +2857,8 @@ startRun = function(player, difficultyKey)
 	phase = "Starting"
 	startEndsAt = 0 -- set after everyone is prepped and teleported (no countdown race)
 	closeAllCases()
-	resetExcavator() -- the Excavator is always waiting in its bay at the start of a run
+	resetExcavator() -- both rigs are always waiting in their bays at the start of a run
+	resetDrillRig()
 
 	local snapshot = {}
 	for p, prof in pairs(profiles) do
@@ -4585,7 +4596,7 @@ local function buildScenery(parent)
 	-- Stylised pine trees around the valley and camp edges.
 	local treeSpots = {
 		{ -37, 86 },
-		{ 59, 86 }, -- moved out of the Excavator bay (40, 88)
+		{ 77, 82 }, -- moved out of the Excavator + Giant Drill bays (40/60, 88)
 		{ -39, 103 },
 		{ 40, 103 },
 		{ -31, 67 },
@@ -4621,7 +4632,7 @@ local function buildScenery(parent)
 		{ -9.5, 61, 2.2 },
 		{ 29, 109, 2.8 },
 		{ -30, 110, 3.0 },
-		{ 62, 91, 3.2 },
+		{ 74, 96, 3.2 }, -- moved out of the Giant Drill bay (60, 88)
 		{ -63, 81, 3.0 },
 	}
 	for index, spot in ipairs(bushSpots) do
@@ -5902,7 +5913,283 @@ local function buildExcavator(folder)
 		prompt = prompt,
 		parkCF = parkCF,
 		cf = parkCF,
-		digCooldown = 0,
+		def = def,
+		attrName = "DrivingExcavator",
+		machineName = "Excavator",
+		enterHint = "You are driving the Excavator! Push the bucket into the mountain to dig.",
+		biteCooldown = 0,
+		drillHeld = false,
+		driverPlayer = nil,
+	}
+end
+
+-- ===========================================================================
+-- Drivable Giant Drill: a truck with a huge drill bit on its nose.
+--
+-- Same anchored-Model approach as the Excavator. The drill is HALF MANUAL:
+-- driving moves the truck, but the bit only spins/bites while the driver holds
+-- the mining trigger (left click, the MINE button or gamepad X/R2), which the
+-- client relays over DrillRigAction("drill", held).
+-- ===========================================================================
+
+local function buildDrillRig(folder)
+	local def = Shared.DrillRig
+	local yellow = Color3.fromRGB(255, 166, 48)
+	local yellowDark = Color3.fromRGB(214, 126, 28)
+	local steel = Color3.fromRGB(72, 78, 94)
+	local steelLight = Color3.fromRGB(150, 156, 172)
+	local dark = Color3.fromRGB(40, 44, 56)
+	local glass = Color3.fromRGB(110, 225, 255)
+	local neonAmber = Color3.fromRGB(255, 214, 90)
+	local drillSteel = Color3.fromRGB(196, 202, 216)
+	local metal = Enum.Material.Metal
+	local smooth = Enum.Material.SmoothPlastic
+
+	-- Painted bay slab + guide lines, right of the Excavator bay.
+	newPart(folder, {
+		Name = "DrillBay",
+		Size = Vector3.new(15, 0.12, 22),
+		CFrame = CFrame.new(def.ParkX, 0.03, def.ParkZ),
+		Color = Color3.fromRGB(74, 78, 92),
+		Material = Enum.Material.Slate,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+	for _, side in ipairs({ -1, 1 }) do
+		newPart(folder, {
+			Name = "DrillBayLine",
+			Size = Vector3.new(0.35, 0.06, 21),
+			CFrame = CFrame.new(def.ParkX + side * 6.9, 0.11, def.ParkZ),
+			Color = neonAmber,
+			Material = Enum.Material.Neon,
+			Transparency = 0.35,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			CastShadow = false,
+		})
+	end
+	newPart(folder, {
+		Name = "DrillBayFront",
+		Size = Vector3.new(14.2, 0.06, 0.35),
+		CFrame = CFrame.new(def.ParkX, 0.11, def.ParkZ - 10.6),
+		Color = neonAmber,
+		Material = Enum.Material.Neon,
+		Transparency = 0.35,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+
+	-- Signpost beside the bay.
+	local spX, spZ = def.ParkX + 9.4, def.ParkZ + 7.5
+	newPart(folder, {
+		Name = "DrillSignPost",
+		Size = Vector3.new(0.45, 6.4, 0.45),
+		CFrame = CFrame.new(spX, 3.2, spZ),
+		Color = Color3.fromRGB(92, 64, 42),
+		Material = Enum.Material.Wood,
+	})
+	local drillBayAnchor = makeAnchor(folder, Vector3.new(spX, 7.0, spZ), "DrillBayAnchor")
+	addBillboard(
+		drillBayAnchor,
+		"GIANT DRILL",
+		"Press E at the cab to drive  |  W/S drive, A/D steer, HOLD left click (MINE) to drill",
+		280,
+		yellow,
+		130
+	)
+
+	local model = Instance.new("Model")
+	model.Name = "DrillRig"
+	model.Parent = folder
+
+	local root = newPart(model, {
+		Name = "Root",
+		Size = Vector3.new(1, 1, 1),
+		CFrame = CFrame.new(0, 0, 0),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+		Material = smooth,
+	})
+	model.PrimaryPart = root
+
+	-- Truck chassis and wheels (a giant drill mounted on a truck, not tracks).
+	newPart(model, {
+		Name = "Chassis",
+		Size = Vector3.new(4.6, 1.1, 7.4),
+		CFrame = CFrame.new(0, 1.9, 0.4),
+		Color = yellowDark,
+		Material = metal,
+	})
+	for _, side in ipairs({ -1, 1 }) do
+		local tag = side < 0 and "L" or "R"
+		newPart(model, {
+			Name = "SideRail" .. tag,
+			Size = Vector3.new(0.4, 0.5, 6.8),
+			CFrame = CFrame.new(side * 2.45, 1.1, 0.4),
+			Color = steel,
+			Material = metal,
+		})
+		for _, wz in ipairs({ -2.5, 3.0 }) do
+			cylinder(model, Vector3.new(side * 2.62, 0.9, wz), 0.5, 1.9, dark, Enum.Material.Slate)
+			cylinder(model, Vector3.new(side * 2.62, 0.9, wz), 0.14, 0.95, steelLight, metal)
+		end
+	end
+	-- Bumper bar up front.
+	newPart(model, {
+		Name = "Bumper",
+		Size = Vector3.new(5.4, 0.5, 0.5),
+		CFrame = CFrame.new(0, 1.15, -3.0),
+		Color = steel,
+		Material = metal,
+	})
+
+	-- Cab behind the drill: open sides, glass, roof, lamps and a beacon.
+	newPart(model, {
+		Name = "CabFloor",
+		Size = Vector3.new(4.2, 0.35, 2.9),
+		CFrame = CFrame.new(0, 2.5, 2.0),
+		Color = steel,
+		Material = metal,
+	})
+	local seat = Instance.new("VehicleSeat")
+	seat.Name = "DriveSeat"
+	seat.Anchored = true
+	seat.Size = Vector3.new(1.8, 0.5, 1.7)
+	seat.CFrame = CFrame.new(0, 2.72, 2.0)
+	seat.Color = Color3.fromRGB(48, 52, 68)
+	seat.Material = smooth
+	seat.TopSurface = Enum.SurfaceType.Smooth
+	seat.BottomSurface = Enum.SurfaceType.Smooth
+	seat.HeadsUpDisplay = false
+	seat.CanCollide = true
+	seat.Parent = model
+	newPart(model, {
+		Name = "SeatBack",
+		Size = Vector3.new(1.9, 1.25, 0.22),
+		CFrame = CFrame.new(0, 3.55, 2.95),
+		Color = Color3.fromRGB(48, 52, 68),
+		Material = smooth,
+	})
+	for _, sx in ipairs({ -1.95, 1.95 }) do
+		for _, sz in ipairs({ 0.6, 3.5 }) do
+			newPart(model, {
+				Name = "CabPost",
+				Size = Vector3.new(0.22, 4.3, 0.22),
+				CFrame = CFrame.new(sx, 4.825, sz),
+				Color = yellowDark,
+				Material = metal,
+			})
+		end
+	end
+	newPart(model, {
+		Name = "CabRoof",
+		Size = Vector3.new(4.4, 0.3, 3.7),
+		CFrame = CFrame.new(0, 7.12, 2.0),
+		Color = yellow,
+		Material = metal,
+	})
+	newPart(model, {
+		Name = "FrontGlass",
+		Size = Vector3.new(3.7, 1.3, 0.1),
+		CFrame = CFrame.new(0, 5.25, 0.55),
+		Color = glass,
+		Material = Enum.Material.Neon,
+		Transparency = 0.45,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+	for _, side in ipairs({ -1, 1 }) do
+		newPart(model, {
+			Name = "SideGlass",
+			Size = Vector3.new(0.08, 1.25, 2.4),
+			CFrame = CFrame.new(side * 1.98, 5.25, 2.0),
+			Color = glass,
+			Material = Enum.Material.Neon,
+			Transparency = 0.55,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			CastShadow = false,
+		})
+	end
+	-- Engine box behind the cab, exhaust stack and hazard stripe.
+	newPart(model, {
+		Name = "EngineBox",
+		Size = Vector3.new(4.0, 1.6, 1.9),
+		CFrame = CFrame.new(0, 3.4, 4.55),
+		Color = yellow,
+		Material = metal,
+	})
+	newPart(model, {
+		Name = "HazardStripe",
+		Size = Vector3.new(3.6, 0.3, 0.1),
+		CFrame = CFrame.new(0, 3.6, 5.52),
+		Color = neonAmber,
+		Material = Enum.Material.Neon,
+		CastShadow = false,
+	})
+	cylinder(model, Vector3.new(1.3, 5.6, 4.55), 1.9, 0.42, steel, metal, UPRIGHT)
+	cylinder(model, Vector3.new(1.3, 6.6, 4.55), 0.26, 0.58, dark, metal, UPRIGHT)
+	newPart(model, {
+		Name = "Beacon",
+		Size = Vector3.new(0.42, 0.36, 0.42),
+		CFrame = CFrame.new(1.3, 7.44, 0.8),
+		Color = Color3.fromRGB(255, 150, 40),
+		Material = Enum.Material.Neon,
+		CastShadow = false,
+	})
+
+	-- The giant drill: a mounting collar, a long tapering bit pointing forward
+	-- (-Z), spiral blades around the nose and a glowing tip ring.
+	local alongZ = CFrame.Angles(0, math.rad(90), 0)
+	cylinder(model, Vector3.new(0, 3.0, -2.2), 1.5, 2.6, steel, metal, alongZ)
+	cylinder(model, Vector3.new(0, 3.0, -6.2), 6.4, 3.4, drillSteel, metal, alongZ)
+	cylinder(model, Vector3.new(0, 3.0, -9.9), 1.2, 1.5, steelLight, metal, alongZ)
+	cylinder(model, Vector3.new(0, 3.0, -10.7), 0.34, 0.95, Color3.fromRGB(255, 214, 90), Enum.Material.Neon, alongZ, {
+		CastShadow = false,
+	})
+	for _, side in ipairs({ -1, 1 }) do
+		for _, bz in ipairs({ -5.4, -7.0, -8.6 }) do
+			newPart(model, {
+				Name = "DrillBlade",
+				Size = Vector3.new(0.34, 2.7, 2.6),
+				CFrame = CFrame.new(side * 1.75, 3.0, bz) * CFrame.Angles(0, side * 0.35, 0),
+				Color = yellow,
+				Material = metal,
+			})
+		end
+	end
+
+	-- ProximityPrompt on the seat: "E  Drive Giant Drill" on desktop, tap on phones.
+	local prompt = makePrompt(seat, "Giant Drill", "Drive", 13)
+	prompt.RequiresLineOfSight = false
+
+	local parkCF = CFrame.new(def.ParkX, def.ParkY or 0, def.ParkZ) * CFrame.Angles(0, math.rad(def.ParkYaw or 0), 0)
+	model:PivotTo(parkCF)
+
+	return {
+		model = model,
+		root = root,
+		seat = seat,
+		prompt = prompt,
+		parkCF = parkCF,
+		cf = parkCF,
+		def = def,
+		attrName = "DrivingDrill",
+		machineName = "Giant Drill",
+		enterHint = "You are driving the Giant Drill! HOLD left click (MINE on touch, X on gamepad) to make the drill bore.",
+		biteCooldown = 0,
+		drillHeld = false,
 		driverPlayer = nil,
 	}
 end
@@ -5952,6 +6239,7 @@ local function buildWorld()
 	buildLobby(lobby)
 	buildSummit(summit)
 	excavator = buildExcavator(camp)
+	drillRig = buildDrillRig(camp)
 
 	return root
 end
@@ -5968,10 +6256,16 @@ updatePhaseAttributes()
 updateLobbyBoard(true)
 
 -- ===========================================================================
--- Drivable camp Excavator: driving, bucket digging, hopping in and out
+-- Drivable camp rigs (Excavator + Giant Drill): driving, digging, hopping in and out
+--
+-- Both rigs share the same server-driven model: an anchored Model moved with
+-- PivotTo from the VehicleSeat's ThrottleFloat / SteerFloat input (WASD, the
+-- phone vehicle thumbstick or a gamepad stick). The Excavator bucket bites on
+-- its own while you push forward; the Giant Drill is HALF MANUAL - the driver
+-- must HOLD the mining trigger (left click / MINE / X) for it to bore.
 -- ===========================================================================
 
-local EXCAVATOR_OBSTACLES = {
+local RIG_OBSTACLES = {
 	{ Pos = Shared.Locations.Smelter, R = 4.0 },
 	{ Pos = Shared.Locations.Forge, R = 4.0 },
 	{ Pos = Shared.Locations.Backpacks, R = 5.0 },
@@ -5979,17 +6273,16 @@ local EXCAVATOR_OBSTACLES = {
 	{ Pos = Vector3.new(-10.5, 0, 71), R = 3.0 }, -- campfire
 }
 
-local function excavatorSetDriverAttr(player, driving)
+local function rigSetDriverAttr(rig, player, driving)
 	if player and player.Parent then
-		player:SetAttribute("DrivingExcavator", driving == true)
+		player:SetAttribute(rig.attrName, driving == true)
 	end
 end
 
--- True when the rig's body or bucket would overlap an unbroken mountain block
--- or a camp station at testCF. Blocks live in the grid, so this is only a
--- handful of table lookups around the rig instead of a physics query.
-local function excavatorBlocked(testCF)
-	local def = Shared.Excavator
+-- True when a rig's body or drill/bucket would overlap an unbroken mountain
+-- block or a camp station at testCF. Blocks live in the grid, so this is only
+-- a handful of table lookups around the rig instead of a physics query.
+local function rigBlocked(testCF, def)
 	local pos = testCF.Position
 	local half = B * 0.5 -- blocks are 5-stud cubes: test their whole box, not just the centre
 	local footX = def.FootHalfWidth + half
@@ -6001,7 +6294,7 @@ local function excavatorBlocked(testCF)
 	local maxIz = math.ceil((pos.Z + 18 - CZ) / B)
 	for ix = minIx, maxIx do
 		for iz = minIz, maxIz do
-			for k = 0, 1 do
+			for k = 0, def.Layers - 1 do
 				local block = blockGrid[ix .. ":" .. iz .. ":" .. k]
 				if block then
 					local p = testCF:PointToObjectSpace(block.Position)
@@ -6020,9 +6313,9 @@ local function excavatorBlocked(testCF)
 		end
 	end
 
-	-- Camp buildings and the campfire are solid to the rig as well.
+	-- Camp buildings and the campfire are solid to every rig as well.
 	local nose = testCF:PointToWorldSpace(Vector3.new(0, 0, -6.0))
-	for _, obstacle in ipairs(EXCAVATOR_OBSTACLES) do
+	for _, obstacle in ipairs(RIG_OBSTACLES) do
 		local ox, oz = obstacle.Pos.X, obstacle.Pos.Z
 		local dx, dz = pos.X - ox, pos.Z - oz
 		if dx * dx + dz * dz < (obstacle.R + def.FootHalfWidth) ^ 2 then
@@ -6036,12 +6329,11 @@ local function excavatorBlocked(testCF)
 	return false
 end
 
--- One bucket bite: every block whose centre sits in the bite box in front of
--- the bucket takes DigDamage (up to DigMaxBlocks, nearest first). Blocks that
--- break go through breakBlock, so the driver gets the ore, Pass XP and contract
--- progress exactly like a pickaxe swing. Returns true if it bit anything.
-local function excavatorBite(player, profile, testCF)
-	local def = Shared.Excavator
+-- One bite: every block whose cube overlaps the bite box in front of the rig
+-- takes DigDamage (up to DigMaxBlocks, nearest first). Blocks that break go
+-- through breakBlock, so the driver gets the ore, Pass XP and contract
+-- progress exactly like a pickaxe swing. Returns true if the rig bit anything.
+local function rigBite(player, profile, testCF, def)
 	local pos = testCF.Position
 	local half = B * 0.5 -- a block counts if its whole 5-stud cube overlaps the bite box
 	local minX, maxX = def.BiteMinX - half, def.BiteMaxX + half
@@ -6054,7 +6346,7 @@ local function excavatorBite(player, profile, testCF)
 	local maxIz = math.ceil((pos.Z + 18 - CZ) / B)
 	for ix = minIx, maxIx do
 		for iz = minIz, maxIz do
-			for k = 0, 1 do
+			for k = 0, def.Layers - 1 do
 				local block = blockGrid[ix .. ":" .. iz .. ":" .. k]
 				if block then
 					local p = testCF:PointToObjectSpace(block.Position)
@@ -6080,17 +6372,16 @@ local function excavatorBite(player, profile, testCF)
 		end
 	end
 
-	local damage = def.DigDamage
 	local bagFull = false
 	for _, block in ipairs(targets) do
 		local binfo = blockInfo[block]
 		if binfo then
-			local wouldBreak = (binfo.Hp - damage) <= 0
+			local wouldBreak = (binfo.Hp - def.DigDamage) <= 0
 			local free = bagCapacity(profile) - profile.BagCount
 			if wouldBreak and free <= 0 then
 				bagFull = true
 			else
-				binfo.Hp -= damage
+				binfo.Hp -= def.DigDamage
 				block:SetAttribute("Hp", math.max(0, binfo.Hp))
 				if binfo.Hp <= 0 then
 					breakBlock(block, binfo, player, profile)
@@ -6114,14 +6405,13 @@ local function excavatorBite(player, profile, testCF)
 	return true
 end
 
--- Runs every Heartbeat. The driver's VehicleSeat input (ThrottleFloat /
--- SteerFloat, fed by WASD, the phone thumbstick or a gamepad stick) moves the
--- rig: W/S along the tracks, A/D turns it in place like a real tracked digger.
-local function updateExcavator(deltaTime)
-	local rig = excavator
-	if not rig then
-		return
-	end
+-- Runs every Heartbeat. The driver's VehicleSeat input moves the rig: W/S
+-- along the tracks, A/D turns it in place like a real tracked machine. With
+-- biteMode "auto" the Excavator bites whenever it pushes forward; with
+-- biteMode "held" the Giant Drill only bores while its trigger is held (the
+-- client re-sends "drill" every half second, so a dropped input can never
+-- leave the drill running on its own).
+local function updateRig(deltaTime, rig, def, biteMode)
 	local seat = rig.seat
 	local humanoid = seat.Occupant
 	local driverPlayer = nil
@@ -6130,13 +6420,14 @@ local function updateExcavator(deltaTime)
 	end
 	if driverPlayer ~= rig.driverPlayer then
 		if rig.driverPlayer then
-			excavatorSetDriverAttr(rig.driverPlayer, false)
+			rigSetDriverAttr(rig, rig.driverPlayer, false)
 		end
 		rig.driverPlayer = driverPlayer
-		rig.digCooldown = 0
+		rig.biteCooldown = 0
+		rig.drillHeld = false
 		rig.prompt.ActionText = driverPlayer and "Exit" or "Drive"
 		if driverPlayer then
-			excavatorSetDriverAttr(driverPlayer, true)
+			rigSetDriverAttr(rig, driverPlayer, true)
 		end
 	end
 	if not humanoid then
@@ -6150,9 +6441,9 @@ local function updateExcavator(deltaTime)
 		and (phase == "Running" or phase == "Starting")
 	if not allowed then
 		-- Only players in the current run can drive: politely hop anyone else out.
-		-- (The DrivingExcavator attribute clears itself on the next beat, when the
-		-- seat's Occupant has become nil and the change below runs.)
-		rig.digCooldown = 0
+		-- (The driving attribute clears itself on the next beat, when the seat's
+		-- Occupant has become nil and the change above runs.)
+		rig.biteCooldown = 0
 		humanoid.Sit = false
 		return
 	end
@@ -6160,7 +6451,6 @@ local function updateExcavator(deltaTime)
 		return -- seated during the 5-second countdown; the run has not begun yet
 	end
 
-	local def = Shared.Excavator
 	local dt = math.clamp(deltaTime, 0, 0.1)
 	local throttle = math.clamp(tonumber(seat.ThrottleFloat) or 0, -1, 1)
 	local steer = math.clamp(tonumber(seat.SteerFloat) or 0, -1, 1)
@@ -6178,13 +6468,13 @@ local function updateExcavator(deltaTime)
 	-- A / steer left turns it left. Turning in place works with no throttle.
 	if steer ~= 0 then
 		local turned = cf * CFrame.Angles(0, -steer * math.rad(def.TurnSpeed) * dt, 0)
-		if not excavatorBlocked(turned) then
+		if not rigBlocked(turned, def) then
 			finalCF = turned
 		end
 	end
 
 	-- W/S drives along the tracks. Unbroken blocks and camp stations stop it;
-	-- the bucket then chews through the blocks on its own swing timer.
+	-- the drill/bucket then chews through the blocks on its own timer.
 	if throttle ~= 0 then
 		local speed = throttle > 0 and def.ForwardSpeed or def.ReverseSpeed
 		local candidate = finalCF * CFrame.new(0, 0, -throttle * speed * dt)
@@ -6192,7 +6482,7 @@ local function updateExcavator(deltaTime)
 		local clamped =
 			Vector3.new(math.clamp(p.X, def.MinX, def.MaxX), cf.Position.Y, math.clamp(p.Z, def.MinZ, def.MaxZ))
 		candidate = CFrame.new(clamped) * (candidate - p)
-		if not excavatorBlocked(candidate) then
+		if not rigBlocked(candidate, def) then
 			finalCF = candidate
 		end
 	end
@@ -6202,18 +6492,35 @@ local function updateExcavator(deltaTime)
 		rig.model:PivotTo(finalCF)
 	end
 
-	rig.digCooldown = math.max(0, rig.digCooldown - dt)
-	if throttle > 0.08 and rig.digCooldown <= 0 then
-		if excavatorBite(driverPlayer, profile, finalCF) then
-			rig.digCooldown = def.DigCooldown
+	rig.biteCooldown = math.max(0, rig.biteCooldown - dt)
+	local wantBite
+	if biteMode == "held" then
+		wantBite = rig.drillHeld == true and os.clock() - (rig.drillHeldAt or 0) < 1.5
+	else
+		wantBite = throttle > 0.08
+	end
+	if wantBite and rig.biteCooldown <= 0 then
+		if rigBite(driverPlayer, profile, finalCF, def) then
+			rig.biteCooldown = def.DigCooldown
 		end
+	end
+end
+
+local function updateExcavator(deltaTime)
+	if excavator then
+		updateRig(deltaTime, excavator, Shared.Excavator, "auto")
+	end
+end
+
+local function updateDrillRig(deltaTime)
+	if drillRig then
+		updateRig(deltaTime, drillRig, Shared.DrillRig, "held")
 	end
 end
 
 -- Hops the current driver out beside the rig (used when a run ends and when
 -- the driver presses EXIT / the prompt again).
-ejectExcavator = function()
-	local rig = excavator
+local function ejectRig(rig)
 	if not rig then
 		return
 	end
@@ -6225,37 +6532,49 @@ ejectExcavator = function()
 	if humanoid.Parent then
 		player = Players:GetPlayerFromCharacter(humanoid.Parent)
 	end
-	local def = Shared.Excavator
+	local def = rig.def
 	local exitCF = rig.cf * CFrame.new(def.ExitX, def.ExitLift, def.ExitZ)
 	humanoid.Sit = false
 	if player then
 		teleportCharacter(player, exitCF)
-		excavatorSetDriverAttr(player, false)
+		rigSetDriverAttr(rig, player, false)
 	end
 end
 
--- Parks the Excavator back in its bay (new run, Results, back to lobby).
-resetExcavator = function()
-	local rig = excavator
+-- Parks a rig back in its bay (new run, Results, back to lobby).
+local function resetRig(rig)
 	if not rig then
 		return
 	end
 	if rig.seat.Occupant then
-		ejectExcavator()
+		ejectRig(rig)
 	end
 	rig.cf = rig.parkCF
-	rig.digCooldown = 0
+	rig.biteCooldown = 0
+	rig.drillHeld = false
 	rig.model:PivotTo(rig.parkCF)
 end
 
-local function tryEnterExcavator(player)
-	local rig = excavator
+ejectExcavator = function()
+	ejectRig(excavator)
+end
+resetExcavator = function()
+	resetRig(excavator)
+end
+ejectDrillRig = function()
+	ejectRig(drillRig)
+end
+resetDrillRig = function()
+	resetRig(drillRig)
+end
+
+local function tryEnterRig(player, rig)
 	local profile = profiles[player]
 	if not rig or not profile then
 		return
 	end
 	if phase ~= "Running" and phase ~= "Starting" then
-		notify(player, "The Excavator only drives during a mining run - pick a difficulty pad!", "info")
+		notify(player, "The " .. rig.machineName .. " only drives during a mining run - pick a difficulty pad!", "info")
 		return
 	end
 	if not profile.InRun then
@@ -6270,17 +6589,25 @@ local function tryEnterExcavator(player)
 	local occupant = seat.Occupant
 	if occupant == humanoid then
 		-- Already in the cab: the prompt hops you back out.
-		ejectExcavator()
+		ejectRig(rig)
 		return
 	end
 	if occupant then
-		notify(player, "Someone is already driving the Excavator!", "info")
+		notify(player, "Someone is already driving the " .. rig.machineName .. "!", "info")
 		return
 	end
 	-- Pop the driver into the cab and sit them on the drive seat.
 	teleportCharacter(player, seat.CFrame * CFrame.new(0, 3.0, 0))
 	seat:Sit(humanoid)
-	notify(player, "You are driving the Excavator! Push the bucket into the mountain to dig.", "info")
+	notify(player, rig.enterHint, "info")
+end
+
+local function tryEnterExcavator(player)
+	tryEnterRig(player, excavator)
+end
+
+local function tryEnterDrillRig(player)
+	tryEnterRig(player, drillRig)
 end
 
 if excavator and excavator.prompt then
@@ -6288,9 +6615,15 @@ if excavator and excavator.prompt then
 		tryEnterExcavator(player)
 	end)
 end
+if drillRig and drillRig.prompt then
+	drillRig.prompt.Triggered:Connect(function(player)
+		tryEnterDrillRig(player)
+	end)
+end
 
 RunService.Heartbeat:Connect(function(deltaTime)
 	updateExcavator(deltaTime)
+	updateDrillRig(deltaTime)
 end)
 
 -- ===========================================================================
@@ -6463,6 +6796,30 @@ ExcavatorActionEvent.OnServerEvent:Connect(function(player, action)
 	local character = player.Character
 	if humanoid and character and humanoid.Parent == character then
 		ejectExcavator()
+	end
+end)
+
+DrillRigActionEvent.OnServerEvent:Connect(function(player, action, held)
+	local rig = drillRig
+	if not rig then
+		return
+	end
+	local humanoid = rig.seat.Occupant
+	local character = player.Character
+	if not (humanoid and character and humanoid.Parent == character) then
+		return
+	end
+	if action == "exit" then
+		ejectDrillRig()
+	elseif action == "drill" then
+		-- Half-manual drill trigger. The client re-sends "drill", true every
+		-- half second while held and "drill", false on release, so a stuck or
+		-- spoofed "true" expires on its own inside updateRig.
+		if phase ~= "Running" then
+			return
+		end
+		rig.drillHeld = held == true
+		rig.drillHeldAt = os.clock()
 	end
 end)
 

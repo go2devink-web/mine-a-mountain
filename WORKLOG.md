@@ -327,3 +327,33 @@
 2. Check that the seated character rides along with the pivoted seat and that the camera behaves inside a tunnel; adjust `Shared.Excavator` speeds / TurnSpeed / bite zone if it feels off.
 3. Check the bay doesn't collide with the Boots Stand path on phones and that the rig's scale reads well next to the camp.
 4. Publish the place to Roblox and record the live link.
+
+## 2026-12-25 (v8) - Giant Drill truck: drive at the rock while HOLDING left click and bore a huge chunk
+
+**Asked:** "can you add a drill where if you just drive towards the stone / ore / mountain a large chunk of the stone / ore gets broken in the direction your driving and if you close enough and basicly its a giant drill attached to a car... it should be half manual so you need to hold down left click to make it actually drill"
+
+**Built (v8):**
+
+- `Shared.luau`: new `Shared.DrillRig` table - bay `(60, 0, 88)` next to the Excavator, forward 16 studs/s, reverse 10, turn 80 deg/s, drill cooldown 0.22s, 90 damage (one bite pops the 60-HP Heart), up to 18 blocks per bite, `Layers = 3` so the bore is 3 columns wide x 3 layers tall (a 15 x 15-stud tunnel), plus bite box / footprint / exit / arena numbers. `Shared.Excavator` gained `Layers = 2`.
+- `Main.server.luau`:
+  - Refactored the drivable-rig runtime into shared helpers so both machines use one code path: `rigSetDriverAttr`, `rigBlocked(testCF, def)`, `rigBite(player, profile, testCF, def)`, `updateRig(deltaTime, rig, def, biteMode)` with `biteMode` "auto" (Excavator bites while pushing) or "held" (Giant Drill only bores while its trigger is held, with a 1.5s freshness window), `ejectRig`, `resetRig`, `tryEnterRig`; thin wrappers `updateExcavator` / `updateDrillRig`, `ejectExcavator` / `ejectDrillRig`, `resetExcavator` / `resetDrillRig`, `tryEnterExcavator` / `tryEnterDrillRig` keep the existing hooks in `startRun` / `endRun` / `finishResults` unchanged.
+  - `buildDrillRig(camp)`: GIANT DRILL bay (slab, gold lines, signpost billboard "GIANT DRILL / HOLD left click (MINE) to drill") and the truck Model `DrillRig` - yellow chassis + side rails, four dark wheels with steel hubs, bumper, open-sided cab (VehicleSeat `DriveSeat`, glass, roof, posts, beacon), rear engine box with exhaust + hazard stripe, and the drill itself: mounting collar, long tapering steel bit, spiral yellow blades and a glowing amber tip ring. Prompt "Drive Giant Drill"; attribute `DrivingDrill`.
+  - New remote `DrillRigAction`: "exit" hops the driver out; "drill" (bool) sets `rig.drillHeld` / `drillHeldAt` only when the sender is the current occupant and the run is Running - the half-manual trigger.
+  - Scenery: tree moved from (59, 86) to (77, 82) and bush from (62, 91) to (74, 96) so the second bay is clear.
+- `Client.client.luau`:
+  - New `DrillRigActionEvent`; the exit button is now shared (`ExitRigButton`) and reads **EXIT EXCAVATOR** / **EXIT DRILL** depending on which rig you are in; gamepad **B** exits either.
+  - While `DrivingDrill` is true the client relays the mining input as the drill trigger: it fires `DrillRigAction("drill", held)` on change and re-sends `true` every 0.5s while held (the server expires stale triggers after 1.5s, so the drill can never keep running on its own). Hand-mining targeting and hold-to-mine pause while in either rig.
+  - New drill hint pill text per platform ("HOLD LEFT CLICK to drill" / "HOLD the MINE button" / "HOLD X"); help card DRIVE row now covers both machines.
+- Tests (temp workspace, not committed): the real `rigBlocked` / `rigBite` / `updateRig` / `updateExcavator` / `updateDrillRig` are extracted verbatim from the server script and run against minimal `Vector3` / `CFrame` stand-ins + a stub block grid: **51 checks passing** (31 Excavator regression checks unchanged, plus 20 Giant Drill checks - including: driving into the rock with NO trigger breaks nothing, holding the trigger bores the 3-wide x 3-tall lane through a 4-column wall with side columns and the layer-3 roof untouched, a bite is capped at exactly 18 blocks, 90 damage one-bites the Heart, a stale trigger expires while a fresh hold resumes, `DrivingDrill` attribute and prompt flips, kick-out outside Running, and the full-backpack stop + warning).
+- Docs + place: README v8 (controls row, Giant Drill section, balancing, verification, status), regenerated `MineAMountain.rbxlx` (380 KB) verified with the build script and `rojo build`.
+
+**Verified:** `stylua --check` clean, `luau-compile` exit 0 for Shared/server/client, API dump check clean, `build_rbxlx.py` verified, `rojo build` exit 0, **51/51 extracted rig logic checks**. The v6 offline mock suites (814 checks) were still not re-run (temp workspace gone); v7/v8 do not touch the Miner Pass / daily / contract / case / Forge / RunResults code. Real Roblox Studio still not opened: in-engine driving feel, seat carry, the hold-to-drill trigger and multi-device input remain unverified.
+
+**Published:** https://github.com/go2devink-web/mine-a-mountain (v8 push to `main`).
+
+**Next:**
+
+1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5, start a run and try the Giant Drill: drive at the mountain WITHOUT holding anything (nothing should break), then HOLD left click and watch the 3-wide x 3-tall bore open; check MINE-button hold on phones and X hold on gamepad, plus E / EXIT DRILL / B to hop out.
+2. Check both bays side by side at camp (40 and 60, z 88) for spacing with the Boots Stand path and the new tree/bush spots.
+3. Feel the numbers in-engine and tune `Shared.DrillRig` (damage, cooldown, chunk cap, layers) if the bore feels too strong or too weak.
+4. Publish the place to Roblox and record the live link.

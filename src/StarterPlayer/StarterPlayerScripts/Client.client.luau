@@ -40,6 +40,7 @@ local OpenPickaxeMenuEvent = remotes:WaitForChild("OpenPickaxeMenu")
 local ProgressionEvent = remotes:WaitForChild("Progression")
 local ProgressionActionEvent = remotes:WaitForChild("ProgressionAction")
 local ExcavatorActionEvent = remotes:WaitForChild("ExcavatorAction")
+local DrillRigActionEvent = remotes:WaitForChild("DrillRigAction")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -1187,10 +1188,11 @@ local mineButton = new("TextButton", {
 addCorner(mineButton, 53)
 addStroke(mineButton, COLORS.white, 3, 0.35)
 
--- Shown only while the server says you are sitting in the Excavator cab.
--- (WASD / phone thumbstick / gamepad stick drive it; this hops you back out.)
-local exitExcavatorButton = new("TextButton", {
-	Name = "ExitExcavatorButton",
+-- Shown only while the server says you are sitting in a rig cab (Excavator or
+-- Giant Drill). WASD / phone thumbstick / gamepad stick drive it; this hops
+-- you back out. The text flips to name whichever rig you are in.
+local exitRigButton = new("TextButton", {
+	Name = "ExitRigButton",
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 1, -148),
 	Size = UDim2.new(0, 188, 0, 42),
@@ -1204,9 +1206,9 @@ local exitExcavatorButton = new("TextButton", {
 	Visible = false,
 	ZIndex = 6,
 }, hud)
-addCorner(exitExcavatorButton, 12)
-addStroke(exitExcavatorButton, COLORS.white, 1.5, 0.5)
-addPressFeedback(exitExcavatorButton, 1.03)
+addCorner(exitRigButton, 12)
+addStroke(exitRigButton, COLORS.white, 1.5, 0.5)
+addPressFeedback(exitRigButton, 1.03)
 
 -- ===========================================================================
 -- Help modal
@@ -1366,7 +1368,7 @@ addHelpRow(
 	6
 )
 addHelpRow(
-	'<font color="#FF9640"><b>DRIVE</b></font>  A drivable Excavator waits in the bay beside camp. Press E at the cab to hop in: W/S drives, A/D steers (thumbstick on phones). Push the bucket into the mountain to smash blocks - press E or EXIT EXCAVATOR to hop out.',
+	'<font color="#FF9640"><b>DRIVE</b></font>  Two drivable machines wait in the bays beside camp: the Excavator (bucket digs on its own when you push into the mountain) and the Giant Drill (W/S drive, A/D steer, and HOLD left click / MINE / X to make the drill bore a huge tunnel). Press E at a cab to hop in, E or EXIT to hop out.',
 	7
 )
 
@@ -3277,7 +3279,7 @@ local function updateLayout()
 
 	hintPill.Size = UDim2.new(0, math.min(460, vp.X - reserve), 0, 38)
 	hintPill.Position = centerX
-	exitExcavatorButton.Position = UDim2.new(0.5, centerShift, 1, -148)
+	exitRigButton.Position = UDim2.new(0.5, centerShift, 1, -148)
 	targetPanel.Position = centerX
 	targetPanel.Size = UDim2.new(0, math.min(400, vp.X - reserve), 0, 66)
 	stationPanel.Size = UDim2.new(0, math.min(356, vp.X - reserve), 0, 64)
@@ -3714,6 +3716,9 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	elseif input.KeyCode == Enum.KeyCode.ButtonB and player:GetAttribute("DrivingExcavator") == true then
 		-- Gamepad B hops out of the Excavator cab.
 		ExcavatorActionEvent:FireServer("exit")
+	elseif input.KeyCode == Enum.KeyCode.ButtonB and player:GetAttribute("DrivingDrill") == true then
+		-- Gamepad B hops out of the Giant Drill cab.
+		DrillRigActionEvent:FireServer("exit")
 	end
 end)
 
@@ -3762,9 +3767,11 @@ end)
 modalButton.Activated:Connect(function()
 	modalOverlay.Visible = false
 end)
-exitExcavatorButton.Activated:Connect(function()
+exitRigButton.Activated:Connect(function()
 	if player:GetAttribute("DrivingExcavator") == true then
 		ExcavatorActionEvent:FireServer("exit")
+	elseif player:GetAttribute("DrivingDrill") == true then
+		DrillRigActionEvent:FireServer("exit")
 	end
 end)
 
@@ -3805,6 +3812,14 @@ elseif isGamepad and not hasKeyboard then
 	driveHintText = "Left stick drives the Excavator - push the bucket into the mountain - B or EXIT hops out"
 else
 	driveHintText = "DRIVING: W/S drive  |  A/D steer  |  push the bucket into the mountain  |  E hops out"
+end
+local drillHintText
+if preferTouch then
+	drillHintText = "Thumbstick drives the Giant Drill - HOLD the MINE button to drill - tap EXIT DRILL to hop out"
+elseif isGamepad and not hasKeyboard then
+	drillHintText = "Left stick drives the Giant Drill - HOLD X to drill - B or EXIT hops out"
+else
+	drillHintText = "DRIVING: W/S drive  |  A/D steer  |  HOLD LEFT CLICK to drill  |  E hops out"
 end
 
 local lastHintText = ""
@@ -4562,6 +4577,8 @@ modalOverlay.Visible = true
 -- ===========================================================================
 
 local mineCooldown = 0
+local lastDrillSent = false -- last Giant Drill trigger state relayed to the server
+local lastDrillSentAt = 0
 
 RunService.RenderStepped:Connect(function(deltaTime)
 	bindLayoutCamera()
@@ -4592,12 +4609,33 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	local tool = getEquippedTool(character)
 	local hasTool = alive and tool ~= nil
 	local bagFull = hudCache.capacity > 0 and hudCache.ore >= hudCache.capacity
-	-- The server flips this attribute while we sit in the Excavator's drive seat.
-	local driving = player:GetAttribute("DrivingExcavator") == true
-	exitExcavatorButton.Visible = driving
+	-- The server flips these attributes while we sit in a rig's drive seat.
+	local drivingExcavator = player:GetAttribute("DrivingExcavator") == true
+	local drivingDrill = player:GetAttribute("DrivingDrill") == true
+	local driving = drivingExcavator or drivingDrill
+	local rigText = drivingExcavator and "EXIT EXCAVATOR" or (drivingDrill and "EXIT DRILL" or "")
+	if rigText ~= "" and exitRigButton.Text ~= rigText then
+		exitRigButton.Text = rigText
+	end
+	exitRigButton.Visible = driving
 
 	local held = mouseHeld or touchHeld or gamepadHeld
 	local useCenterAim = touchHeld or gamepadHeld or preferTouch
+
+	-- Giant Drill trigger relay: the drill only bores while the mining input is
+	-- held. The server re-checks freshness, so we re-send every half second.
+	if drivingDrill and alive then
+		local wantDrill = held
+		if wantDrill ~= lastDrillSent or (wantDrill and os.clock() - lastDrillSentAt > 0.5) then
+			lastDrillSent = wantDrill
+			lastDrillSentAt = os.clock()
+			DrillRigActionEvent:FireServer("drill", wantDrill)
+		end
+	elseif lastDrillSent ~= false then
+		lastDrillSent = false
+		lastDrillSentAt = os.clock()
+		DrillRigActionEvent:FireServer("drill", false)
+	end
 
 	local station = nil
 	if running and alive and character and character:FindFirstChild("HumanoidRootPart") then
@@ -4631,7 +4669,9 @@ RunService.RenderStepped:Connect(function(deltaTime)
 			hintText = lobbyHintText
 		elseif phase == "Starting" then
 			hintText = "Get ready - the run starts in a moment!"
-		elseif driving then
+		elseif drivingDrill then
+			hintText = drillHintText
+		elseif drivingExcavator then
 			hintText = driveHintText
 		elseif bagFull and alive and hasTool then
 			hintText = fullHintText

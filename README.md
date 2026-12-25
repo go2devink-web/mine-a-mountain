@@ -4,11 +4,11 @@ A complete, self-contained Roblox mining game: **meet in the lobby, roll the Mys
 
 On top of every run you earn **Pass XP** for a 24-tier **Miner Pass**, claim a **daily login reward** that builds a 7-day streak, and complete **three daily contracts** for bonus Cash and Pass XP - tuned so the main progression takes about 30-60 minutes and maxing everything spans a couple of days.
 
-And since v7 you can hop into the **drivable Excavator** parked in its bay beside camp, drive it with W/S/A/D (or the phone thumbstick / gamepad stick) and push its bucket into the mountain to smash a tunnel straight into the rock.
+Since v7 you can hop into the **drivable Excavator** parked in its bay beside camp and push its bucket into the mountain; and since v8 a **Giant Drill truck** is parked right next to it - drive it at the rock while **holding left click** and a huge chunk of stone breaks in the direction you're driving.
 
 Zero external assets. Every block, tree, cloud, building, lobby crate, pickaxe, particle and pixel of HUD is built from Luau code at run time.
 
-![status](https://img.shields.io/badge/status-playable%20v7-ffbe50)
+![status](https://img.shields.io/badge/status-playable%20v8-ffbe50)
 ![engine](https://img.shields.io/badge/engine-Roblox-6ee1ff)
 ![players](https://img.shields.io/badge/players-1%2B%20co--op-78eb96)
 
@@ -79,6 +79,7 @@ Players joining during Starting or Running are teleported straight to the arena 
 | **Open Pickaxe Workshop** | **PICKAXES** button (top-right) or the Workshop prompt in the lobby | Tap **PICKAXES** or the Workshop prompt | Workshop prompt in the lobby |
 | **Open Miner Pass** | **MINER PASS** button (top-right) or the **Pass Mini** bar under the wallet | Tap **MINER PASS** or the Pass Mini bar | Mini bar / MINER PASS button |
 | **Drive the Excavator** | Go to the **EXCAVATOR BAY** beside camp (right of the spawn pad), press **E** at the cab. **W/S** drive forward/reverse, **A/D** steer. Push the bucket into the mountain to dig. **E** or **EXIT EXCAVATOR** hops out | Tap the **Drive** prompt, use the on-screen vehicle thumbstick to drive, tap **EXIT EXCAVATOR** to hop out | Press **X** at the prompt, left stick drives, **B** or **EXIT EXCAVATOR** hops out |
+| **Drive the Giant Drill** | Go to the **GIANT DRILL** bay next to the Excavator, press **E** at the cab. **W/S** drive, **A/D** steer, and **HOLD LEFT CLICK** while facing/driving into the rock to make the drill bore a huge chunk. **E** or **EXIT DRILL** hops out | Tap **Drive**, use the vehicle thumbstick, **HOLD the MINE button** to drill, tap **EXIT DRILL** to hop out | Press **X** at the prompt, left stick drives, **HOLD X / R2** to drill, **B** hops out |
 | **Roll Mystery Case** | Step into the glowing circle on the right side of the lobby | Same | Same |
 | **Start a run** | Press **E** at a difficulty pad prompt | Tap the prompt | Press **X** at the pad prompt |
 | **Switch tools** | Click a tool in the Roblox hotbar or press its number key | Tap the tool in the hotbar | Use the hotbar |
@@ -242,6 +243,28 @@ Besides the hand-held Excavator power tool in the hotbar, a real full-size **dri
 - **Model:** a yellow tracked excavator about 15 studs wide and 13 studs long - two rubber tracks with fenders, road wheels and rear sprockets, yellow chassis and engine house with vents, exhaust stack, hazard stripe and counterweight, an open-sided cab with glass, roof, lamps and beacon, a boom + stick with hydraulic cylinders, and a wide orange bucket with a steel lip and four teeth. The bay has a slate slab with painted gold guide lines and an **EXCAVATOR BAY** signpost.
 
 Tuning lives in `Shared.Excavator` in [`src/ReplicatedStorage/Shared.luau`](src/ReplicatedStorage/Shared.luau) (speeds, turn rate, dig damage / cooldown / bite zone, parking spot, arena limits).
+
+---
+
+## Giant Drill (v8)
+
+Next to the Excavator bay is a second painted bay at `(60, 0, 88)` with a **Giant Drill**: a yellow truck with four wheels, an open-sided cab and a huge spinning drill bit mounted on its nose. It is free for everyone, every run.
+
+- **Getting in:** press **E** at the cab's **Drive Giant Drill** prompt (tap on phones), or jump onto the cab seat. One driver at a time; the prompt flips to **Exit** while seated.
+- **Driving:** the same standard vehicle-seat controls as the Excavator - **W/S** forward (16 studs/s) / reverse (10 studs/s), **A/D** spin the truck on the spot (80 degrees/s). Phone thumbstick or gamepad left stick also work.
+- **Half manual drilling - this is the big one:**
+  - Driving moves the truck, but the drill only bores while you **HOLD the mining trigger**: **left click** on desktop, the **MINE** button on phones, **X / R2** on gamepad.
+  - While you hold it, every **0.22s** the bit chews a **large chunk** in the direction you're driving: every block whose cube overlaps the bite zone in front of the nose takes **90 damage** (one bite breaks any normal block - even the 60-HP Mountain Heart pops in one bite), up to **18 blocks per bite**, nearest first.
+  - The bore is **3 block columns wide and 3 layers tall** - a 15 x 15-stud tunnel, big enough to drive the whole truck through. Blocks above (layer 3+) are left alone, and the columns outside the bore stay put, so you carve a clean giant tunnel.
+  - Release the trigger and the drill instantly stops boring - but you can keep driving. The trigger state is re-sent by the client every half second, so a dropped or stuck input can never leave the drill running on its own.
+  - Broken blocks go through the normal mining code: ore into the **driver's** backpack, +2 Pass XP and daily contract progress per block, the usual break effects. Drive within 15 studs of the **Ore Smelter** to auto-sell while seated.
+  - A full backpack stops the bore (with a "Backpack full!" warning) and unbroken blocks still stop the truck - no phasing through the mountain, no digging without the trigger.
+- **Getting out:** **E** at the prompt again, the gold **EXIT DRILL** HUD button, gamepad **B**, or jump. The driver is hopped out at run end and both rigs return to their bays.
+- **HUD while driving:** the hint pill switches to the drill controls ("HOLD LEFT CLICK to drill"), the block highlight and hold-to-mine pause (the drill bores for you), and **EXIT DRILL** shows above the hint pill. The same button reads **EXIT EXCAVATOR** in the Excavator.
+- **How it moves:** same server-driven anchored Model as the Excavator (`VehicleSeat` input, `Model:PivotTo` every frame) - it cannot flip, tip or get flung, and it resets to its bay at the start and end of every run.
+- **Model:** yellow truck chassis and side rails, four dark rubber wheels with steel hubs, a steel bumper, cab with glass/roof/posts/beacon, rear engine box with exhaust stack and hazard stripe, and the drill itself - a mounting collar, a long tapering steel bit with yellow spiral blades and a glowing amber tip ring.
+
+Tuning lives in `Shared.DrillRig` (speeds, turn rate, drill damage / cooldown / max blocks, bite zone, layers bored, parking spot, arena limits).
 
 ---
 
@@ -517,8 +540,9 @@ Most tuning lives in [`src/ReplicatedStorage/Shared.luau`](src/ReplicatedStorage
 - `Blocks`: sell value, base HP, visuals, scaling flag
 - `Pass`, `PassRewards`, `Daily`, `Contracts`: Miner Pass tier XP, 24 tier rewards, 7-day login cycle and daily contract pool
 - `Excavator`: drivable camp Excavator - parking spot, forward/reverse speed, turn speed, dig damage/cooldown/max blocks, bucket bite zone, body footprint, arena limits
+- `DrillRig`: drivable Giant Drill truck - the same knobs plus `Layers` (how many block layers the bore clears) and the half-manual drill damage/cooldown/max-chunk numbers
 
-Mountain shape and ore odds live in `generateMountain` / `rollOre` in `Main.server.luau`. The drivable Excavator model is built by `buildExcavator` and driven by `updateExcavator` in the same file.
+Mountain shape and ore odds live in `generateMountain` / `rollOre` in `Main.server.luau`. Both drivable rigs are built by `buildExcavator` / `buildDrillRig` and driven by the shared `updateRig` in the same file.
 
 ---
 
@@ -537,9 +561,9 @@ No gameplay numbers changed in v5 - this pass was lighting, atmosphere, models, 
 
 Roblox Studio was not opened while building these updates, so verification used local tools plus offline tests running the real game code:
 
-- **v7 drivable Excavator logic test (31 checks, all passing):** the real `excavatorBlocked`, `excavatorBite` and `updateExcavator` functions are extracted verbatim from `Main.server.luau` and run against minimal `Vector3` / `CFrame` stand-ins and a stub block grid. It covers: 17 studs/s forward, 11 studs/s reverse, 70 degrees/s left/right tank turns, deadzone, arena clamping at x = 94 and z = 110, chewing a 4-column block wall while digging exactly the 3-wide x 2-tall lane (24 blocks), leaving the side columns and layer-2 roof untouched, a 60-HP Heart block surviving one bite (Hit FX) and breaking on the second, a full backpack stopping the rig at the wall with a warning, stopping at the Boots Stand, throttle ignored during the countdown, the `DrivingExcavator` attribute and prompt flipping Drive/Exit, standing the driver up outside Running, hopping out non-run players, and re-seating.
-- **v7 static checks:** `luau-compile` exit 0 for all three scripts; `stylua --check` clean; every `Enum.*`, `Instance.new` class, `GetService` and the new VehicleSeat / Model.PivotTo / RunService.Heartbeat / KeyCode.ButtonB symbols checked against the Roblox API dump; `python build/build_rbxlx.py` verified the embedded scripts byte-identical; `rojo build` exit 0.
-- **v6 and earlier:** the offline Roblox mock suites (735 desktop + 79 mobile = **814 checks**) were not re-run for v7 (their temp workspace was cleared between days); the v7 change does not touch the Miner Pass, daily, contract, shop, case, Forge or RunResults code paths.
+- **v7/v8 drivable rig logic tests (51 checks, all passing):** the real `rigBlocked`, `rigBite`, `updateRig`, `updateExcavator` and `updateDrillRig` functions are extracted verbatim from `Main.server.luau` and run against minimal `Vector3` / `CFrame` stand-ins and a stub block grid. Excavator coverage: 17 studs/s forward, 11 reverse, 70 degrees/s left/right tank turns, deadzone, arena clamping at x = 94 and z = 110, chewing a 4-column wall while digging exactly the 3-wide x 2-tall lane (24 blocks), side columns and layer-2 roof untouched, the 60-HP Heart surviving one bite (Hit FX) then breaking, a full backpack stopping the rig with a warning, stopping at the Boots Stand, throttle ignored during the countdown, the `DrivingExcavator` attribute / prompt Drive-Exit flips, kick-out outside Running and re-seating. Giant Drill coverage: 16 studs/s forward / 10 reverse / 80 degrees/s turns, **driving into the rock with NO trigger breaks nothing (half manual)**, holding the trigger bores a 3-wide x 3-tall lane (36 blocks) through the wall with side columns and layer-3 roof untouched, a bite is capped at exactly 18 blocks, 90 damage pops the 60-HP Heart in one bite, a stale trigger older than 1.5s no longer bores while a fresh hold resumes, the `DrivingDrill` attribute / prompt flips, kick-out outside Running, and a full backpack stops the held drill with a warning.
+- **v7/v8 static checks:** `luau-compile` exit 0 for all three scripts; `stylua --check` clean; every `Enum.*`, `Instance.new` class, `GetService` and the VehicleSeat / Model.PivotTo / RunService.Heartbeat / KeyCode.ButtonB symbols checked against the Roblox API dump; `python build/build_rbxlx.py` verified the embedded scripts byte-identical; `rojo build` exit 0.
+- **v6 and earlier:** the offline Roblox mock suites (735 desktop + 79 mobile = **814 checks**) were not re-run for v7/v8 (their temp workspace was cleared between days); the v7/v8 changes do not touch the Miner Pass, daily, contract, shop, case, Forge or RunResults code paths.
 
 - **Luau compiler:** all three scripts compile with `luau-compile` (exit 0).
 - **Formatter:** `stylua --check` passes with the repo's `stylua.toml`.
@@ -568,20 +592,20 @@ Roblox Studio was not opened while building these updates, so verification used 
   - Case circle originally sat in the spawn-to-pads path; moved right. Lobby lanterns floated off the plaza; moved inward.
   - Forge/Pickaxe Workshop split reworked mid-build to match the requested economy: permanent grades use lobby Cash, temporary Forge tiers use mountain Coins, and every run banks unspent Coins at Results.
 
-**Not yet done:** a visual playtest inside real Roblox Studio. In particular the drivable Excavator has never been sat in or driven inside real Roblox: the seat weld carrying the driver as the rig is pivoted, the default movement input filling `ThrottleFloat` / `SteerFloat` on desktop, phone and gamepad, the feel of the 17 studs/s drive and 70 degrees/s turn, the tunnel walls and camera inside them, and the bay model scale all need one F5 pass. Physics, camera feel, pickaxe grip angle and extra grade parts, Excavator/Drill grip and model scale, hotbar switching, Workshop/Case UI spacing, HUD readability over the lighting, and the 22k-part mountain's load time and frame rate on real devices also still need checking before publishing to Roblox. Offline preview renders (`renders\*.png` in the test workspace) approximate the look; they are not a Studio screenshot.
+**Not yet done:** a visual playtest inside real Roblox Studio. In particular the two drivable rigs have never been sat in or driven inside real Roblox: the seat weld carrying the driver as the rig is pivoted, the default movement input filling `ThrottleFloat` / `SteerFloat` on desktop, phone and gamepad, the feel of the drive speeds and tank turns, the Giant Drill's hold-to-drill trigger cadence in-engine, the tunnel walls and camera inside them, and the bay model scales all need one F5 pass. Physics, camera feel, pickaxe grip angle and extra grade parts, Excavator/Drill grip and model scale, hotbar switching, Workshop/Case UI spacing, HUD readability over the lighting, and the 22k-part mountain's load time and frame rate on real devices also still need checking before publishing to Roblox. Offline preview renders (`renders\*.png` in the test workspace) approximate the look; they are not a Studio screenshot.
 
 ---
 
 ## Status & next steps
 
-**Status:** playable v7 (2026-12-25). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools, height/depth hardness, 4-hit Wooden Stone, smelting smoke, full visual/HUD/FX pass, the retention layer (24-tier Miner Pass, 7-day daily streak, three daily contracts, tier-up banners and confetti), and a drivable tracked Excavator in the camp bay that digs tunnels with its bucket are complete; not yet published to Roblox or visually playtested in Studio.
+**Status:** playable v8 (2026-12-25). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools, height/depth hardness, 4-hit Wooden Stone, smelting smoke, full visual/HUD/FX pass, the retention layer (24-tier Miner Pass, 7-day daily streak, three daily contracts, tier-up banners and confetti), the drivable tracked Excavator in the camp bay, and the half-manual Giant Drill truck that bores 3-wide x 3-tall tunnels while you hold the trigger are complete; not yet published to Roblox or visually playtested in Studio.
 
 **Suggested next steps:**
 1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5, and test the full loop: mine with Wooden, sell for Coins, buy temporary Stone at the Forge, see Results bank leftover Coins as Cash, then upgrade Wooden/Stone at the lobby Workshop and replay.
-2. Take the **drivable Excavator** for a spin: after a run starts, walk right from the spawn pad to the EXCAVATOR BAY, press E at the cab, drive toward the mountain with W, steer with A/D, and push the bucket into the rock to watch the tunnel open. Check that you ride along with the seat, that the phone thumbstick drives, and that E / EXIT EXCAVATOR / B hops you out cleanly.
+2. Take both **drivable rigs** for a spin: after a run starts, walk right from the spawn pad to the EXCAVATOR BAY and the GIANT DRILL bay. Press E at a cab, drive with W/S and A/D, push the Excavator bucket into the rock, then try the Giant Drill - drive at the rock WITHOUT clicking (nothing should break), then HOLD left click and watch the huge bore open. Check the seat carries you, the phone thumbstick drives, and E / EXIT / B hops you out cleanly.
 3. Test the endgame tools in Studio: give yourself enough Cash over a few runs (or temporarily lower `PowerTools.Excavator.Cost` / `Drill.Cost` in `Shared.luau`), buy them in the Workshop, switch tools from the hotbar, dig a 3x3 patch with the Excavator and one-shot the Heart with the Drill.
 4. Check the retention overlay in Studio on desktop and phone: open **MINER PASS**, claim Day 1, dig a few blocks to hit 30 XP and confirm the tier-up banner + confetti, then claim Tier 1 with **CLAIM** and **CLAIM ALL READY**.
-5. Check the pacing: first run income vs Workshop costs ($60/$180 Wooden, $150/$400 Stone, ...) and Power Tool prices ($20,000 / $25,000); adjust `ReinforceCost`, `MilitaryCost`, `PowerTools`, `PassRewards`, `Daily`, `Contracts` or `Excavator` in `Shared.luau`.
+5. Check the pacing: first run income vs Workshop costs ($60/$180 Wooden, $150/$400 Stone, ...) and Power Tool prices ($20,000 / $25,000); adjust `ReinforceCost`, `MilitaryCost`, `PowerTools`, `PassRewards`, `Daily`, `Contracts`, `Excavator` or `DrillRig` in `Shared.luau`.
 6. Watch performance on first spawn, after Results regenerates the ~22,000-part mountain, and while the Miner Pass overlay is scrolling 24 rows; lower `GridRadius` (18 -> 16) or `PeakHeight` (32 -> 28) if phones struggle.
 7. Publish the place to Roblox and record the live URL here.
 8. Future ideas: more reward types, cosmetic pickaxe skins, power tool upgrades/tiers, case-opening multi-roll, cave biome inside the mountain.

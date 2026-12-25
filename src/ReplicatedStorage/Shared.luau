@@ -461,6 +461,7 @@ Shared.Excavator = {
 	DigCooldown = 0.18, -- seconds between bucket bites (matches the Excavator power tool swing)
 	DigDamage = 55, -- matches the Excavator power tool
 	DigMaxBlocks = 9, -- up to 9 blocks per bite, like the power tool's 3x3 patch
+	Layers = 2, -- the bucket reaches block layers 0-1 (a 10-stud-tall tunnel)
 	-- Bucket bite zone in the rig's local space (+X right, +Y up, -Z forward).
 	BiteMinX = -4.6,
 	BiteMaxX = 4.6,
@@ -477,6 +478,53 @@ Shared.Excavator = {
 	-- Where the driver hops out (rig-local offsets) when leaving the cab.
 	ExitX = 6.4,
 	ExitZ = 0.8,
+	ExitLift = 3.4,
+	-- Arena limits for the rig centre.
+	MinX = -94,
+	MaxX = 94,
+	MinZ = -150,
+	MaxZ = 110,
+}
+
+-- ===========================================================================
+-- Drivable Giant Drill (v8)
+--
+-- A truck with a huge drill bit on its nose, parked in its own bay next to the
+-- Excavator. It drives with the same VehicleSeat controls, but the drill is
+-- HALF MANUAL: it only bores while the driver holds the drill trigger (left
+-- click on desktop, the MINE button on phones, X/R2 on gamepad). When it does
+-- bite, it chews a much bigger chunk than the Excavator bucket - a 3-wide x
+-- 3-tall tunnel (15 x 15 studs) - in the direction the rig is facing, so you
+-- drive straight into the rock while holding the trigger and bore through it.
+-- ===========================================================================
+Shared.DrillRig = {
+	ParkX = 60,
+	ParkZ = 88,
+	ParkYaw = 0, -- degrees; 0 faces the mountain (-Z)
+	ParkY = 0,
+	ForwardSpeed = 16, -- studs per second at full throttle
+	ReverseSpeed = 10, -- studs per second at full reverse
+	TurnSpeed = 80, -- degrees per second at full steer
+	DigCooldown = 0.22, -- seconds between bites
+	DigDamage = 90, -- one bite breaks every normal block, the Heart included
+	DigMaxBlocks = 18, -- a large chunk per bite
+	Layers = 3, -- the giant drill bores layers 0-2 (a 15-stud-tall tunnel)
+	-- Drill bite zone in the rig's local space (+X right, +Y up, -Z forward).
+	BiteMinX = -4.6,
+	BiteMaxX = 4.6,
+	BiteMinY = 0,
+	BiteMaxY = 13.5,
+	BiteMinZ = -13.5,
+	BiteMaxZ = -6.8,
+	-- Solid body used to block against unbroken mountain blocks and camp stations.
+	FootHalfWidth = 3.0,
+	FootMinY = 0.3,
+	FootMaxY = 13.4,
+	FootFront = -10.4,
+	FootBack = 4.6,
+	-- Where the driver hops out (rig-local offsets) when leaving the cab.
+	ExitX = 5.6,
+	ExitZ = 1.0,
 	ExitLift = 3.4,
 	-- Arena limits for the rig centre.
 	MinX = -94,
