@@ -437,6 +437,54 @@ Shared.PowerTools = {
 
 Shared.PowerToolOrder = { "Excavator", "Drill" }
 
+-- ===========================================================================
+-- Drivable camp Excavator (v7)
+--
+-- A full-size tracked excavator is parked in its bay beside the arena camp
+-- during runs. Anyone can hop in (ProximityPrompt "Drive Excavator" or sitting
+-- on the VehicleSeat) and drive it with the standard VehicleSeat controls:
+-- W/S throttle, A/D steer (thumbstick on phones, left stick on gamepad).
+-- Pushing the bucket into the mountain bites blocks out of the way using the
+-- same damage and swing rate as the Excavator power tool.
+--
+-- The rig itself is moved by the server (anchored Model + PivotTo), so it can
+-- never flip, tip or get flung, and all numbers live here for tuning.
+-- ===========================================================================
+Shared.Excavator = {
+	ParkX = 40,
+	ParkZ = 88,
+	ParkYaw = 0, -- degrees; 0 faces the mountain (-Z)
+	ParkY = 0, -- the rig's ground plane (valley floor top is y = 0)
+	ForwardSpeed = 17, -- studs per second at full throttle
+	ReverseSpeed = 11, -- studs per second at full reverse
+	TurnSpeed = 70, -- degrees per second at full steer (tracked tank turn)
+	DigCooldown = 0.18, -- seconds between bucket bites (matches the Excavator power tool swing)
+	DigDamage = 55, -- matches the Excavator power tool
+	DigMaxBlocks = 9, -- up to 9 blocks per bite, like the power tool's 3x3 patch
+	-- Bucket bite zone in the rig's local space (+X right, +Y up, -Z forward).
+	BiteMinX = -4.6,
+	BiteMaxX = 4.6,
+	BiteMinY = 0,
+	BiteMaxY = 8.5,
+	BiteMinZ = -12.0,
+	BiteMaxZ = -6.0,
+	-- Solid body used to block against unbroken mountain blocks and camp stations.
+	FootHalfWidth = 4.25,
+	FootMinY = 0.3,
+	FootMaxY = 8.4,
+	FootFront = -8.8,
+	FootBack = 4.8,
+	-- Where the driver hops out (rig-local offsets) when leaving the cab.
+	ExitX = 6.4,
+	ExitZ = 0.8,
+	ExitLift = 3.4,
+	-- Arena limits for the rig centre.
+	MinX = -94,
+	MaxX = 94,
+	MinZ = -150,
+	MaxZ = 110,
+}
+
 Shared.Backpacks = {
 	{ Name = "Canvas Backpack", Capacity = 30, Cost = 0 },
 	{ Name = "Leather Pack", Capacity = 50, Cost = 100 },

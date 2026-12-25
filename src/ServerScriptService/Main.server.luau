@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local DataStoreService = game:GetService("DataStoreService")
 local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
 local Workspace = workspace
 
 local Shared = require(ReplicatedStorage:WaitForChild("Shared"))
@@ -95,6 +96,10 @@ local ProgressionActionEvent = Instance.new("RemoteEvent")
 ProgressionActionEvent.Name = "ProgressionAction"
 ProgressionActionEvent.Parent = remotes
 
+local ExcavatorActionEvent = Instance.new("RemoteEvent")
+ExcavatorActionEvent.Name = "ExcavatorAction"
+ExcavatorActionEvent.Parent = remotes
+
 -- ===========================================================================
 -- State
 -- ===========================================================================
@@ -117,6 +122,7 @@ local caseLidClosed = nil
 local caseLidOpen = nil
 local caseLidIsOpen = false
 local smelterFx = nil
+local excavator = nil -- drivable camp Excavator rig (built in buildWorld)
 
 local store = nil
 local currentRun = 1
@@ -2450,6 +2456,8 @@ local endRun
 local finishResults
 local startRun
 local beginRunning
+local ejectExcavator
+local resetExcavator
 
 local function resolveHit(block, hitPos)
 	local localPos = block.CFrame:PointToObjectSpace(hitPos)
@@ -2671,6 +2679,9 @@ endRun = function(reason)
 	phase = "Results"
 	resultsEndsAt = os.clock() + Config.ResultsDuration
 
+	-- Anyone still in the Excavator cab hops out (and the rig returns to its bay).
+	ejectExcavator()
+
 	local diff = selectedDifficulty or Shared.Difficulties.Easy
 	local percent = 0
 	if blocksTotal > 0 then
@@ -2753,6 +2764,7 @@ endRun = function(reason)
 		triggerSmelt()
 	end
 
+	resetExcavator()
 	updatePhaseAttributes()
 	updateLobbyBoard(true)
 
@@ -2782,6 +2794,7 @@ finishResults = function()
 	runDuration = 0
 	runTimeBonus = 0
 	closeAllCases()
+	resetExcavator()
 
 	local snapshot = {}
 	for player, profile in pairs(profiles) do
@@ -2834,6 +2847,7 @@ startRun = function(player, difficultyKey)
 	phase = "Starting"
 	startEndsAt = 0 -- set after everyone is prepped and teleported (no countdown race)
 	closeAllCases()
+	resetExcavator() -- the Excavator is always waiting in its bay at the start of a run
 
 	local snapshot = {}
 	for p, prof in pairs(profiles) do
@@ -4571,7 +4585,7 @@ local function buildScenery(parent)
 	-- Stylised pine trees around the valley and camp edges.
 	local treeSpots = {
 		{ -37, 86 },
-		{ 37, 87 },
+		{ 59, 86 }, -- moved out of the Excavator bay (40, 88)
 		{ -39, 103 },
 		{ 40, 103 },
 		{ -31, 67 },
@@ -4602,7 +4616,7 @@ local function buildScenery(parent)
 		{ -17, 102, 2.4 },
 		{ 16, 104, 2.6 },
 		{ -45, 79, 3.2 },
-		{ 45, 81, 3.0 },
+		{ 48, 106, 3.0 }, -- moved out of the Excavator bay (40, 88)
 		{ 9, 65, 2.4 },
 		{ -9.5, 61, 2.2 },
 		{ 29, 109, 2.8 },
@@ -4638,7 +4652,7 @@ local function buildScenery(parent)
 		{ 15, 59, 2.6 },
 		{ 27, 72, 1.8 },
 		{ -27, 71, 2.0 },
-		{ 39, 93, 2.2 },
+		{ 30, 100, 2.2 }, -- moved out of the Excavator bay (40, 88)
 		{ -41, 93, 2.4 },
 		{ 53, 63, 2.8 },
 		{ -55, 66, 2.4 },
@@ -5556,6 +5570,343 @@ local function buildSummit(folder)
 	addBillboard(signAnchor, "SUMMIT", "+$150 for every miner who reaches the flag", 290, accent, 500)
 end
 
+-- ===========================================================================
+-- Drivable Excavator: parking bay + tracked rig model with a VehicleSeat
+--
+-- Built around the world origin with the front (bucket) facing -Z, then moved
+-- into its bay with PivotTo. Every part is anchored and stays part of one
+-- Model, so the server can slide and turn the whole machine safely.
+-- ===========================================================================
+
+local function buildExcavator(folder)
+	local def = Shared.Excavator
+	local yellow = Color3.fromRGB(255, 166, 48)
+	local yellowDark = Color3.fromRGB(214, 126, 28)
+	local bucketOrange = Color3.fromRGB(240, 150, 40)
+	local steel = Color3.fromRGB(72, 78, 94)
+	local steelLight = Color3.fromRGB(150, 156, 172)
+	local dark = Color3.fromRGB(40, 44, 56)
+	local glass = Color3.fromRGB(110, 225, 255)
+	local neonAmber = Color3.fromRGB(255, 214, 90)
+	local metal = Enum.Material.Metal
+	local smooth = Enum.Material.SmoothPlastic
+
+	-- The painted bay slab stays put when the rig drives off.
+	newPart(folder, {
+		Name = "ExcavatorBay",
+		Size = Vector3.new(15, 0.12, 22),
+		CFrame = CFrame.new(def.ParkX, 0.03, def.ParkZ),
+		Color = Color3.fromRGB(74, 78, 92),
+		Material = Enum.Material.Slate,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+	for _, side in ipairs({ -1, 1 }) do
+		newPart(folder, {
+			Name = "ExcavatorBayLine",
+			Size = Vector3.new(0.35, 0.06, 21),
+			CFrame = CFrame.new(def.ParkX + side * 6.9, 0.11, def.ParkZ),
+			Color = neonAmber,
+			Material = Enum.Material.Neon,
+			Transparency = 0.35,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			CastShadow = false,
+		})
+	end
+	newPart(folder, {
+		Name = "ExcavatorBayFront",
+		Size = Vector3.new(14.2, 0.06, 0.35),
+		CFrame = CFrame.new(def.ParkX, 0.11, def.ParkZ - 10.6),
+		Color = neonAmber,
+		Material = Enum.Material.Neon,
+		Transparency = 0.35,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+
+	-- Signpost beside the bay so players spot the Excavator from the spawn pad.
+	local spX, spZ = def.ParkX + 9.4, def.ParkZ - 8.5
+	newPart(folder, {
+		Name = "ExcavatorSignPost",
+		Size = Vector3.new(0.45, 6.4, 0.45),
+		CFrame = CFrame.new(spX, 3.2, spZ),
+		Color = Color3.fromRGB(92, 64, 42),
+		Material = Enum.Material.Wood,
+	})
+	local bayAnchor = makeAnchor(folder, Vector3.new(spX, 7.0, spZ), "ExcavatorBayAnchor")
+	addBillboard(
+		bayAnchor,
+		"EXCAVATOR BAY",
+		"Press E at the cab to drive  |  W/S drive, A/D steer, push the bucket into the mountain",
+		280,
+		yellow,
+		130
+	)
+
+	local model = Instance.new("Model")
+	model.Name = "ExcavatorRig"
+	model.Parent = folder
+
+	local root = newPart(model, {
+		Name = "Root",
+		Size = Vector3.new(1, 1, 1),
+		CFrame = CFrame.new(0, 0, 0),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+		Material = smooth,
+	})
+	model.PrimaryPart = root
+
+	-- Tracks: two rubber belts with yellow fenders, road wheels and a big rear sprocket.
+	for _, side in ipairs({ -1, 1 }) do
+		local tag = side < 0 and "L" or "R"
+		newPart(model, {
+			Name = "Track" .. tag,
+			Size = Vector3.new(1.6, 1.5, 9.0),
+			CFrame = CFrame.new(side * 3.05, 0.85, 0),
+			Color = dark,
+			Material = Enum.Material.Slate,
+		})
+		newPart(model, {
+			Name = "Fender" .. tag,
+			Size = Vector3.new(1.25, 0.26, 8.7),
+			CFrame = CFrame.new(side * 3.05, 1.72, 0),
+			Color = yellow,
+			Material = metal,
+		})
+		for _, wz in ipairs({ -3.1, -1.55, 0, 1.55, 3.1 }) do
+			cylinder(model, Vector3.new(side * 3.92, 0.85, wz), 0.34, 1.2, steel, metal)
+		end
+		cylinder(model, Vector3.new(side * 3.95, 0.98, 4.05), 0.38, 1.55, yellowDark, metal)
+	end
+
+	-- Undercarriage and turntable ring.
+	newPart(model, {
+		Name = "Chassis",
+		Size = Vector3.new(4.8, 1.15, 7.6),
+		CFrame = CFrame.new(0, 1.78, 0.1),
+		Color = yellowDark,
+		Material = metal,
+	})
+	newPart(model, {
+		Name = "Turntable",
+		Size = Vector3.new(4.2, 0.24, 4.8),
+		CFrame = CFrame.new(0, 2.42, -0.5),
+		Color = steel,
+		Material = metal,
+	})
+
+	-- Engine house at the back, counterweight, vents, hazard stripe and exhaust stack.
+	newPart(model, {
+		Name = "EngineHouse",
+		Size = Vector3.new(3.9, 2.0, 3.0),
+		CFrame = CFrame.new(0, 3.35, 2.1),
+		Color = yellow,
+		Material = metal,
+	})
+	newPart(model, {
+		Name = "Counterweight",
+		Size = Vector3.new(4.2, 1.5, 0.8),
+		CFrame = CFrame.new(0, 3.2, 4.0),
+		Color = dark,
+		Material = metal,
+	})
+	newPart(model, {
+		Name = "HazardStripe",
+		Size = Vector3.new(3.8, 0.3, 0.1),
+		CFrame = CFrame.new(0, 3.72, 4.42),
+		Color = neonAmber,
+		Material = Enum.Material.Neon,
+		CastShadow = false,
+	})
+	for _, side in ipairs({ -1, 1 }) do
+		newPart(model, {
+			Name = "SideVent",
+			Size = Vector3.new(0.08, 0.8, 1.7),
+			CFrame = CFrame.new(side * 1.97, 3.75, 2.1),
+			Color = dark,
+			Material = smooth,
+			CastShadow = false,
+		})
+	end
+	newPart(model, {
+		Name = "RearVent",
+		Size = Vector3.new(2.8, 0.9, 0.1),
+		CFrame = CFrame.new(0, 3.4, 3.62),
+		Color = dark,
+		Material = smooth,
+		CastShadow = false,
+	})
+	cylinder(model, Vector3.new(1.25, 5.35, 3.05), 2.0, 0.42, steel, metal, UPRIGHT)
+	cylinder(model, Vector3.new(1.25, 6.4, 3.05), 0.28, 0.6, dark, metal, UPRIGHT)
+
+	-- Open-sided cab with the VehicleSeat in the middle. The seat is the only
+	-- place a player can sit, and sitting on it is what "drives" the rig.
+	newPart(model, {
+		Name = "CabFloor",
+		Size = Vector3.new(3.5, 0.35, 2.9),
+		CFrame = CFrame.new(0, 2.5, -0.9),
+		Color = steel,
+		Material = metal,
+	})
+	local seat = Instance.new("VehicleSeat")
+	seat.Name = "DriveSeat"
+	seat.Anchored = true
+	seat.Size = Vector3.new(1.8, 0.5, 1.7)
+	seat.CFrame = CFrame.new(0, 2.72, -0.95)
+	seat.Color = Color3.fromRGB(48, 52, 68)
+	seat.Material = smooth
+	seat.TopSurface = Enum.SurfaceType.Smooth
+	seat.BottomSurface = Enum.SurfaceType.Smooth
+	seat.HeadsUpDisplay = false
+	seat.CanCollide = true
+	seat.Parent = model
+	newPart(model, {
+		Name = "SeatBack",
+		Size = Vector3.new(1.9, 1.25, 0.22),
+		CFrame = CFrame.new(0, 3.55, 0.04),
+		Color = Color3.fromRGB(48, 52, 68),
+		Material = smooth,
+	})
+	for _, sx in ipairs({ -1.65, 1.65 }) do
+		for _, sz in ipairs({ -2.3, 0.45 }) do
+			newPart(model, {
+				Name = "CabPost",
+				Size = Vector3.new(0.22, 4.3, 0.22),
+				CFrame = CFrame.new(sx, 4.825, sz),
+				Color = yellowDark,
+				Material = metal,
+			})
+		end
+	end
+	newPart(model, {
+		Name = "CabRoof",
+		Size = Vector3.new(3.9, 0.3, 3.5),
+		CFrame = CFrame.new(0, 7.12, -0.9),
+		Color = yellow,
+		Material = metal,
+	})
+	newPart(model, {
+		Name = "FrontGlass",
+		Size = Vector3.new(3.1, 1.3, 0.1),
+		CFrame = CFrame.new(0, 5.25, -2.3),
+		Color = glass,
+		Material = Enum.Material.Neon,
+		Transparency = 0.45,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+	for _, side in ipairs({ -1, 1 }) do
+		newPart(model, {
+			Name = "SideGlass",
+			Size = Vector3.new(0.08, 1.25, 2.4),
+			CFrame = CFrame.new(side * 1.66, 5.25, -0.9),
+			Color = glass,
+			Material = Enum.Material.Neon,
+			Transparency = 0.55,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			CastShadow = false,
+		})
+	end
+	for _, side in ipairs({ -1, 1 }) do
+		newPart(model, {
+			Name = "RoofLamp",
+			Size = Vector3.new(0.6, 0.26, 0.2),
+			CFrame = CFrame.new(side * 1.15, 7.02, -2.68),
+			Color = Color3.fromRGB(255, 244, 214),
+			Material = Enum.Material.Neon,
+			CastShadow = false,
+		})
+	end
+	newPart(model, {
+		Name = "Beacon",
+		Size = Vector3.new(0.42, 0.36, 0.42),
+		CFrame = CFrame.new(0.85, 7.44, -2.0),
+		Color = Color3.fromRGB(255, 150, 40),
+		Material = Enum.Material.Neon,
+		CastShadow = false,
+	})
+
+	-- Boom, hydraulic cylinders and stick reaching forward to the bucket.
+	local function boxBeam(name, a, b, width, height, color, material)
+		local delta = b - a
+		local length = delta.Magnitude
+		if length < 0.05 then
+			return nil
+		end
+		return newPart(model, {
+			Name = name,
+			Size = Vector3.new(width, height, length + 0.4),
+			CFrame = CFrame.lookAt((a + b) * 0.5, b),
+			Color = color,
+			Material = material or metal,
+		})
+	end
+
+	local elbow = Vector3.new(0, 6.15, -4.7)
+	boxBeam("Boom", Vector3.new(0, 4.2, 0.9), elbow, 0.85, 0.95, yellow, metal)
+	boxBeam("BoomCylinder", Vector3.new(0, 3.5, 0.3), Vector3.new(0, 5.25, -1.9), 0.34, 0.34, steelLight, metal)
+	boxBeam("Stick", elbow, Vector3.new(0, 2.4, -6.6), 0.62, 0.66, yellowDark, metal)
+	boxBeam("StickCylinder", Vector3.new(0, 5.6, -4.0), Vector3.new(0, 4.2, -5.9), 0.3, 0.3, steelLight, metal)
+
+	-- Bucket: wide orange scoop tipped down toward the rock, with a steel lip and four teeth.
+	local bucketTilt = CFrame.Angles(math.rad(-16), 0, 0)
+	newPart(model, {
+		Name = "Bucket",
+		Size = Vector3.new(3.0, 1.5, 1.5),
+		CFrame = CFrame.new(0, 1.35, -7.2) * bucketTilt,
+		Color = bucketOrange,
+		Material = metal,
+	})
+	newPart(model, {
+		Name = "BucketLip",
+		Size = Vector3.new(3.15, 0.32, 0.42),
+		CFrame = CFrame.new(0, 0.62, -7.95) * bucketTilt,
+		Color = steel,
+		Material = metal,
+	})
+	for _, tx in ipairs({ -1.12, -0.37, 0.37, 1.12 }) do
+		newPart(model, {
+			Name = "BucketTooth",
+			Size = Vector3.new(0.34, 0.3, 0.62),
+			CFrame = CFrame.new(tx, 0.5, -8.25) * bucketTilt,
+			Color = steelLight,
+			Material = metal,
+		})
+	end
+
+	-- ProximityPrompt on the seat: "E  Drive Excavator" on desktop, tap on phones.
+	local prompt = makePrompt(seat, "Excavator", "Drive", 13)
+	prompt.RequiresLineOfSight = false
+
+	local parkCF = CFrame.new(def.ParkX, def.ParkY or 0, def.ParkZ) * CFrame.Angles(0, math.rad(def.ParkYaw or 0), 0)
+	model:PivotTo(parkCF)
+
+	return {
+		model = model,
+		root = root,
+		seat = seat,
+		prompt = prompt,
+		parkCF = parkCF,
+		cf = parkCF,
+		digCooldown = 0,
+		driverPlayer = nil,
+	}
+end
+
 local function buildWorld()
 	local old = Workspace:FindFirstChild("MineAMountainWorld")
 	if old then
@@ -5600,6 +5951,7 @@ local function buildWorld()
 	buildScenery(scenery)
 	buildLobby(lobby)
 	buildSummit(summit)
+	excavator = buildExcavator(camp)
 
 	return root
 end
@@ -5614,6 +5966,332 @@ worldFolder = buildWorld()
 generateMountain(makeSeed())
 updatePhaseAttributes()
 updateLobbyBoard(true)
+
+-- ===========================================================================
+-- Drivable camp Excavator: driving, bucket digging, hopping in and out
+-- ===========================================================================
+
+local EXCAVATOR_OBSTACLES = {
+	{ Pos = Shared.Locations.Smelter, R = 4.0 },
+	{ Pos = Shared.Locations.Forge, R = 4.0 },
+	{ Pos = Shared.Locations.Backpacks, R = 5.0 },
+	{ Pos = Shared.Locations.Boots, R = 5.0 },
+	{ Pos = Vector3.new(-10.5, 0, 71), R = 3.0 }, -- campfire
+}
+
+local function excavatorSetDriverAttr(player, driving)
+	if player and player.Parent then
+		player:SetAttribute("DrivingExcavator", driving == true)
+	end
+end
+
+-- True when the rig's body or bucket would overlap an unbroken mountain block
+-- or a camp station at testCF. Blocks live in the grid, so this is only a
+-- handful of table lookups around the rig instead of a physics query.
+local function excavatorBlocked(testCF)
+	local def = Shared.Excavator
+	local pos = testCF.Position
+	local half = B * 0.5 -- blocks are 5-stud cubes: test their whole box, not just the centre
+	local footX = def.FootHalfWidth + half
+	local minY, maxY = def.FootMinY - half, def.FootMaxY + half
+	local minZ, maxZ = def.FootFront - half, def.FootBack + half
+	local minIx = math.floor((pos.X - 18 - CX) / B)
+	local maxIx = math.ceil((pos.X + 18 - CX) / B)
+	local minIz = math.floor((pos.Z - 18 - CZ) / B)
+	local maxIz = math.ceil((pos.Z + 18 - CZ) / B)
+	for ix = minIx, maxIx do
+		for iz = minIz, maxIz do
+			for k = 0, 1 do
+				local block = blockGrid[ix .. ":" .. iz .. ":" .. k]
+				if block then
+					local p = testCF:PointToObjectSpace(block.Position)
+					if
+						p.X >= -footX
+						and p.X <= footX
+						and p.Y >= minY
+						and p.Y <= maxY
+						and p.Z >= minZ
+						and p.Z <= maxZ
+					then
+						return true
+					end
+				end
+			end
+		end
+	end
+
+	-- Camp buildings and the campfire are solid to the rig as well.
+	local nose = testCF:PointToWorldSpace(Vector3.new(0, 0, -6.0))
+	for _, obstacle in ipairs(EXCAVATOR_OBSTACLES) do
+		local ox, oz = obstacle.Pos.X, obstacle.Pos.Z
+		local dx, dz = pos.X - ox, pos.Z - oz
+		if dx * dx + dz * dz < (obstacle.R + def.FootHalfWidth) ^ 2 then
+			return true
+		end
+		dx, dz = nose.X - ox, nose.Z - oz
+		if dx * dx + dz * dz < (obstacle.R + 2.8) ^ 2 then
+			return true
+		end
+	end
+	return false
+end
+
+-- One bucket bite: every block whose centre sits in the bite box in front of
+-- the bucket takes DigDamage (up to DigMaxBlocks, nearest first). Blocks that
+-- break go through breakBlock, so the driver gets the ore, Pass XP and contract
+-- progress exactly like a pickaxe swing. Returns true if it bit anything.
+local function excavatorBite(player, profile, testCF)
+	local def = Shared.Excavator
+	local pos = testCF.Position
+	local half = B * 0.5 -- a block counts if its whole 5-stud cube overlaps the bite box
+	local minX, maxX = def.BiteMinX - half, def.BiteMaxX + half
+	local minY, maxY = def.BiteMinY - half, def.BiteMaxY + half
+	local minZ, maxZ = def.BiteMinZ - half, def.BiteMaxZ + half
+	local targets = {}
+	local minIx = math.floor((pos.X - 18 - CX) / B)
+	local maxIx = math.ceil((pos.X + 18 - CX) / B)
+	local minIz = math.floor((pos.Z - 18 - CZ) / B)
+	local maxIz = math.ceil((pos.Z + 18 - CZ) / B)
+	for ix = minIx, maxIx do
+		for iz = minIz, maxIz do
+			for k = 0, 1 do
+				local block = blockGrid[ix .. ":" .. iz .. ":" .. k]
+				if block then
+					local p = testCF:PointToObjectSpace(block.Position)
+					if p.X >= minX and p.X <= maxX and p.Y >= minY and p.Y <= maxY and p.Z >= minZ and p.Z <= maxZ then
+						table.insert(targets, block)
+					end
+				end
+			end
+		end
+	end
+	if #targets == 0 then
+		return false
+	end
+	if #targets > def.DigMaxBlocks then
+		local bitePoint = testCF:PointToWorldSpace(
+			Vector3.new(0, (def.BiteMinY + def.BiteMaxY) * 0.5, (def.BiteMinZ + def.BiteMaxZ) * 0.5)
+		)
+		table.sort(targets, function(a, b)
+			return (a.Position - bitePoint).Magnitude < (b.Position - bitePoint).Magnitude
+		end)
+		while #targets > def.DigMaxBlocks do
+			table.remove(targets)
+		end
+	end
+
+	local damage = def.DigDamage
+	local bagFull = false
+	for _, block in ipairs(targets) do
+		local binfo = blockInfo[block]
+		if binfo then
+			local wouldBreak = (binfo.Hp - damage) <= 0
+			local free = bagCapacity(profile) - profile.BagCount
+			if wouldBreak and free <= 0 then
+				bagFull = true
+			else
+				binfo.Hp -= damage
+				block:SetAttribute("Hp", math.max(0, binfo.Hp))
+				if binfo.Hp <= 0 then
+					breakBlock(block, binfo, player, profile)
+					if blocksRemaining <= 0 then
+						break
+					end
+				else
+					FXEvent:FireAllClients({
+						Kind = "Hit",
+						Position = block.Position + Vector3.new(0, 0, B * 0.5),
+						Ore = binfo.Ore,
+						Attacker = player,
+					})
+				end
+			end
+		end
+	end
+	if bagFull then
+		warnThrottled(player, "Backpack full! Drive back to the Ore Smelter to sell.", "warn", 1.6)
+	end
+	return true
+end
+
+-- Runs every Heartbeat. The driver's VehicleSeat input (ThrottleFloat /
+-- SteerFloat, fed by WASD, the phone thumbstick or a gamepad stick) moves the
+-- rig: W/S along the tracks, A/D turns it in place like a real tracked digger.
+local function updateExcavator(deltaTime)
+	local rig = excavator
+	if not rig then
+		return
+	end
+	local seat = rig.seat
+	local humanoid = seat.Occupant
+	local driverPlayer = nil
+	if humanoid and humanoid.Parent then
+		driverPlayer = Players:GetPlayerFromCharacter(humanoid.Parent)
+	end
+	if driverPlayer ~= rig.driverPlayer then
+		if rig.driverPlayer then
+			excavatorSetDriverAttr(rig.driverPlayer, false)
+		end
+		rig.driverPlayer = driverPlayer
+		rig.digCooldown = 0
+		rig.prompt.ActionText = driverPlayer and "Exit" or "Drive"
+		if driverPlayer then
+			excavatorSetDriverAttr(driverPlayer, true)
+		end
+	end
+	if not humanoid then
+		return
+	end
+
+	local profile = driverPlayer and profiles[driverPlayer] or nil
+	local allowed = profile ~= nil
+		and profile.InRun == true
+		and humanoid.Health > 0
+		and (phase == "Running" or phase == "Starting")
+	if not allowed then
+		-- Only players in the current run can drive: politely hop anyone else out.
+		-- (The DrivingExcavator attribute clears itself on the next beat, when the
+		-- seat's Occupant has become nil and the change below runs.)
+		rig.digCooldown = 0
+		humanoid.Sit = false
+		return
+	end
+	if phase ~= "Running" then
+		return -- seated during the 5-second countdown; the run has not begun yet
+	end
+
+	local def = Shared.Excavator
+	local dt = math.clamp(deltaTime, 0, 0.1)
+	local throttle = math.clamp(tonumber(seat.ThrottleFloat) or 0, -1, 1)
+	local steer = math.clamp(tonumber(seat.SteerFloat) or 0, -1, 1)
+	if math.abs(throttle) < 0.08 then
+		throttle = 0
+	end
+	if math.abs(steer) < 0.08 then
+		steer = 0
+	end
+
+	local cf = rig.cf
+	local finalCF = cf
+
+	-- Tank steering: D / steer right turns the rig right (yaw decreases),
+	-- A / steer left turns it left. Turning in place works with no throttle.
+	if steer ~= 0 then
+		local turned = cf * CFrame.Angles(0, -steer * math.rad(def.TurnSpeed) * dt, 0)
+		if not excavatorBlocked(turned) then
+			finalCF = turned
+		end
+	end
+
+	-- W/S drives along the tracks. Unbroken blocks and camp stations stop it;
+	-- the bucket then chews through the blocks on its own swing timer.
+	if throttle ~= 0 then
+		local speed = throttle > 0 and def.ForwardSpeed or def.ReverseSpeed
+		local candidate = finalCF * CFrame.new(0, 0, -throttle * speed * dt)
+		local p = candidate.Position
+		local clamped =
+			Vector3.new(math.clamp(p.X, def.MinX, def.MaxX), cf.Position.Y, math.clamp(p.Z, def.MinZ, def.MaxZ))
+		candidate = CFrame.new(clamped) * (candidate - p)
+		if not excavatorBlocked(candidate) then
+			finalCF = candidate
+		end
+	end
+
+	if finalCF ~= cf then
+		rig.cf = finalCF
+		rig.model:PivotTo(finalCF)
+	end
+
+	rig.digCooldown = math.max(0, rig.digCooldown - dt)
+	if throttle > 0.08 and rig.digCooldown <= 0 then
+		if excavatorBite(driverPlayer, profile, finalCF) then
+			rig.digCooldown = def.DigCooldown
+		end
+	end
+end
+
+-- Hops the current driver out beside the rig (used when a run ends and when
+-- the driver presses EXIT / the prompt again).
+ejectExcavator = function()
+	local rig = excavator
+	if not rig then
+		return
+	end
+	local humanoid = rig.seat.Occupant
+	if not humanoid then
+		return
+	end
+	local player = nil
+	if humanoid.Parent then
+		player = Players:GetPlayerFromCharacter(humanoid.Parent)
+	end
+	local def = Shared.Excavator
+	local exitCF = rig.cf * CFrame.new(def.ExitX, def.ExitLift, def.ExitZ)
+	humanoid.Sit = false
+	if player then
+		teleportCharacter(player, exitCF)
+		excavatorSetDriverAttr(player, false)
+	end
+end
+
+-- Parks the Excavator back in its bay (new run, Results, back to lobby).
+resetExcavator = function()
+	local rig = excavator
+	if not rig then
+		return
+	end
+	if rig.seat.Occupant then
+		ejectExcavator()
+	end
+	rig.cf = rig.parkCF
+	rig.digCooldown = 0
+	rig.model:PivotTo(rig.parkCF)
+end
+
+local function tryEnterExcavator(player)
+	local rig = excavator
+	local profile = profiles[player]
+	if not rig or not profile then
+		return
+	end
+	if phase ~= "Running" and phase ~= "Starting" then
+		notify(player, "The Excavator only drives during a mining run - pick a difficulty pad!", "info")
+		return
+	end
+	if not profile.InRun then
+		return
+	end
+	local seat = rig.seat
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	local occupant = seat.Occupant
+	if occupant == humanoid then
+		-- Already in the cab: the prompt hops you back out.
+		ejectExcavator()
+		return
+	end
+	if occupant then
+		notify(player, "Someone is already driving the Excavator!", "info")
+		return
+	end
+	-- Pop the driver into the cab and sit them on the drive seat.
+	teleportCharacter(player, seat.CFrame * CFrame.new(0, 3.0, 0))
+	seat:Sit(humanoid)
+	notify(player, "You are driving the Excavator! Push the bucket into the mountain to dig.", "info")
+end
+
+if excavator and excavator.prompt then
+	excavator.prompt.Triggered:Connect(function(player)
+		tryEnterExcavator(player)
+	end)
+end
+
+RunService.Heartbeat:Connect(function(deltaTime)
+	updateExcavator(deltaTime)
+end)
 
 -- ===========================================================================
 -- Prompts
@@ -5770,6 +6448,21 @@ ProgressionActionEvent.OnServerEvent:Connect(function(player, action, arg)
 		claimAllPass(player, profile)
 	elseif action == "claim_quest" then
 		claimContract(player, profile, arg)
+	end
+end)
+
+ExcavatorActionEvent.OnServerEvent:Connect(function(player, action)
+	if action ~= "exit" then
+		return
+	end
+	local rig = excavator
+	if not rig then
+		return
+	end
+	local humanoid = rig.seat.Occupant
+	local character = player.Character
+	if humanoid and character and humanoid.Parent == character then
+		ejectExcavator()
 	end
 end)
 

@@ -39,6 +39,7 @@ local PickaxeActionEvent = remotes:WaitForChild("PickaxeAction")
 local OpenPickaxeMenuEvent = remotes:WaitForChild("OpenPickaxeMenu")
 local ProgressionEvent = remotes:WaitForChild("Progression")
 local ProgressionActionEvent = remotes:WaitForChild("ProgressionAction")
+local ExcavatorActionEvent = remotes:WaitForChild("ExcavatorAction")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -1186,6 +1187,27 @@ local mineButton = new("TextButton", {
 addCorner(mineButton, 53)
 addStroke(mineButton, COLORS.white, 3, 0.35)
 
+-- Shown only while the server says you are sitting in the Excavator cab.
+-- (WASD / phone thumbstick / gamepad stick drive it; this hops you back out.)
+local exitExcavatorButton = new("TextButton", {
+	Name = "ExitExcavatorButton",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -148),
+	Size = UDim2.new(0, 188, 0, 42),
+	BackgroundColor3 = COLORS.gold,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 15,
+	TextColor3 = COLORS.ink,
+	Text = "EXIT EXCAVATOR",
+	Visible = false,
+	ZIndex = 6,
+}, hud)
+addCorner(exitExcavatorButton, 12)
+addStroke(exitExcavatorButton, COLORS.white, 1.5, 0.5)
+addPressFeedback(exitExcavatorButton, 1.03)
+
 -- ===========================================================================
 -- Help modal
 -- ===========================================================================
@@ -1264,6 +1286,7 @@ local helpDotColors = {
 	Color3.fromRGB(255, 190, 80),
 	Color3.fromRGB(110, 225, 255),
 	Color3.fromRGB(255, 112, 164),
+	Color3.fromRGB(255, 150, 60),
 }
 
 -- Rows grow with their text and keep a padded card, so long tips never
@@ -1341,6 +1364,10 @@ addHelpRow(
 addHelpRow(
 	'<font color="#FF70A4"><b>SUMMIT &amp; HEART</b></font>  Summit flag +150 Coins. Mountain Heart worth 1,500 Coins - banked as Cash when the run ends.',
 	6
+)
+addHelpRow(
+	'<font color="#FF9640"><b>DRIVE</b></font>  A drivable Excavator waits in the bay beside camp. Press E at the cab to hop in: W/S drives, A/D steers (thumbstick on phones). Push the bucket into the mountain to smash blocks - press E or EXIT EXCAVATOR to hop out.',
+	7
 )
 
 local modalFootnote = new("TextLabel", {
@@ -3250,6 +3277,7 @@ local function updateLayout()
 
 	hintPill.Size = UDim2.new(0, math.min(460, vp.X - reserve), 0, 38)
 	hintPill.Position = centerX
+	exitExcavatorButton.Position = UDim2.new(0.5, centerShift, 1, -148)
 	targetPanel.Position = centerX
 	targetPanel.Size = UDim2.new(0, math.min(400, vp.X - reserve), 0, 66)
 	stationPanel.Size = UDim2.new(0, math.min(356, vp.X - reserve), 0, 64)
@@ -3683,6 +3711,9 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		mouseHeld = true
 	elseif input.KeyCode == Enum.KeyCode.ButtonX or input.KeyCode == Enum.KeyCode.ButtonR2 then
 		gamepadHeld = true
+	elseif input.KeyCode == Enum.KeyCode.ButtonB and player:GetAttribute("DrivingExcavator") == true then
+		-- Gamepad B hops out of the Excavator cab.
+		ExcavatorActionEvent:FireServer("exit")
 	end
 end)
 
@@ -3731,6 +3762,11 @@ end)
 modalButton.Activated:Connect(function()
 	modalOverlay.Visible = false
 end)
+exitExcavatorButton.Activated:Connect(function()
+	if player:GetAttribute("DrivingExcavator") == true then
+		ExcavatorActionEvent:FireServer("exit")
+	end
+end)
 
 -- ===========================================================================
 -- Target highlight + HUD state
@@ -3761,6 +3797,15 @@ else
 end
 local fullHintText = "Backpack full! Walk to the Ore Smelter at camp to sell."
 local lobbyHintText = "Mystery Case & Pickaxe Workshop in the lobby  |  Pick a difficulty pad to start"
+local driveHintText
+if preferTouch then
+	driveHintText =
+		"Thumbstick drives the Excavator - push the bucket into the mountain - tap EXIT EXCAVATOR to hop out"
+elseif isGamepad and not hasKeyboard then
+	driveHintText = "Left stick drives the Excavator - push the bucket into the mountain - B or EXIT hops out"
+else
+	driveHintText = "DRIVING: W/S drive  |  A/D steer  |  push the bucket into the mountain  |  E hops out"
+end
 
 local lastHintText = ""
 local lastTargetKey = ""
@@ -4547,6 +4592,9 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	local tool = getEquippedTool(character)
 	local hasTool = alive and tool ~= nil
 	local bagFull = hudCache.capacity > 0 and hudCache.ore >= hudCache.capacity
+	-- The server flips this attribute while we sit in the Excavator's drive seat.
+	local driving = player:GetAttribute("DrivingExcavator") == true
+	exitExcavatorButton.Visible = driving
 
 	local held = mouseHeld or touchHeld or gamepadHeld
 	local useCenterAim = touchHeld or gamepadHeld or preferTouch
@@ -4559,7 +4607,7 @@ RunService.RenderStepped:Connect(function(deltaTime)
 
 	local targetBlock = nil
 	local hitPos = nil
-	if running and alive and hasTool and not bagFull then
+	if running and alive and hasTool and not bagFull and not driving then
 		targetBlock, hitPos = findTarget(character, useCenterAim)
 	end
 	updateTargetPanel(targetBlock)
@@ -4583,6 +4631,8 @@ RunService.RenderStepped:Connect(function(deltaTime)
 			hintText = lobbyHintText
 		elseif phase == "Starting" then
 			hintText = "Get ready - the run starts in a moment!"
+		elseif driving then
+			hintText = driveHintText
 		elseif bagFull and alive and hasTool then
 			hintText = fullHintText
 		else
@@ -4594,7 +4644,8 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	end
 
 	-- Hold-to-mine: fire at the equipped tool's swing rate; the server validates everything.
-	if running and held and targetBlock and hasTool and alive and mineCooldown <= 0 then
+	-- (While driving the Excavator the bucket digs on its own, so hand mining pauses.)
+	if running and held and targetBlock and hasTool and alive and not driving and mineCooldown <= 0 then
 		local cooldown = tonumber(tool:GetAttribute("SwingCooldown"))
 		if not cooldown then
 			local tierIndex = player:GetAttribute("PickTier") or 1

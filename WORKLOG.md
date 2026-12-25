@@ -296,3 +296,34 @@
 3. Time a real play session to confirm the 30-60 minute main progression and a couple-of-days max-out; tune `PassRewards`, `Daily`, `Contracts` or the XP grants in `Shared.luau` / `Main.server.luau` if needed.
 4. Publish the place to Roblox and record the live link.
 
+
+## 2026-12-25 (v7) - Drivable camp Excavator: sit in, drive, and dig tunnels with the bucket
+
+**Asked:** "also make sure you can drive the exavator" - so the Excavator is now something you can actually sit in and drive, not only a hotbar tool.
+
+**Built (v7):**
+
+- `Shared.luau`: new `Shared.Excavator` table - parking bay `(40, 0, 88)`, yaw 0 (faces the mountain), forward 17 studs/s, reverse 11 studs/s, turn 70 deg/s, dig cooldown 0.18s, damage 55, up to 9 blocks per bite, bucket bite box, body footprint, exit offsets, arena limits (`x` -94..94, `z` -150..110).
+- `Main.server.luau`:
+  - `buildExcavator(camp)` builds the EXCAVATOR BAY (slate slab, gold guide lines, signpost with billboard) and the tracked rig Model `ExcavatorRig`: twin tracks with fenders/wheels/sprockets, chassis, turntable, yellow engine house, counterweight, vents, hazard stripe, exhaust stack, open-sided cab with glass/roof/lamps/beacon, a `VehicleSeat` named `DriveSeat` with a "Drive Excavator" ProximityPrompt, boom + stick + hydraulic cylinders, orange bucket with steel lip and four teeth. Everything is anchored and moved by `Model:PivotTo`, so the rig cannot tip or be flung.
+  - `updateExcavator(dt)` on `RunService.Heartbeat`: reads `seat.Occupant` and the seat's `ThrottleFloat` / `SteerFloat` (default controls: WASD, phone vehicle thumbstick, gamepad left stick). W/S moves along the tracks with deadzone + arena clamping; A/D tank-turns in place. Movement and turning are refused when the footprint would overlap unbroken mountain blocks (layers 0-1) or a camp station (Smelter, Forge, Backpack Tent, Boots Stand, campfire).
+  - `excavatorBite`: pushing forward into blocks bites every 0.18s up to 9 blocks overlapping the bite box in front of the bucket (block cubes overlap-tested, nearest first), 55 damage each; breaks go through `breakBlock` so the driver gets ore, Pass XP and contract progress; Heart (60 HP) survives the first bite with a Hit FX. Bag full -> no break, rig stops at the wall, throttled warning. Auto-sell near the Smelter still works while seated.
+  - Enter/exit: prompt `Triggered` -> `tryEnterExcavator` (Run/Starting only, one driver, teleports into the cab then `seat:Sit(humanoid)`); prompt text flips Drive/Exit; `ejectExcavator` stands the driver up, teleports them beside the rig and clears the `DrivingExcavator` player attribute; `resetExcavator` parks the rig back in its bay. Hooked into `startRun`, `endRun` and `finishResults`. New `ExcavatorAction` remote ("exit").
+  - Scenery: moved the tree at (37, 87), bush at (45, 81) and rock at (39, 93) out of the bay to (59, 86), (48, 106) and (30, 100).
+- `Client.client.luau`:
+  - New `ExcavatorActionEvent` remote and a gold **EXIT EXCAVATOR** button that shows only while `DrivingExcavator` is true, fires `"exit"`; gamepad B also hops out.
+  - Main loop: while driving, the hint pill shows the driving controls (desktop / touch / gamepad wording), target highlight and hold-to-mine pause so only the bucket digs.
+  - Help card gains a 7th **DRIVE** row (and a 7th dot colour).
+- Tests (temp workspace, not committed): the real `excavatorBlocked` / `excavatorBite` / `updateExcavator` code is extracted verbatim from the server script and run with a small `Vector3`/`CFrame` stand-in + stub block grid: **31 checks passing** (speeds, left/right tank turns, deadzone, arena clamps, digging a 3-wide x 2-tall lane through a 4-column wall, side columns and layer-2 roof untouched, Heart two-bite, bag-full stop + warning, station stop, Starting throttle lock, attribute/prompt Drive-Exit flips, kick-out outside Running, re-seating). API checker re-created against a fresh API-Dump.json (enums, classes, services, new VehicleSeat/PivotTo/Heartbeat/ButtonB symbols all valid).
+- Docs + place: README v7 section (controls row, Drivable Excavator section, balancing, verification, status), regenerated `MineAMountain.rbxlx` (365 KB) verified with the build script and `rojo build`.
+
+**Verified:** `stylua --check` clean, `luau-compile` exit 0 for Shared/server/client, API dump check clean, `build_rbxlx.py` verified, `rojo build` exit 0, 31/31 extracted excavator logic checks. The v6 offline mock suites (814 checks) were not re-run - their temp workspace was gone; v7 does not edit the Miner Pass / daily / contract / case / Forge / RunResults code. Real Roblox Studio still not opened: driving feel, seat carry and multi-device input are unverified in-engine.
+
+**Published:** https://github.com/go2devink-web/mine-a-mountain (v7 push to `main`).
+
+**Next:**
+
+1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5, start a run, go right from the spawn pad to the EXCAVATOR BAY, press E at the cab and drive: W forward, S reverse, A/D turn; push into the mountain and check the tunnel opens and ore fills the backpack; test E / EXIT EXCAVATOR / B to hop out and that the phone thumbstick works.
+2. Check that the seated character rides along with the pivoted seat and that the camera behaves inside a tunnel; adjust `Shared.Excavator` speeds / TurnSpeed / bite zone if it feels off.
+3. Check the bay doesn't collide with the Boots Stand path on phones and that the rig's scale reads well next to the camp.
+4. Publish the place to Roblox and record the live link.
