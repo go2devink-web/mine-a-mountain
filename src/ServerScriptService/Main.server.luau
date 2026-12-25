@@ -104,6 +104,14 @@ local DrillRigActionEvent = Instance.new("RemoteEvent")
 DrillRigActionEvent.Name = "DrillRigAction"
 DrillRigActionEvent.Parent = remotes
 
+local SkillActionEvent = Instance.new("RemoteEvent")
+SkillActionEvent.Name = "SkillAction"
+SkillActionEvent.Parent = remotes
+
+local OpenSkillMenuEvent = Instance.new("RemoteEvent")
+OpenSkillMenuEvent.Name = "OpenSkillMenu"
+OpenSkillMenuEvent.Parent = remotes
+
 -- ===========================================================================
 -- State
 -- ===========================================================================
@@ -120,6 +128,7 @@ local worldFolder
 local stationPrompts = {}
 local difficultyPrompts = {}
 local lobbyWorkshopPrompt = nil
+local skillShrinePrompt = nil
 local lobbyBoardSubtitle = nil
 local caseLid = nil
 local caseLidClosed = nil
@@ -220,6 +229,8 @@ local function defaultProfile()
 		Trips = 0,
 		Charms = 0,
 		TimeBoosts = 0,
+		Crystals = 0, -- rare skill currency found in the mountain; never resets
+		Skills = {}, -- [skillKey] = level 0..SkillMaxLevel (permanent crystal upgrades)
 		PassXp = 0, -- Miner Pass XP (2,376 total finishes all 24 tiers)
 		PassClaimed = {}, -- [tier] = true once its reward was claimed
 		DailyClaimedDay = 0, -- UTC day number of the last claimed login reward
@@ -253,6 +264,19 @@ local function clampInt(value, lo, hi, fallback)
 	return value
 end
 
+-- Current crystal-skill level for a profile (0..SkillMaxLevel, missing = 0).
+local function skillLevel(profile, key)
+	if not profile then
+		return 0
+	end
+	local skills = profile.Skills or {}
+	local value = skills[key]
+	if type(value) ~= "number" or value ~= value then
+		return 0
+	end
+	return clampInt(value, 0, Shared.SkillMaxLevel, 0)
+end
+
 local function profileFromSave(data)
 	local profile = defaultProfile()
 	if type(data) ~= "table" then
@@ -277,6 +301,12 @@ local function profileFromSave(data)
 	profile.Trips = clampInt(data.trips, 0, 1000000, 0)
 	profile.Charms = clampInt(data.charms, 0, 99, 0)
 	profile.TimeBoosts = clampInt(data.timeBoosts, 0, 99, 0)
+	profile.Crystals = clampInt(data.crystals, 0, 1000000, 0)
+	profile.Skills = {}
+	local savedSkills = type(data.skills) == "table" and data.skills or {}
+	for _, def in ipairs(Shared.Skills) do
+		profile.Skills[def.Key] = clampInt(savedSkills[def.Key], 0, Shared.SkillMaxLevel, 0)
+	end
 	profile.PassXp = clampInt(data.passXp, 0, 1000000000, 0)
 	profile.PassClaimed = {}
 	if type(data.passClaimed) == "table" then
@@ -323,6 +353,8 @@ local function savePayload(profile)
 		trips = profile.Trips,
 		charms = profile.Charms,
 		timeBoosts = profile.TimeBoosts,
+		crystals = profile.Crystals or 0,
+		skills = table.clone(profile.Skills or {}),
 		passXp = profile.PassXp or 0,
 		passClaimed = table.clone(profile.PassClaimed or {}),
 		dailyClaimedDay = profile.DailyClaimedDay or 0,
@@ -361,7 +393,8 @@ local function saveProfile(player)
 end
 
 local function bagCapacity(profile)
-	return Shared.Backpacks[profile.BagTier].Capacity
+	local pockets = skillLevel(profile, "DeepPockets")
+	return Shared.Backpacks[profile.BagTier].Capacity + pockets * Shared.skill("DeepPockets").Effect
 end
 
 local function updateStats(player, profile)
@@ -383,6 +416,10 @@ local function updateStats(player, profile)
 		if summits and summits:IsA("IntValue") then
 			summits.Value = profile.Summits
 		end
+		local crystals = stats:FindFirstChild("Crystals")
+		if crystals and crystals:IsA("IntValue") then
+			crystals.Value = profile.Crystals or 0
+		end
 	end
 	player:SetAttribute("PickTier", profile.PickTier)
 	player:SetAttribute("PickGrade", profile.PickGrades[profile.PickTier] or 1)
@@ -398,6 +435,11 @@ local function updateStats(player, profile)
 	player:SetAttribute("Charms", profile.Charms)
 	player:SetAttribute("TimeBoosts", profile.TimeBoosts)
 	player:SetAttribute("RunCharm", profile.RunCharm)
+	player:SetAttribute("Crystals", profile.Crystals or 0)
+	player:SetAttribute("BagCapacity", bagCapacity(profile))
+	for _, def in ipairs(Shared.Skills) do
+		player:SetAttribute("Skill" .. def.Key, skillLevel(profile, def.Key))
+	end
 end
 
 local function updateMountainAttributes()
@@ -552,7 +594,8 @@ end
 local function orePayout(profile, baseValue)
 	local mult = selectedDifficulty and selectedDifficulty.Multiplier or 1
 	local charm = 1 + (profile.RunCharm or 0)
-	return math.floor(baseValue * mult * charm + 0.5)
+	local favor = 1 + skillLevel(profile, "SmeltersFavor") * Shared.skill("SmeltersFavor").Effect
+	return math.floor(baseValue * mult * charm * favor + 0.5)
 end
 
 local function pickCaseReward()
@@ -610,9 +653,11 @@ local function applyBoots(player, profile)
 		return
 	end
 	local boots = Shared.Boots[profile.BootsTier] or Shared.Boots[1]
+	local swift = skillLevel(profile, "SwiftBoots")
+	local legs = skillLevel(profile, "MountainLegs")
 	humanoid.UseJumpPower = true
-	humanoid.WalkSpeed = boots.Speed
-	humanoid.JumpPower = boots.Jump
+	humanoid.WalkSpeed = boots.Speed + swift * Shared.skill("SwiftBoots").Effect
+	humanoid.JumpPower = boots.Jump + legs * Shared.skill("MountainLegs").Effect
 end
 
 local function destroyOldPickaxes(player)
@@ -1218,6 +1263,23 @@ local function firstEquippedTool(character)
 	return nil
 end
 
+-- Applies the crystal skills that touch a pickaxe (Miner's Rhythm swing speed,
+-- Strong Arm damage) to the tool's attributes, so the client-side swing rate
+-- and the HUD match what the server will actually use.
+local function applySkillToPickaxe(tool, profile)
+	if not tool then
+		return
+	end
+	local rhythm = skillLevel(profile, "MinersRhythm")
+	local arm = skillLevel(profile, "StrongArm")
+	local baseCooldown = tonumber(tool:GetAttribute("SwingCooldown")) or 0.42
+	local baseDamage = tonumber(tool:GetAttribute("ToolDamage")) or 1
+	local cooldown = math.max(0.06, baseCooldown * (1 - rhythm * Shared.skill("MinersRhythm").Effect))
+	local damage = math.max(1, math.floor(baseDamage * (1 + arm * Shared.skill("StrongArm").Effect) + 0.5))
+	tool:SetAttribute("SwingCooldown", math.floor(cooldown * 100 + 0.5) / 100)
+	tool:SetAttribute("ToolDamage", damage)
+end
+
 local function givePickaxe(player, profile, equip)
 	local character = player.Character
 	local wasEquipped = character ~= nil and character:FindFirstChild("Pickaxe") ~= nil
@@ -1228,6 +1290,7 @@ local function givePickaxe(player, profile, equip)
 		return
 	end
 	local tool = makePickaxe(profile.PickTier, profile.PickGrades[profile.PickTier] or 1)
+	applySkillToPickaxe(tool, profile)
 	tool.Parent = backpack
 
 	if equip or wasEquipped then
@@ -1286,6 +1349,7 @@ local function giveAllTools(player, profile, equipPickaxe)
 	end
 
 	local pickaxe = makePickaxe(profile.PickTier, profile.PickGrades[profile.PickTier] or 1)
+	applySkillToPickaxe(pickaxe, profile)
 	pickaxe.Parent = backpack
 	if profile.OwnsExcavator then
 		local excavator = makePowerTool("Excavator")
@@ -2065,6 +2129,7 @@ local ORE_SPREAD = {
 	Gold = true,
 	Amethyst = true,
 	Diamond = true,
+	Crystal = true,
 }
 
 -- Faces of a cube, in world space. Each entry gives the outward normal and
@@ -2221,6 +2286,13 @@ local function rollOre(rng, depth, elevation, depthNorm, radial)
 	local pGold = 0.006 + 0.025 * elevation + 0.026 * depthNorm + 0.03 * radial * depthNorm * elevation
 	local pAmethyst = 0.0016 + 0.009 * elevation + 0.009 * depthNorm + 0.017 * radial * depthNorm * elevation
 	local pDiamond = 0.0004 + 0.0018 * elevation + 0.002 * depthNorm + 0.008 * radial * depthNorm
+	-- Crystals (skill-tree currency) only form inside the mountain, below the
+	-- surface, and get richer with depth and with height. Tuned so a normal
+	-- un-upgraded run of digging finds roughly 3-5 of them.
+	local pCrystal = 0
+	if depth >= 1 then
+		pCrystal = 0.006 + 0.012 * elevation + 0.014 * depthNorm + 0.02 * radial * depthNorm
+	end
 
 	local roll = rng:NextNumber()
 	local acc = 0
@@ -2243,6 +2315,10 @@ local function rollOre(rng, depth, elevation, depthNorm, radial)
 	acc += pDiamond
 	if roll < acc then
 		return "Diamond"
+	end
+	acc += pCrystal
+	if roll < acc then
+		return "Crystal"
 	end
 	return "Stone"
 end
@@ -2485,8 +2561,16 @@ local function breakBlock(block, info, player, profile)
 	blocksRemaining = math.max(0, blocksRemaining - 1)
 
 	local oreKey = info.Ore
-	profile.Bag[oreKey] = (profile.Bag[oreKey] or 0) + 1
-	profile.BagCount += 1
+	if oreKey == "Crystal" then
+		-- Crystals never enter the backpack: they fly straight to the wallet.
+		-- Prospector's Eye makes every crystal found pay more crystals.
+		local gained = 1 + skillLevel(profile, "ProspectorsEye") * Shared.skill("ProspectorsEye").Effect
+		profile.Crystals = (profile.Crystals or 0) + gained
+		FXEvent:FireAllClients({ Kind = "CrystalBurst", Position = block.Position, Amount = gained })
+	else
+		profile.Bag[oreKey] = (profile.Bag[oreKey] or 0) + 1
+		profile.BagCount += 1
+	end
 	profile.OresMined += 1
 	profile.BlocksMined += 1
 	profile.RunBlocks += 1
@@ -2577,6 +2661,10 @@ local function onMine(player, target, hitPos)
 	if kind == "Pickaxe" then
 		local grade = profile.PickGrades[profile.PickTier] or 1
 		damage, cooldown = Shared.pickaxeStats(profile.PickTier, grade)
+		local rhythm = skillLevel(profile, "MinersRhythm")
+		local arm = skillLevel(profile, "StrongArm")
+		cooldown = math.max(0.06, cooldown * (1 - rhythm * Shared.skill("MinersRhythm").Effect))
+		damage = math.max(1, math.floor(damage * (1 + arm * Shared.skill("StrongArm").Effect) + 0.5))
 	elseif kind == "Excavator" then
 		if not profile.OwnsExcavator then
 			return
@@ -2845,7 +2933,8 @@ startRun = function(player, difficultyKey)
 	end
 
 	local boosts = starterProfile.TimeBoosts or 0
-	runTimeBonus = boosts * 60
+	local skillSeconds = skillLevel(starterProfile, "TimeKeeper") * Shared.skill("TimeKeeper").Effect
+	runTimeBonus = boosts * 60 + skillSeconds
 	if boosts > 0 then
 		starterProfile.TimeBoosts = 0
 		updateStats(player, starterProfile)
@@ -5446,6 +5535,80 @@ local function buildLobby(folder)
 	end
 end
 
+local function buildSkillShrine(folder)
+	-- A glowing blue crystal cluster on a stone pedestal, just off the lobby
+	-- path. Its prompt opens the Crystal Skill Tree.
+	local sx, sz = -6, 197
+	local blue = Color3.fromRGB(96, 160, 255)
+	local cyan = Color3.fromRGB(150, 220, 255)
+
+	newPart(folder, {
+		Name = "ShrineBase",
+		Size = Vector3.new(4.8, 0.55, 4.8),
+		CFrame = CFrame.new(sx, 1.28, sz),
+		Color = Color3.fromRGB(70, 72, 84),
+		Material = Enum.Material.Slate,
+	})
+	local pillar = newPart(folder, {
+		Name = "ShrinePillar",
+		Size = Vector3.new(2.1, 3.3, 2.1),
+		CFrame = CFrame.new(sx, 3.2, sz),
+		Color = Color3.fromRGB(96, 102, 122),
+		Material = Enum.Material.Marble,
+	})
+	newPart(folder, {
+		Name = "ShrineCap",
+		Size = Vector3.new(2.6, 0.4, 2.6),
+		CFrame = CFrame.new(sx, 5.0, sz),
+		Color = Color3.fromRGB(255, 196, 70),
+		Material = Enum.Material.Metal,
+	})
+
+	-- The crystal cluster: a core plus four sharp shards.
+	newPart(folder, {
+		Name = "ShrineCore",
+		Size = Vector3.new(1.1, 2.2, 1.1),
+		CFrame = CFrame.new(sx, 6.2, sz) * CFrame.Angles(0, math.rad(45), 0),
+		Color = blue,
+		Material = Enum.Material.Neon,
+		CastShadow = false,
+	})
+	local shardTilts = {
+		{ 0.8, 5.9, 0.2, -0.35, 0.4, 0.2 },
+		{ -0.8, 6.0, 0.2, 0.4, 0.3, -0.3 },
+		{ 0.2, 6.4, 0.8, 0.5, -0.4, 0.35 },
+		{ 0.2, 5.7, -0.8, -0.5, 0.5, -0.2 },
+	}
+	for _, shard in ipairs(shardTilts) do
+		newPart(folder, {
+			Name = "ShrineShard",
+			Shape = Enum.PartType.Wedge,
+			Size = Vector3.new(0.7, 3.0, 0.7),
+			CFrame = CFrame.new(sx + shard[1], shard[2], sz + shard[3]) * CFrame.Angles(shard[4], shard[5], shard[6]),
+			Color = cyan,
+			Material = Enum.Material.Neon,
+			CastShadow = false,
+		})
+	end
+	local shrineLight = Instance.new("PointLight")
+	shrineLight.Color = blue
+	shrineLight.Range = 14
+	shrineLight.Brightness = 1.6
+	shrineLight.Shadows = false
+	shrineLight.Parent = pillar
+
+	local shrineAnchor = makeAnchor(folder, Vector3.new(sx, 8.2, sz), "SkillShrineAnchor")
+	addBillboard(
+		shrineAnchor,
+		"CRYSTAL SKILL TREE",
+		"Spend Crystals on permanent upgrades - walk up and open it",
+		270,
+		blue,
+		110
+	)
+	return makePrompt(pillar, "Crystal Shrine", "Open Skill Tree", 11)
+end
+
 local function buildSummit(folder)
 	local sx, sz = CX, CZ
 	local topY = Peak * B
@@ -6237,6 +6400,7 @@ local function buildWorld()
 	buildTrail(camp)
 	buildScenery(scenery)
 	buildLobby(lobby)
+	skillShrinePrompt = buildSkillShrine(lobby)
 	buildSummit(summit)
 	excavator = buildExcavator(camp)
 	drillRig = buildDrillRig(camp)
@@ -6330,15 +6494,16 @@ local function rigBlocked(testCF, def)
 end
 
 -- One bite: every block whose cube overlaps the bite box in front of the rig
--- takes DigDamage (up to DigMaxBlocks, nearest first). Blocks that break go
+-- takes damage (up to DigMaxBlocks, nearest first). Blocks that break go
 -- through breakBlock, so the driver gets the ore, Pass XP and contract
 -- progress exactly like a pickaxe swing. Returns true if the rig bit anything.
-local function rigBite(player, profile, testCF, def)
+local function rigBite(player, profile, testCF, def, damage)
 	local pos = testCF.Position
 	local half = B * 0.5 -- a block counts if its whole 5-stud cube overlaps the bite box
 	local minX, maxX = def.BiteMinX - half, def.BiteMaxX + half
 	local minY, maxY = def.BiteMinY - half, def.BiteMaxY + half
 	local minZ, maxZ = def.BiteMinZ - half, def.BiteMaxZ + half
+	local damage = damage or def.DigDamage
 	local targets = {}
 	local minIx = math.floor((pos.X - 18 - CX) / B)
 	local maxIx = math.ceil((pos.X + 18 - CX) / B)
@@ -6376,12 +6541,12 @@ local function rigBite(player, profile, testCF, def)
 	for _, block in ipairs(targets) do
 		local binfo = blockInfo[block]
 		if binfo then
-			local wouldBreak = (binfo.Hp - def.DigDamage) <= 0
+			local wouldBreak = (binfo.Hp - damage) <= 0
 			local free = bagCapacity(profile) - profile.BagCount
 			if wouldBreak and free <= 0 then
 				bagFull = true
 			else
-				binfo.Hp -= def.DigDamage
+				binfo.Hp -= damage
 				block:SetAttribute("Hp", math.max(0, binfo.Hp))
 				if binfo.Hp <= 0 then
 					breakBlock(block, binfo, player, profile)
@@ -6461,6 +6626,13 @@ local function updateRig(deltaTime, rig, def, biteMode)
 		steer = 0
 	end
 
+	-- Crystal skills: Rig Mechanic speeds the rig up; Titan Drill lets the
+	-- Giant Drill bore without the trigger and makes it hit harder.
+	local mechanic = skillLevel(profile, "RigMechanic")
+	local speedScale = 1 + mechanic * Shared.skill("RigMechanic").Effect
+	local titan = skillLevel(profile, "TitanDrill")
+	local drillDamage = def.DigDamage * (1 + math.max(0, titan - 1) * Shared.skill("TitanDrill").Effect)
+
 	local cf = rig.cf
 	local finalCF = cf
 
@@ -6476,7 +6648,7 @@ local function updateRig(deltaTime, rig, def, biteMode)
 	-- W/S drives along the tracks. Unbroken blocks and camp stations stop it;
 	-- the drill/bucket then chews through the blocks on its own timer.
 	if throttle ~= 0 then
-		local speed = throttle > 0 and def.ForwardSpeed or def.ReverseSpeed
+		local speed = (throttle > 0 and def.ForwardSpeed or def.ReverseSpeed) * speedScale
 		local candidate = finalCF * CFrame.new(0, 0, -throttle * speed * dt)
 		local p = candidate.Position
 		local clamped =
@@ -6495,12 +6667,16 @@ local function updateRig(deltaTime, rig, def, biteMode)
 	rig.biteCooldown = math.max(0, rig.biteCooldown - dt)
 	local wantBite
 	if biteMode == "held" then
-		wantBite = rig.drillHeld == true and os.clock() - (rig.drillHeldAt or 0) < 1.5
+		-- Half-manual drill: the trigger must be held right now (the client
+		-- re-sends it every half second, so a stale "true" dies on its own)...
+		local fresh = rig.drillHeld == true and os.clock() - (rig.drillHeldAt or 0) < 1.5
+		-- ...unless Titan Drill is bought, which bores forever while driving.
+		wantBite = fresh or (titan >= 1 and throttle > 0.08)
 	else
 		wantBite = throttle > 0.08
 	end
 	if wantBite and rig.biteCooldown <= 0 then
-		if rigBite(driverPlayer, profile, finalCF, def) then
+		if rigBite(driverPlayer, profile, finalCF, def, drillDamage) then
 			rig.biteCooldown = def.DigCooldown
 		end
 	end
@@ -6677,6 +6853,19 @@ if lobbyWorkshopPrompt then
 	end)
 end
 
+if skillShrinePrompt then
+	skillShrinePrompt.Triggered:Connect(function(player)
+		if not profiles[player] then
+			return
+		end
+		if not playerInLobby(player) then
+			notify(player, "The Crystal Skill Tree is only available in the lobby.", "warn")
+			return
+		end
+		OpenSkillMenuEvent:FireClient(player)
+	end)
+end
+
 for key, prompt in pairs(difficultyPrompts) do
 	prompt.Triggered:Connect(function(player)
 		if profiles[player] then
@@ -6823,6 +7012,63 @@ DrillRigActionEvent.OnServerEvent:Connect(function(player, action, held)
 	end
 end)
 
+SkillActionEvent.OnServerEvent:Connect(function(player, action, key)
+	local profile = profiles[player]
+	if not profile then
+		return
+	end
+	if action == "sync" then
+		updateStats(player, profile)
+		return
+	end
+	if action ~= "upgrade" then
+		return
+	end
+	if not playerInLobby(player) then
+		notify(player, "The Crystal Skill Tree is only available in the lobby.", "warn")
+		return
+	end
+	local def = Shared.skill(key)
+	if not def then
+		return
+	end
+	local level = skillLevel(profile, key)
+	local nextLevel = level + 1
+	if nextLevel > Shared.SkillMaxLevel then
+		notify(player, string.format("%s is already maxed out!", def.Name), "info")
+		return
+	end
+	local cost = Shared.skillCost(key, nextLevel)
+	if not cost then
+		return
+	end
+	if (profile.Crystals or 0) < cost then
+		notify(
+			player,
+			string.format(
+				"Need %d Crystals for %s %s (you have %d).",
+				cost,
+				def.Name,
+				Shared.roman(nextLevel),
+				profile.Crystals or 0
+			),
+			"warn"
+		)
+		return
+	end
+
+	profile.Crystals -= cost
+	profile.Skills[key] = nextLevel
+	-- Immediate effects: boots take effect right away; the pickaxe tool's
+	-- swing/damage attributes are refreshed to match.
+	applyBoots(player, profile)
+	givePickaxe(player, profile, false)
+	saveProfile(player)
+	updateStats(player, profile)
+	celebrate(player, def.IconColor, string.format("%s %s!", string.upper(def.Name), Shared.roman(nextLevel)))
+	notify(player, string.format("Skill upgraded: %s %s!", def.Name, Shared.roman(nextLevel)), "upgrade")
+end)
+
 -- ===========================================================================
 -- Player lifecycle
 -- ===========================================================================
@@ -6916,6 +7162,11 @@ local function onPlayerAdded(player)
 	summits.Name = "Summits"
 	summits.Value = profile.Summits
 	summits.Parent = leaderstats
+
+	local crystals = Instance.new("IntValue")
+	crystals.Name = "Crystals"
+	crystals.Value = profile.Crystals or 0
+	crystals.Parent = leaderstats
 
 	updateStats(player, profile)
 	pushProgression(player, profile)

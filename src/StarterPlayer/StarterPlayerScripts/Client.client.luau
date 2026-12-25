@@ -41,6 +41,8 @@ local ProgressionEvent = remotes:WaitForChild("Progression")
 local ProgressionActionEvent = remotes:WaitForChild("ProgressionAction")
 local ExcavatorActionEvent = remotes:WaitForChild("ExcavatorAction")
 local DrillRigActionEvent = remotes:WaitForChild("DrillRigAction")
+local SkillActionEvent = remotes:WaitForChild("SkillAction")
+local OpenSkillMenuEvent = remotes:WaitForChild("OpenSkillMenu")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -338,8 +340,8 @@ local walletKindLabel = new("TextLabel", {
 local coinLabel = new("TextLabel", {
 	Name = "Cash",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 16, 0, 22),
-	Size = UDim2.new(1, -164, 0, 34),
+	Position = UDim2.new(0, 62, 0, 22),
+	Size = UDim2.new(1, -210, 0, 34),
 	Font = Enum.Font.GothamBlack,
 	TextSize = 30,
 	TextScaled = true,
@@ -349,6 +351,141 @@ local coinLabel = new("TextLabel", {
 }, walletPanel)
 addTextConstraint(coinLabel, 28, 14)
 local coinScale = new("UIScale", { Scale = 1 }, coinLabel)
+
+-- Wallet icons: a vibrant green banknote with a $ for lobby Cash, and two
+-- gold coins stacked on top of each other for mountain Coins. Only the icon
+-- matching the current wallet is shown (there is no Coins wallet in the lobby).
+local cashIcon = new("Frame", {
+	Name = "CashIcon",
+	Position = UDim2.new(0, 16, 0, 26),
+	Size = UDim2.new(0, 34, 0, 24),
+	BackgroundColor3 = COLORS.green,
+	BorderSizePixel = 0,
+	ZIndex = 2,
+}, walletPanel)
+addCorner(cashIcon, 6)
+addStroke(cashIcon, COLORS.white, 1.4, 0.4)
+local cashIconText = new("TextLabel", {
+	Name = "CashIconText",
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, 0, 1, 0),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 16,
+	TextColor3 = Color3.fromRGB(14, 52, 26),
+	Text = "$",
+	ZIndex = 3,
+}, cashIcon)
+
+local coinsIcon = new("Frame", {
+	Name = "CoinsIcon",
+	Position = UDim2.new(0, 14, 0, 22),
+	Size = UDim2.new(0, 38, 0, 32),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	Visible = false,
+	ZIndex = 2,
+}, walletPanel)
+local coinsBack = new("Frame", {
+	Name = "CoinsBack",
+	Position = UDim2.new(0, 10, 0, 2),
+	Size = UDim2.new(0, 24, 0, 24),
+	BackgroundColor3 = Color3.fromRGB(224, 148, 40),
+	BorderSizePixel = 0,
+	ZIndex = 3,
+}, coinsIcon)
+addCorner(coinsBack, 12)
+addStroke(coinsBack, COLORS.white, 1.4, 0.4)
+local coinsFront = new("Frame", {
+	Name = "CoinsFront",
+	Position = UDim2.new(0, 2, 0, 8),
+	Size = UDim2.new(0, 24, 0, 24),
+	BackgroundColor3 = COLORS.gold,
+	BorderSizePixel = 0,
+	ZIndex = 4,
+}, coinsIcon)
+addCorner(coinsFront, 12)
+addStroke(coinsFront, COLORS.white, 1.4, 0.4)
+local coinsFrontText = new("TextLabel", {
+	Name = "CoinsFrontText",
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, 0, 1, 0),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 13,
+	TextColor3 = Color3.fromRGB(120, 78, 10),
+	Text = "$",
+	ZIndex = 5,
+}, coinsFront)
+
+-- Crystals wallet: sits right below the Cash/Coins wallet. Crystals never
+-- reset - they are the permanent skill-tree currency found in the mountain.
+local crystalWallet = new("Frame", {
+	Name = "CrystalWallet",
+	Position = UDim2.new(0, 14, 0, 104),
+	Size = UDim2.new(0, 240, 0, 42),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.08,
+	BorderSizePixel = 0,
+	ZIndex = 2,
+}, hud)
+addCorner(crystalWallet, 14)
+addStroke(crystalWallet, Color3.fromRGB(96, 160, 255), 1.4, 0.55)
+addPanelGradient(crystalWallet, 14)
+local crystalGem = new("Frame", {
+	Name = "CrystalGem",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0, 25, 0.5, 0),
+	Size = UDim2.new(0, 22, 0, 22),
+	BackgroundColor3 = Color3.fromRGB(96, 160, 255),
+	BorderSizePixel = 0,
+	Rotation = 45,
+	ZIndex = 3,
+}, crystalWallet)
+addCorner(crystalGem, 4)
+addStroke(crystalGem, COLORS.white, 1.4, 0.5)
+new("UIGradient", {
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(150, 220, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(60, 110, 255)),
+	}),
+	Rotation = 90,
+}, crystalGem)
+local crystalGemCore = new("Frame", {
+	Name = "CrystalGemCore",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0, 8, 0, 8),
+	BackgroundColor3 = Color3.fromRGB(220, 244, 255),
+	BorderSizePixel = 0,
+	Rotation = 45,
+	ZIndex = 4,
+}, crystalGem)
+addCorner(crystalGemCore, 2)
+local crystalLabel = new("TextLabel", {
+	Name = "CrystalCount",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 44, 0, 6),
+	Size = UDim2.new(1, -56, 0, 24),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 20,
+	TextScaled = true,
+	TextColor3 = Color3.fromRGB(150, 220, 255),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "0",
+	ZIndex = 3,
+}, crystalWallet)
+local crystalScale = new("UIScale", { Scale = 1 }, crystalLabel)
+local crystalKindLabel = new("TextLabel", {
+	Name = "CrystalKind",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 44, 0, 26),
+	Size = UDim2.new(1, -56, 0, 11),
+	Font = Enum.Font.GothamBold,
+	TextSize = 9,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "CRYSTALS",
+	ZIndex = 3,
+}, crystalWallet)
 
 local oreLabel = new("TextLabel", {
 	Name = "Ore",
@@ -582,20 +719,42 @@ addTextConstraint(timerSub, 9, 7)
 local pickMenuButton = new("TextButton", {
 	Name = "PickaxesButton",
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -60, 0, 94),
-	Size = UDim2.new(0, 104, 0, 38),
+	Position = UDim2.new(1, -64, 0, 94),
+	Size = UDim2.new(0, 46, 0, 38),
 	BackgroundColor3 = COLORS.panel,
 	BackgroundTransparency = 0.08,
 	BorderSizePixel = 0,
 	AutoButtonColor = false,
 	Font = Enum.Font.GothamBold,
-	TextSize = 11,
+	TextSize = 9,
+	TextScaled = true,
 	TextColor3 = COLORS.gold,
 	Text = "PICKAXES",
 }, hud)
 addCorner(pickMenuButton, 19)
 addStroke(pickMenuButton, COLORS.gold, 1.5, 0.4)
 addPressFeedback(pickMenuButton)
+addTextConstraint(pickMenuButton, 10, 7)
+
+local skillsButton = new("TextButton", {
+	Name = "SkillsButton",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -230, 0, 94),
+	Size = UDim2.new(0, 54, 0, 38),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.08,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Font = Enum.Font.GothamBold,
+	TextSize = 9,
+	TextScaled = true,
+	TextColor3 = Color3.fromRGB(110, 190, 255),
+	Text = "SKILLS",
+}, hud)
+addCorner(skillsButton, 19)
+addStroke(skillsButton, Color3.fromRGB(96, 160, 255), 1.5, 0.4)
+addPressFeedback(skillsButton)
+addTextConstraint(skillsButton, 10, 7)
 
 local helpButton = new("TextButton", {
 	Name = "HelpButton",
@@ -620,8 +779,8 @@ do
 	local minerPassButton = new("TextButton", {
 		Name = "MinerPassButton",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -172, 0, 94),
-		Size = UDim2.new(0, 104, 0, 38),
+		Position = UDim2.new(1, -168, 0, 94),
+		Size = UDim2.new(0, 96, 0, 38),
 		BackgroundColor3 = COLORS.panel,
 		BackgroundTransparency = 0.08,
 		BorderSizePixel = 0,
@@ -639,7 +798,7 @@ do
 
 	local passMini = new("TextButton", {
 		Name = "PassMini",
-		Position = UDim2.new(0, 14, 0, 114),
+		Position = UDim2.new(0, 14, 0, 152),
 		Size = UDim2.new(0, 300, 0, 46),
 		BackgroundColor3 = COLORS.panel,
 		BackgroundTransparency = 0.08,
@@ -1289,6 +1448,7 @@ local helpDotColors = {
 	Color3.fromRGB(110, 225, 255),
 	Color3.fromRGB(255, 112, 164),
 	Color3.fromRGB(255, 150, 60),
+	Color3.fromRGB(96, 160, 255),
 }
 
 -- Rows grow with their text and keep a padded card, so long tips never
@@ -1370,6 +1530,10 @@ addHelpRow(
 addHelpRow(
 	'<font color="#FF9640"><b>DRIVE</b></font>  Two drivable machines wait in the bays beside camp: the Excavator (bucket digs on its own when you push into the mountain) and the Giant Drill (W/S drive, A/D steer, and HOLD left click / MINE / X to make the drill bore a huge tunnel). Press E at a cab to hop in, E or EXIT to hop out.',
 	7
+)
+addHelpRow(
+	'<font color="#60A0FF"><b>CRYSTALS &amp; SKILLS</b></font>  Rare blue Crystals hide inside the mountain - they fly to the wallet top-left instead of the backpack. Spend them at the Crystal Shrine (or the SKILLS button) in the lobby on permanent skill-tree upgrades like Swift Boots I-V, swing speed, auto-drill and more.',
+	8
 )
 
 local modalFootnote = new("TextLabel", {
@@ -3207,6 +3371,7 @@ do
 		modalOverlay.Visible = false
 		caseOverlay.Visible = false
 		pickMenuOverlay.Visible = false
+		skillsOverlay.Visible = false
 		ProgressionActionEvent:FireServer("sync")
 		refreshPassUI(true)
 		playSound(SOUND_HIT, 0.16, 1.2)
@@ -3242,6 +3407,464 @@ do
 end
 
 -- ===========================================================================
+-- Crystal Skill Tree overlay: permanent upgrades bought with Crystals
+-- ===========================================================================
+
+local CRYSTAL_BLUE = Color3.fromRGB(96, 160, 255)
+local CRYSTAL_LIGHT = Color3.fromRGB(150, 220, 255)
+
+local skillsOverlay = new("Frame", {
+	Name = "SkillsOverlay",
+	Size = UDim2.new(1, 0, 1, 0),
+	BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+	BackgroundTransparency = 0.45,
+	BorderSizePixel = 0,
+	Visible = false,
+	Active = true,
+	ZIndex = 52,
+}, hud)
+
+local skillsCard = new("Frame", {
+	Name = "SkillsCard",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0, 760, 0, 640),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.02,
+	BorderSizePixel = 0,
+	ZIndex = 53,
+}, skillsOverlay)
+addCorner(skillsCard, 22)
+addStroke(skillsCard, CRYSTAL_BLUE, 1.8, 0.3)
+addPanelGradient(skillsCard, 22)
+
+local skillsTitle = new("TextLabel", {
+	Name = "SkillsTitle",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 20, 0, 12),
+	Size = UDim2.new(1, -160, 0, 30),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 26,
+	TextColor3 = CRYSTAL_LIGHT,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "CRYSTAL SKILL TREE",
+	ZIndex = 54,
+}, skillsCard)
+addTextConstraint(skillsTitle, 26, 16)
+
+local skillsSubtitle = new("TextLabel", {
+	Name = "SkillsSubtitle",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 20, 0, 42),
+	Size = UDim2.new(1, -160, 0, 16),
+	Font = Enum.Font.Gotham,
+	TextSize = 12,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Crystals dug out of the mountain buy permanent upgrades. Every skill goes I to V.",
+	ZIndex = 54,
+}, skillsCard)
+
+local skillsCrystalCount = new("TextLabel", {
+	Name = "SkillsCrystalCount",
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -44, 0, 14),
+	Size = UDim2.new(0, 130, 0, 30),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 18,
+	TextColor3 = CRYSTAL_LIGHT,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "0 CRYSTALS",
+	ZIndex = 54,
+}, skillsCard)
+
+local skillsCloseButton = new("TextButton", {
+	Name = "SkillsCloseButton",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -14, 0, 12),
+	Size = UDim2.new(0, 26, 0, 26),
+	BackgroundColor3 = COLORS.row,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 16,
+	TextColor3 = COLORS.text,
+	Text = "X",
+	ZIndex = 54,
+}, skillsCard)
+addCorner(skillsCloseButton, 13)
+addPressFeedback(skillsCloseButton, 1.06)
+
+local skillsBody = new("ScrollingFrame", {
+	Name = "SkillsBody",
+	Position = UDim2.new(0, 16, 0, 66),
+	Size = UDim2.new(1, -32, 1, -176),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	CanvasSize = UDim2.new(0, 0, 0, 850),
+	ScrollBarThickness = 3,
+	ScrollBarImageColor3 = CRYSTAL_BLUE,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	ZIndex = 54,
+}, skillsCard)
+
+-- The tree: a golden spine down the middle with diamond skill nodes branching
+-- left and right, connected by little arms (our own crystal-constellation take
+-- on classic RPG skill trees).
+local treeCanvas = new("Frame", {
+	Name = "TreeCanvas",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 10),
+	Size = UDim2.new(0, 560, 0, 840),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ZIndex = 55,
+}, skillsBody)
+
+local spine = new("Frame", {
+	Name = "Spine",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 26),
+	Size = UDim2.new(0, 4, 0, 788),
+	BackgroundColor3 = Color3.fromRGB(255, 196, 70),
+	BackgroundTransparency = 0.25,
+	BorderSizePixel = 0,
+	ZIndex = 56,
+}, treeCanvas)
+addCorner(spine, 2)
+
+local skillRows = {}
+local selectedSkillKey = nil
+
+for index, def in ipairs(Shared.Skills) do
+	local side = (index % 2 == 1) and -1 or 1 -- nodes alternate sides of the spine
+	local nodeY = 24 + (index - 1) * 76
+	local nodeX = side < 0 and 88 or 336 -- node centre
+	local connectorStart = side < 0 and 148 or 264 -- inner edge of the node
+	local connectorEnd = side < 0 and 280 or 296 -- spine edge
+	local connector = new("Frame", {
+		Name = "Connector",
+		Position = UDim2.new(0, math.min(connectorStart, connectorEnd), 0, nodeY + 29),
+		Size = UDim2.new(0, math.abs(connectorEnd - connectorStart), 0, 3),
+		BackgroundColor3 = Color3.fromRGB(255, 196, 70),
+		BackgroundTransparency = 0.3,
+		BorderSizePixel = 0,
+		ZIndex = 56,
+	}, treeCanvas)
+
+	local button = new("TextButton", {
+		Name = "SkillNode" .. def.Key,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0, nodeX, 0, nodeY),
+		Size = UDim2.new(0, 148, 0, 58),
+		BackgroundColor3 = COLORS.row,
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "",
+		ZIndex = 57,
+	}, treeCanvas)
+	addCorner(button, 14)
+	local rowStroke = addStroke(button, def.IconColor, 1.5, 0.45)
+
+	local icon = new("Frame", {
+		Name = "Icon",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0, 26, 0.5, 0),
+		Size = UDim2.new(0, 28, 0, 28),
+		BackgroundColor3 = def.IconColor,
+		BorderSizePixel = 0,
+		Rotation = 45,
+		ZIndex = 58,
+	}, button)
+	addCorner(icon, 5)
+	addStroke(icon, COLORS.white, 1.2, 0.4)
+	local iconCore = new("Frame", {
+		Name = "IconCore",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0.5, 0),
+		Size = UDim2.new(0, 10, 0, 10),
+		BackgroundColor3 = COLORS.white,
+		BackgroundTransparency = 0.35,
+		BorderSizePixel = 0,
+		Rotation = 45,
+		ZIndex = 59,
+	}, icon)
+	addCorner(iconCore, 2)
+
+	local nameLabel = new("TextLabel", {
+		Name = "Name",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 50, 0, 8),
+		Size = UDim2.new(1, -56, 0, 17),
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		TextScaled = true,
+		TextColor3 = COLORS.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = def.Name,
+		ZIndex = 58,
+	}, button)
+	addTextConstraint(nameLabel, 12, 9)
+
+	local levelLabel = new("TextLabel", {
+		Name = "Level",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 50, 0, 26),
+		Size = UDim2.new(1, -56, 0, 12),
+		Font = Enum.Font.Gotham,
+		TextSize = 9,
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "LEVEL 0 / 5",
+		ZIndex = 58,
+	}, button)
+
+	local costLabel = new("TextLabel", {
+		Name = "Cost",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 50, 0, 39),
+		Size = UDim2.new(1, -56, 0, 12),
+		Font = Enum.Font.GothamBold,
+		TextSize = 9,
+		TextColor3 = COLORS.gold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "0",
+		ZIndex = 58,
+	}, button)
+
+	skillRows[def.Key] = {
+		button = button,
+		stroke = rowStroke,
+		icon = icon,
+		nameLabel = nameLabel,
+		levelLabel = levelLabel,
+		costLabel = costLabel,
+	}
+end
+
+-- Bottom-middle description bar with the CANCEL (red) and UPGRADE (vibrant
+-- green) buttons.
+local skillsFooter = new("Frame", {
+	Name = "SkillsFooter",
+	Position = UDim2.new(0, 16, 1, -92),
+	Size = UDim2.new(1, -32, 0, 78),
+	BackgroundColor3 = COLORS.row,
+	BackgroundTransparency = 0.3,
+	BorderSizePixel = 0,
+	ZIndex = 54,
+}, skillsCard)
+addCorner(skillsFooter, 14)
+addStroke(skillsFooter, CRYSTAL_BLUE, 1.2, 0.5)
+
+local skillsDesc = new("TextLabel", {
+	Name = "SkillsDesc",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 14, 0, 8),
+	Size = UDim2.new(1, -276, 1, -16),
+	Font = Enum.Font.Gotham,
+	TextSize = 12,
+	TextScaled = true,
+	TextColor3 = COLORS.text,
+	TextWrapped = true,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Center,
+	Text = "Choose a skill on the tree to see what it does.",
+	ZIndex = 55,
+}, skillsFooter)
+addTextConstraint(skillsDesc, 12, 9)
+
+local skillsCancelButton = new("TextButton", {
+	Name = "SkillsCancel",
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(1, -174, 0.5, 0),
+	Size = UDim2.new(0, 76, 0, 46),
+	BackgroundColor3 = COLORS.red,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 13,
+	TextColor3 = COLORS.ink,
+	Text = "CANCEL",
+	ZIndex = 55,
+}, skillsFooter)
+addCorner(skillsCancelButton, 12)
+addStroke(skillsCancelButton, COLORS.white, 1.4, 0.4)
+addPressFeedback(skillsCancelButton, 1.04)
+
+local skillsUpgradeButton = new("TextButton", {
+	Name = "SkillsUpgrade",
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(1, -86, 0.5, 0),
+	Size = UDim2.new(0, 76, 0, 46),
+	BackgroundColor3 = Color3.fromRGB(86, 240, 130),
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 13,
+	TextColor3 = COLORS.ink,
+	Text = "UPGRADE",
+	ZIndex = 55,
+}, skillsFooter)
+addCorner(skillsUpgradeButton, 12)
+addStroke(skillsUpgradeButton, COLORS.white, 1.4, 0.4)
+addPressFeedback(skillsUpgradeButton, 1.04)
+
+-- "Current -> next level" description for each skill, in plain numbers.
+local function skillEffectText(def, level)
+	if def.Key == "SwiftBoots" then
+		return string.format("Walk speed %d -> %d", 16 + level * def.Effect, 16 + (level + 1) * def.Effect)
+	elseif def.Key == "MountainLegs" then
+		return string.format("Jump power %d -> %d", 66 + level * def.Effect, 66 + (level + 1) * def.Effect)
+	elseif def.Key == "MinersRhythm" then
+		return string.format("Pickaxe swing cooldown -%d%% -> -%d%%", level * 8, (level + 1) * 8)
+	elseif def.Key == "StrongArm" then
+		return string.format("Pickaxe damage +%d%% -> +%d%%", level * 12, (level + 1) * 12)
+	elseif def.Key == "DeepPockets" then
+		return string.format("Backpack capacity +%d -> +%d ore slots", level * def.Effect, (level + 1) * def.Effect)
+	elseif def.Key == "SmeltersFavor" then
+		return string.format("Selling ore pays +%d%% -> +%d%% Coins", level * 8, (level + 1) * 8)
+	elseif def.Key == "RigMechanic" then
+		return string.format("Excavator & Drill speed +%d%% -> +%d%%", level * 6, (level + 1) * 6)
+	elseif def.Key == "TimeKeeper" then
+		return string.format("Runs you start last +%ds -> +%ds", level * def.Effect, (level + 1) * def.Effect)
+	elseif def.Key == "ProspectorsEye" then
+		return string.format("Crystals per crystal found %d -> %d", 1 + level, 2 + level)
+	elseif def.Key == "TitanDrill" then
+		if level == 0 then
+			return "Unlocks AUTO-DRILL: the Giant Drill bores while driving with no trigger held"
+		end
+		return string.format("Drill damage +%d%% -> +%d%% (it also bores on its own)", level * 12, (level + 1) * 12)
+	end
+	return def.Blurb
+end
+
+local skillsCacheKey = ""
+
+local function refreshSkillsUI(force)
+	local crystals = player:GetAttribute("Crystals") or 0
+	local parts = { tostring(crystals) }
+	local levels = {}
+	for _, def in ipairs(Shared.Skills) do
+		local level = player:GetAttribute("Skill" .. def.Key) or 0
+		levels[def.Key] = level
+		parts[#parts + 1] = def.Key .. "=" .. tostring(level)
+	end
+	local key = table.concat(parts, "|")
+	if not force and key == skillsCacheKey then
+		return
+	end
+	skillsCacheKey = key
+
+	skillsCrystalCount.Text = formatNumber(crystals) .. " CRYSTALS"
+	for _, def in ipairs(Shared.Skills) do
+		local row = skillRows[def.Key]
+		if row then
+			local level = levels[def.Key] or 0
+			local maxed = level >= Shared.SkillMaxLevel
+			local cost = maxed and nil or Shared.skillCost(def.Key, level + 1)
+			local affordable = cost ~= nil and crystals >= cost
+			row.nameLabel.Text = level > 0 and (def.Name .. " " .. Shared.roman(level)) or def.Name
+			row.levelLabel.Text = maxed and "MAX LEVEL" or string.format("LEVEL %d / %d", level, Shared.SkillMaxLevel)
+			row.costLabel.Text = maxed and "MAXED" or ("\226\151\134 " .. tostring(cost) .. " Crystals")
+			row.costLabel.TextColor3 = maxed and COLORS.green or (affordable and COLORS.gold or COLORS.red)
+			row.icon.BackgroundColor3 = maxed and COLORS.green
+				or (affordable and def.IconColor or def.IconColor:Lerp(COLORS.row, 0.55))
+			row.icon.BackgroundTransparency = maxed and 0 or (affordable and 0 or 0.45)
+			row.stroke.Color = selectedSkillKey == def.Key and COLORS.white or def.IconColor
+			row.stroke.Thickness = selectedSkillKey == def.Key and 2.2 or 1.5
+		end
+	end
+
+	if selectedSkillKey then
+		local def = Shared.skill(selectedSkillKey)
+		if def then
+			local level = levels[def.Key] or 0
+			local cost = Shared.skillCost(def.Key, level + 1)
+			if cost then
+				skillsDesc.Text = def.Blurb
+					.. "\n"
+					.. skillEffectText(def, level)
+					.. "\nCost: "
+					.. tostring(cost)
+					.. " Crystals"
+				skillsUpgradeButton.Active = true
+				skillsUpgradeButton.BackgroundColor3 = Color3.fromRGB(86, 240, 130)
+				skillsUpgradeButton.TextColor3 = COLORS.ink
+				skillsUpgradeButton.Text = crystals >= cost and "UPGRADE"
+					or ("NEED " .. tostring(cost - crystals) .. " MORE")
+			else
+				skillsDesc.Text = def.Blurb
+					.. "\n"
+					.. skillEffectText(def, level - 1)
+					.. "\nThis skill is fully upgraded (V)."
+				skillsUpgradeButton.Active = false
+				skillsUpgradeButton.BackgroundColor3 = COLORS.green
+				skillsUpgradeButton.TextColor3 = COLORS.ink
+				skillsUpgradeButton.Text = "MAXED"
+			end
+		end
+	else
+		skillsDesc.Text =
+			"Choose a skill on the tree to see what it does. Crystals are dug out of the mountain, fly to your wallet, and never reset."
+		skillsUpgradeButton.Active = false
+		skillsUpgradeButton.BackgroundColor3 = COLORS.row
+		skillsUpgradeButton.TextColor3 = COLORS.muted
+		skillsUpgradeButton.Text = "UPGRADE"
+	end
+end
+
+for key, row in pairs(skillRows) do
+	row.button.Activated:Connect(function()
+		selectedSkillKey = key
+		refreshSkillsUI(true)
+	end)
+end
+
+skillsCancelButton.Activated:Connect(function()
+	selectedSkillKey = nil
+	refreshSkillsUI(true)
+end)
+
+skillsUpgradeButton.Activated:Connect(function()
+	if selectedSkillKey then
+		SkillActionEvent:FireServer("upgrade", selectedSkillKey)
+	end
+end)
+
+local function openSkillsMenu()
+	local phase = ReplicatedStorage:GetAttribute("Phase") or "Lobby"
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local inLobby = (phase == "Lobby" or phase == "Results") and root ~= nil and root.Position.Z >= 150
+	if not inLobby then
+		showToast("The Crystal Skill Tree is in the lobby - spend Crystals there between runs!", "info")
+		return
+	end
+	skillsOverlay.Visible = true
+	modalOverlay.Visible = false
+	caseOverlay.Visible = false
+	pickMenuOverlay.Visible = false
+	passOverlay.Visible = false
+	SkillActionEvent:FireServer("sync")
+	refreshSkillsUI(true)
+	playSound(SOUND_HIT, 0.16, 1.2)
+end
+
+skillsButton.Activated:Connect(function()
+	if skillsOverlay.Visible then
+		skillsOverlay.Visible = false
+	else
+		openSkillsMenu()
+	end
+end)
+skillsCloseButton.Activated:Connect(function()
+	skillsOverlay.Visible = false
+end)
+OpenSkillMenuEvent.OnClientEvent:Connect(openSkillsMenu)
+
+-- ===========================================================================
 -- Responsive layout
 -- ===========================================================================
 
@@ -3259,6 +3882,7 @@ local function updateLayout()
 
 	local walletW = math.clamp(math.floor(vp.X * 0.335), 238, 300)
 	walletPanel.Size = UDim2.new(0, walletW, 0, 92)
+	crystalWallet.Size = UDim2.new(0, vp.X >= 760 and walletW or math.min(walletW, 180), 0, 42)
 
 	local progressW = math.clamp(math.floor(vp.X * 0.38), 240, 356)
 	progressPanel.Size = UDim2.new(0, progressW, 0, 72)
@@ -3300,6 +3924,7 @@ local function updateLayout()
 	caseCard.Size = UDim2.new(0, math.min(620, vp.X - 28), 0, math.min(560, vp.Y - 24))
 	pickMenuCard.Size = UDim2.new(0, math.min(640, vp.X - 28), 0, math.min(600, vp.Y - 24))
 	passCard.Size = UDim2.new(0, math.min(740, vp.X - 28), 0, math.min(640, vp.Y - 24))
+	skillsCard.Size = UDim2.new(0, math.min(760, vp.X - 28), 0, math.min(640, vp.Y - 24))
 	-- Below 760px the timer pill drops to y=94 in the center; keep the mini
 	-- pass card narrow enough to clear it on small phones.
 	local miniW = walletW
@@ -3579,6 +4204,51 @@ local function floatingText(position, text, color, textSize, riseHeight)
 	Debris:AddItem(anchor, 1.5)
 end
 
+-- Crystals found in the mountain fly from the spot they broke out of into the
+-- top-left crystals wallet: small blue gem frames tween from the world point's
+-- screen position into the wallet and vanish.
+local function flyCrystalsToWallet(worldPos, count)
+	if not layoutCamera then
+		return
+	end
+	local screenPos, onScreen = layoutCamera:WorldToScreenPoint(worldPos)
+	if not onScreen then
+		return
+	end
+	local goalX = crystalWallet.AbsolutePosition.X + 24
+	local goalY = crystalWallet.AbsolutePosition.Y + crystalWallet.AbsoluteSize.Y * 0.5
+	for i = 1, count do
+		task.spawn(function()
+			task.wait(i * 0.05)
+			local gem = new("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(
+					0,
+					screenPos.X + (math.random() - 0.5) * 46,
+					0,
+					screenPos.Y + (math.random() - 0.5) * 46
+				),
+				Size = UDim2.new(0, 15, 0, 15),
+				BackgroundColor3 = CRYSTAL_BLUE,
+				BorderSizePixel = 0,
+				Rotation = math.random(0, 45),
+				ZIndex = 70,
+			}, hud)
+			addCorner(gem, 3)
+			addStroke(gem, Color3.fromRGB(200, 235, 255), 1, 0.35)
+			local tween =
+				TweenService:Create(gem, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+					Position = UDim2.new(0, goalX, 0, goalY),
+					Rotation = 135,
+				})
+			tween:Play()
+			tween.Completed:Connect(function()
+				gem:Destroy()
+			end)
+		end)
+	end
+end
+
 local function handleFX(data)
 	if type(data) ~= "table" then
 		return
@@ -3672,6 +4342,23 @@ local function handleFX(data)
 			burst(data.Position, color, 28, 12, 24, 0.5, 0.45, 0.85)
 			shockwave(data.Position, color, 12, 0.45)
 		end
+	elseif kind == "CrystalBurst" then
+		-- Crystals pop out of the spot they were found and fly to the wallet.
+		local position = data.Position
+		if typeof(position) == "Vector3" then
+			burst(position, CRYSTAL_BLUE, 20, 10, 22, 0.5, 0.4, 0.8)
+			burst(position, CRYSTAL_LIGHT, 12, 8, 16, 0.4, 0.35, 0.7)
+			shockwave(position, CRYSTAL_BLUE, 12, 0.5)
+			floatingText(
+				position + Vector3.new(0, 2.5, 0),
+				"+" .. tostring(data.Amount or 1) .. " Crystal",
+				CRYSTAL_LIGHT,
+				20,
+				7
+			)
+			flyCrystalsToWallet(position, math.min(8, (data.Amount or 1) + 3))
+		end
+		playSound(SOUND_UPGRADE, 0.42, 1.25)
 	elseif kind == "Celebrate" then
 		local color = typeof(data.Color) == "Color3" and data.Color or COLORS.gold
 		local position = data.Position
@@ -3762,6 +4449,7 @@ helpButton.Activated:Connect(function()
 	modalOverlay.Visible = not modalOverlay.Visible
 	if modalOverlay.Visible then
 		passOverlay.Visible = false
+		skillsOverlay.Visible = false
 	end
 end)
 modalButton.Activated:Connect(function()
@@ -3829,6 +4517,7 @@ local lastStationKey = ""
 local hudCache = {
 	wallet = -1,
 	walletKind = "",
+	crystals = -1,
 	ore = -1,
 	capacity = -1,
 	pick = -1,
@@ -3891,7 +4580,8 @@ local function refreshTopHud()
 	local bagTier = player:GetAttribute("BagTier") or 1
 	local bootsTier = player:GetAttribute("BootsTier") or 1
 	local bagDef = Shared.Backpacks[bagTier] or Shared.Backpacks[1]
-	local capacity = bagDef.Capacity
+	local capacity = player:GetAttribute("BagCapacity") or bagDef.Capacity
+	local crystals = player:GetAttribute("Crystals") or 0
 
 	if hudCache.wallet ~= shown or hudCache.walletKind ~= kind then
 		hudCache.wallet = shown
@@ -3899,7 +4589,15 @@ local function refreshTopHud()
 		coinLabel.Text = "$" .. formatNumber(shown)
 		walletKindLabel.Text = kind
 		walletKindLabel.TextColor3 = showCoins and COLORS.green or COLORS.gold
+		walletAccent.BackgroundColor3 = showCoins and COLORS.green or COLORS.gold
+		cashIcon.Visible = not showCoins
+		coinsIcon.Visible = showCoins
 		pulseScale(coinScale, 1.14, 0.24)
+	end
+	if hudCache.crystals ~= crystals then
+		hudCache.crystals = crystals
+		crystalLabel.Text = formatNumber(crystals)
+		pulseScale(crystalScale, 1.15, 0.24)
 	end
 	if hudCache.ore ~= ore or hudCache.capacity ~= capacity then
 		hudCache.ore = ore
@@ -4196,7 +4894,11 @@ local function updateTargetPanel(block)
 		targetStroke.Color = panelColor
 		targetIcon.BackgroundColor3 = iconColor
 		targetName.Text = def.Name
-		targetMeta.Text = string.format("Sells for $%s", formatNumber(def.Value))
+		if oreKey == "Crystal" then
+			targetMeta.Text = "Worth 1 Crystal - flies straight to your wallet"
+		else
+			targetMeta.Text = string.format("Sells for $%s", formatNumber(def.Value))
+		end
 		targetHpLabel.Text = string.format("HP %d / %d", math.max(0, math.floor(hp + 0.5)), maxHp)
 		targetHpFill.BackgroundColor3 = panelColor
 		tweenBar(targetHpFill, "targetHp", UDim2.new(math.clamp(hp / maxHp, 0, 1), 0, 1, 0), 0.12)
@@ -4330,6 +5032,7 @@ CaseOpenEvent.OnClientEvent:Connect(function()
 	modalOverlay.Visible = false
 	pickMenuOverlay.Visible = false
 	passOverlay.Visible = false
+	skillsOverlay.Visible = false
 	caseOverlay.Visible = true
 	caseResultBanner.Visible = false
 	caseRollBusy = false
@@ -4486,6 +5189,7 @@ local function openPickaxeMenu()
 	modalOverlay.Visible = false
 	caseOverlay.Visible = false
 	passOverlay.Visible = false
+	skillsOverlay.Visible = false
 	refreshPickaxeMenu(true)
 end
 
@@ -4512,6 +5216,7 @@ RunResultsEvent.OnClientEvent:Connect(function(data)
 	caseOverlay.Visible = false
 	pickMenuOverlay.Visible = false
 	passOverlay.Visible = false
+	skillsOverlay.Visible = false
 	local cleared = data.Reason == "cleared"
 	resultsTitle.Text = cleared and "MOUNTAIN CLEARED!" or "RUN COMPLETE!"
 	resultsTitle.TextColor3 = cleared and COLORS.green or COLORS.gold
@@ -4594,6 +5299,9 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	if passOverlay.Visible then
 		refreshPassUI(false)
 	end
+	if skillsOverlay.Visible then
+		refreshSkillsUI(false)
+	end
 
 	mineCooldown = math.max(0, mineCooldown - deltaTime)
 
@@ -4601,6 +5309,9 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	local running = phase == "Running"
 	if pickMenuOverlay.Visible and not running and phase ~= "Lobby" and phase ~= "Results" then
 		pickMenuOverlay.Visible = false
+	end
+	if skillsOverlay.Visible and phase ~= "Lobby" and phase ~= "Results" then
+		skillsOverlay.Visible = false
 	end
 
 	local character = player.Character

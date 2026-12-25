@@ -236,6 +236,19 @@ Shared.Blocks = {
 		Nuggets = 2,
 		Shard = true,
 	},
+	Crystal = {
+		Name = "Crystal",
+		Value = 0, -- never sold: breaking one adds Crystals straight to the wallet
+		Hardness = 13,
+		Color = Color3.fromRGB(60, 74, 118),
+		Accent = Color3.fromRGB(96, 160, 255),
+		IconColor = Color3.fromRGB(96, 160, 255),
+		Material = Enum.Material.Slate,
+		AccentMaterial = Enum.Material.Neon,
+		Nuggets = 3,
+		Shard = true,
+		Glow = true,
+	},
 	Heart = {
 		Name = "Mountain Heart",
 		Value = 1500,
@@ -808,6 +821,124 @@ function Shared.bagValue(bag)
 		end
 	end
 	return total
+end
+
+-- ===========================================================================
+-- Crystal Skill Tree (v9)
+--
+-- Crystals are a rare currency found inside the mountain. They never enter the
+-- backpack - they fly straight to the top-left wallet - and they buy permanent
+-- skill upgrades at the Crystal Shrine in the lobby. Every skill goes I..V in
+-- roman numerals and every upgrade costs a different amount of crystals.
+-- ===========================================================================
+
+Shared.SkillMaxLevel = 5
+
+-- Costs are tuned around a normal (un-upgraded) run yielding roughly 3-5
+-- crystals, so a run buys about one or two early upgrades - not four.
+Shared.Skills = {
+	{
+		Key = "SwiftBoots",
+		Name = "Swift Boots",
+		IconColor = Color3.fromRGB(120, 235, 150),
+		Costs = { 3, 5, 9, 14, 20 },
+		Blurb = "Permanent walk speed.",
+		Effect = 2, -- +2 walk speed per level
+	},
+	{
+		Key = "MountainLegs",
+		Name = "Mountain Legs",
+		IconColor = Color3.fromRGB(150, 240, 255),
+		Costs = { 4, 7, 11, 16, 22 },
+		Blurb = "Permanent jump power.",
+		Effect = 6, -- +6 jump power per level
+	},
+	{
+		Key = "MinersRhythm",
+		Name = "Miner's Rhythm",
+		IconColor = Color3.fromRGB(255, 214, 92),
+		Costs = { 4, 8, 13, 19, 26 },
+		Blurb = "Pickaxe swing speed.",
+		Effect = 0.08, -- -8% swing cooldown per level
+	},
+	{
+		Key = "StrongArm",
+		Name = "Strong Arm",
+		IconColor = Color3.fromRGB(255, 150, 60),
+		Costs = { 5, 9, 14, 21, 30 },
+		Blurb = "Pickaxe damage.",
+		Effect = 0.12, -- +12% pickaxe damage per level
+	},
+	{
+		Key = "DeepPockets",
+		Name = "Deep Pockets",
+		IconColor = Color3.fromRGB(110, 130, 220),
+		Costs = { 3, 6, 10, 15, 22 },
+		Blurb = "Backpack capacity.",
+		Effect = 5, -- +5 ore slots per level
+	},
+	{
+		Key = "SmeltersFavor",
+		Name = "Smelter's Favor",
+		IconColor = Color3.fromRGB(255, 190, 80),
+		Costs = { 5, 10, 16, 24, 34 },
+		Blurb = "Selling ore pays more Coins.",
+		Effect = 0.08, -- +8% coins from sales per level
+	},
+	{
+		Key = "RigMechanic",
+		Name = "Rig Mechanic",
+		IconColor = Color3.fromRGB(204, 146, 255),
+		Costs = { 4, 8, 14, 20, 28 },
+		Blurb = "The Excavator and Giant Drill drive faster.",
+		Effect = 0.06, -- +6% rig drive speed per level
+	},
+	{
+		Key = "TimeKeeper",
+		Name = "Time Keeper",
+		IconColor = Color3.fromRGB(110, 225, 255),
+		Costs = { 6, 11, 18, 27, 38 },
+		Blurb = "Runs you start last longer.",
+		Effect = 30, -- +30 seconds per level
+	},
+	{
+		Key = "ProspectorsEye",
+		Name = "Prospector's Eye",
+		IconColor = Color3.fromRGB(96, 160, 255),
+		Costs = { 8, 15, 24, 35, 50 },
+		Blurb = "Every crystal you find pays more crystals.",
+		Effect = 1, -- +1 crystal per crystal block per level
+	},
+	{
+		Key = "TitanDrill",
+		Name = "Titan Drill",
+		IconColor = Color3.fromRGB(255, 150, 60),
+		Costs = { 6, 12, 18, 26, 36 },
+		Blurb = "The Giant Drill bores on its own (no trigger needed), then hits harder.",
+		Effect = 0.12, -- +12% drill damage per level beyond I
+	},
+}
+
+function Shared.skill(key)
+	for _, def in ipairs(Shared.Skills) do
+		if def.Key == key then
+			return def
+		end
+	end
+	return nil
+end
+
+function Shared.skillCost(key, nextLevel)
+	local def = Shared.skill(key)
+	if not def or type(nextLevel) ~= "number" or nextLevel < 1 or nextLevel > Shared.SkillMaxLevel then
+		return nil
+	end
+	return def.Costs[nextLevel]
+end
+
+function Shared.roman(value)
+	local ROMAN = { "I", "II", "III", "IV", "V" }
+	return ROMAN[value] or tostring(value)
 end
 
 return Shared

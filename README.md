@@ -4,11 +4,11 @@ A complete, self-contained Roblox mining game: **meet in the lobby, roll the Mys
 
 On top of every run you earn **Pass XP** for a 24-tier **Miner Pass**, claim a **daily login reward** that builds a 7-day streak, and complete **three daily contracts** for bonus Cash and Pass XP - tuned so the main progression takes about 30-60 minutes and maxing everything spans a couple of days.
 
-Since v7 you can hop into the **drivable Excavator** parked in its bay beside camp and push its bucket into the mountain; and since v8 a **Giant Drill truck** is parked right next to it - drive it at the rock while **holding left click** and a huge chunk of stone breaks in the direction you're driving.
+Since v7 you can hop into the **drivable Excavator** parked in its bay beside camp and push its bucket into the mountain; since v8 a **Giant Drill truck** is parked right next to it - drive it at the rock while **holding left click** and a huge chunk of stone breaks in the direction you're driving; and since v9 rare blue **Crystals** hide inside the mountain, fly to your wallet when found, and buy permanent upgrades on the **Crystal Skill Tree** in the lobby.
 
 Zero external assets. Every block, tree, cloud, building, lobby crate, pickaxe, particle and pixel of HUD is built from Luau code at run time.
 
-![status](https://img.shields.io/badge/status-playable%20v8-ffbe50)
+![status](https://img.shields.io/badge/status-playable%20v9-ffbe50)
 ![engine](https://img.shields.io/badge/engine-Roblox-6ee1ff)
 ![players](https://img.shields.io/badge/players-1%2B%20co--op-78eb96)
 
@@ -78,6 +78,7 @@ Players joining during Starting or Running are teleported straight to the arena 
 | **Use a mountain station** | Press **E** at the station prompt | Tap the on-screen prompt | Press **X** at the prompt |
 | **Open Pickaxe Workshop** | **PICKAXES** button (top-right) or the Workshop prompt in the lobby | Tap **PICKAXES** or the Workshop prompt | Workshop prompt in the lobby |
 | **Open Miner Pass** | **MINER PASS** button (top-right) or the **Pass Mini** bar under the wallet | Tap **MINER PASS** or the Pass Mini bar | Mini bar / MINER PASS button |
+| **Open Skill Tree** | **SKILLS** button (top-right) or the **Crystal Shrine** prompt at `(-6, 1, 197)` in the lobby | Tap **SKILLS** or the Shrine prompt | Shrine prompt |
 | **Drive the Excavator** | Go to the **EXCAVATOR BAY** beside camp (right of the spawn pad), press **E** at the cab. **W/S** drive forward/reverse, **A/D** steer. Push the bucket into the mountain to dig. **E** or **EXIT EXCAVATOR** hops out | Tap the **Drive** prompt, use the on-screen vehicle thumbstick to drive, tap **EXIT EXCAVATOR** to hop out | Press **X** at the prompt, left stick drives, **B** or **EXIT EXCAVATOR** hops out |
 | **Drive the Giant Drill** | Go to the **GIANT DRILL** bay next to the Excavator, press **E** at the cab. **W/S** drive, **A/D** steer, and **HOLD LEFT CLICK** while facing/driving into the rock to make the drill bore a huge chunk. **E** or **EXIT DRILL** hops out | Tap **Drive**, use the vehicle thumbstick, **HOLD the MINE button** to drill, tap **EXIT DRILL** to hop out | Press **X** at the prompt, left stick drives, **HOLD X / R2** to drill, **B** hops out |
 | **Roll Mystery Case** | Step into the glowing circle on the right side of the lobby | Same | Same |
@@ -268,6 +269,41 @@ Tuning lives in `Shared.DrillRig` (speeds, turn rate, drill damage / cooldown / 
 
 ---
 
+## Crystals & the Crystal Skill Tree (v9)
+
+### Crystals - a rare third currency
+
+Blue glowing **Crystals** form inside the mountain (never on the surface). Unlike regular ores they **never enter the backpack**: the moment a crystal block breaks, the crystals **fly from that spot into the top-left wallet** with a pop-and-fly animation.
+
+- The **wallet** sits right below the Cash/Coins wallet. The top wallet keeps its icons now: a **vibrant green money ($) icon** for lobby Cash, **two gold coins stacked** for mountain Coins - and there is still **no Coins wallet in the lobby** (Coins reset every mountain). The crystals wallet has a **blue sharp-crystal diamond icon**, shows the count, and never resets.
+- **Rarity:** crystal odds grow with depth and height inside the rock. A normal un-upgraded run of digging finds roughly **3-5 crystals**, so a run buys about **1-2 early upgrades** - not hours of grinding, and not four upgrades in one go. Veins spread them into little pockets, and the block glows blue so you can spot it.
+- Each crystal block pays **1 crystal** (more with Prospector's Eye). Breaking one also gives the usual +2 Pass XP and contract progress.
+
+### The Skill Tree - permanent upgrades
+
+Open it with the **SKILLS** button (top-right) or the **Crystal Shrine** at `(-6, 1, 197)` in the lobby - a stone pedestal with a glowing crystal cluster. The tree looks like classic RPG skill trees (Skyrim's constellations, Path of Exile's nodes, Arkham Knight's diamond tiles) re-drawn in the game's own style: a **golden spine with diamond skill nodes branching left and right**.
+
+- **Press a node** to select it: a description of what it does appears in a bar at the **bottom middle** with a red **CANCEL** button and a vibrant green **UPGRADE** button. Press UPGRADE to spend the crystals.
+- Every skill upgrades through **roman numerals I, II, III, IV, V**, and **every upgrade costs a different amount of crystals** (from 3 for the cheapest level I up to 50 for Prospector's Eye V). All 10 skills cost 809 crystals in total.
+- The ten skills:
+
+| Skill | What each level does |
+|---|---:|
+| **Swift Boots** I-V | +2 permanent walk speed |
+| **Mountain Legs** I-V | +6 permanent jump power |
+| **Miner's Rhythm** I-V | -8% pickaxe swing cooldown |
+| **Strong Arm** I-V | +12% pickaxe damage |
+| **Deep Pockets** I-V | +5 backpack ore slots |
+| **Smelter's Favor** I-V | +8% Coins from selling ore |
+| **Rig Mechanic** I-V | +6% Excavator & Drill drive speed |
+| **Time Keeper** I-V | +30s on runs you start |
+| **Prospector's Eye** I-V | +1 crystal per crystal found |
+| **Titan Drill** I-V | I = the Giant Drill **bores on its own with no trigger held**; each level beyond also +12% drill damage |
+
+- Skills are saved with your profile, take effect instantly (boots speed and the pickaxe's swing/damage update right away), and stack on top of everything else - the Boots Stand tiers, pickaxe grades, Lucky Charms and Time Boosts.
+
+---
+
 ## Blocks, ores and height/depth hardness
 
 Ore odds get richer the higher you go and the deeper inside the mountain a block sits, and ores have a small chance to spread into neighbouring stone to form little veins. Every mountain is **about 13,000 blocks** and has exactly one Mountain Heart.
@@ -306,6 +342,7 @@ Generated Stone runs from **4 HP** on the low outer foot up to **23 HP** deep in
 | Gold Ore | 22 | 8 | Deeper, higher and nearer the centre of the mountain |
 | Amethyst | 45 | 11 | Deep, high or central blocks; grows as neon crystal shards |
 | Diamond | 90 | 15 | Rare - deepest, highest, most central rock; neon crystal shards |
+| Crystal | wallet-only | 13 | Blue glowing crystals inside the mountain - fly to the wallet, never the backpack |
 | Mountain Heart | 1,500 | 45 (60 at its core spot) | One per mountain, at the exact centre on layer 17 |
 
 ### Hits = ceil(HP / pickaxe damage)
@@ -485,6 +522,7 @@ Progress is saved with Roblox **DataStoreService** (`MineAMountain_v1`):
 - Backpack tier and Boots tier
 - Summits claimed and lifetime stats (ores mined, blocks mined, trips)
 - Owned Lucky Charms and Time Boosts
+- **Crystals** (the permanent skill currency) and every **skill level**
 - **Miner Pass** progress: total Pass XP, which of the 24 tiers are claimed
 - **Daily reward** state: last claimed UTC day and streak
 - **Daily contracts** state: the UTC day, progress per contract and which ones are claimed
@@ -541,6 +579,8 @@ Most tuning lives in [`src/ReplicatedStorage/Shared.luau`](src/ReplicatedStorage
 - `Pass`, `PassRewards`, `Daily`, `Contracts`: Miner Pass tier XP, 24 tier rewards, 7-day login cycle and daily contract pool
 - `Excavator`: drivable camp Excavator - parking spot, forward/reverse speed, turn speed, dig damage/cooldown/max blocks, bucket bite zone, body footprint, arena limits
 - `DrillRig`: drivable Giant Drill truck - the same knobs plus `Layers` (how many block layers the bore clears) and the half-manual drill damage/cooldown/max-chunk numbers
+- `Skills`: the ten crystal skills - costs per level (all different), effects, icons; `skill`, `skillCost`, `roman` helpers
+- `Blocks.Crystal`: the wallet-only crystal block (value 0, blue glow)
 
 Mountain shape and ore odds live in `generateMountain` / `rollOre` in `Main.server.luau`. Both drivable rigs are built by `buildExcavator` / `buildDrillRig` and driven by the shared `updateRig` in the same file.
 
@@ -562,7 +602,8 @@ No gameplay numbers changed in v5 - this pass was lighting, atmosphere, models, 
 Roblox Studio was not opened while building these updates, so verification used local tools plus offline tests running the real game code:
 
 - **v7/v8 drivable rig logic tests (51 checks, all passing):** the real `rigBlocked`, `rigBite`, `updateRig`, `updateExcavator` and `updateDrillRig` functions are extracted verbatim from `Main.server.luau` and run against minimal `Vector3` / `CFrame` stand-ins and a stub block grid. Excavator coverage: 17 studs/s forward, 11 reverse, 70 degrees/s left/right tank turns, deadzone, arena clamping at x = 94 and z = 110, chewing a 4-column wall while digging exactly the 3-wide x 2-tall lane (24 blocks), side columns and layer-2 roof untouched, the 60-HP Heart surviving one bite (Hit FX) then breaking, a full backpack stopping the rig with a warning, stopping at the Boots Stand, throttle ignored during the countdown, the `DrivingExcavator` attribute / prompt Drive-Exit flips, kick-out outside Running and re-seating. Giant Drill coverage: 16 studs/s forward / 10 reverse / 80 degrees/s turns, **driving into the rock with NO trigger breaks nothing (half manual)**, holding the trigger bores a 3-wide x 3-tall lane (36 blocks) through the wall with side columns and layer-3 roof untouched, a bite is capped at exactly 18 blocks, 90 damage pops the 60-HP Heart in one bite, a stale trigger older than 1.5s no longer bores while a fresh hold resumes, the `DrivingDrill` attribute / prompt flips, kick-out outside Running, and a full backpack stops the held drill with a warning.
-- **v7/v8 static checks:** `luau-compile` exit 0 for all three scripts; `stylua --check` clean; every `Enum.*`, `Instance.new` class, `GetService` and the VehicleSeat / Model.PivotTo / RunService.Heartbeat / KeyCode.ButtonB symbols checked against the Roblox API dump; `python build/build_rbxlx.py` verified the embedded scripts byte-identical; `rojo build` exit 0.
+- **v9 crystal skill logic (9 extra checks, 60 total, all passing):** the same extracted harness now also loads the real `Shared.Skills` table and `skillLevel` helper. It verifies the roman numerals I-V, 10 skills with five distinct costs each (and skills do not all share one price), per-level cost lookups and unknown-key rejection, **Rig Mechanic V driving the Excavator 30% faster (17 -> 22.1 studs/s) and the Drill 30% faster (16 -> 20.8 studs/s)**, **Titan Drill I auto-boring a 4-column wall with NO trigger held**, Titan Drill II raising damage from 90 to 100.8 so a 95-HP block breaks in one bite (it survives at 90), and the crystal block definition.
+- **v7-v9 static checks:** `luau-compile` exit 0 for all three scripts; `stylua --check` clean; every `Enum.*`, `Instance.new` class, `GetService` and the VehicleSeat / Model.PivotTo / RunService.Heartbeat / KeyCode.ButtonB / Camera.WorldToScreenPoint / Part.Shape symbols checked against the Roblox API dump; `python build/build_rbxlx.py` verified the embedded scripts byte-identical; `rojo build` exit 0.
 - **v6 and earlier:** the offline Roblox mock suites (735 desktop + 79 mobile = **814 checks**) were not re-run for v7/v8 (their temp workspace was cleared between days); the v7/v8 changes do not touch the Miner Pass, daily, contract, shop, case, Forge or RunResults code paths.
 
 - **Luau compiler:** all three scripts compile with `luau-compile` (exit 0).
@@ -598,14 +639,14 @@ Roblox Studio was not opened while building these updates, so verification used 
 
 ## Status & next steps
 
-**Status:** playable v8 (2026-12-25). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools, height/depth hardness, 4-hit Wooden Stone, smelting smoke, full visual/HUD/FX pass, the retention layer (24-tier Miner Pass, 7-day daily streak, three daily contracts, tier-up banners and confetti), the drivable tracked Excavator in the camp bay, and the half-manual Giant Drill truck that bores 3-wide x 3-tall tunnels while you hold the trigger are complete; not yet published to Roblox or visually playtested in Studio.
+**Status:** playable v9 (2026-12-25). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools, height/depth hardness, 4-hit Wooden Stone, smelting smoke, full visual/HUD/FX pass, the retention layer (24-tier Miner Pass, 7-day daily streak, three daily contracts, tier-up banners and confetti), the drivable tracked Excavator, the half-manual Giant Drill truck, and the crystal currency with the 10-skill Crystal Skill Tree (I-V roman levels, different costs, cancel/upgrade confirm bar) are complete; not yet published to Roblox or visually playtested in Studio.
 
 **Suggested next steps:**
 1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5, and test the full loop: mine with Wooden, sell for Coins, buy temporary Stone at the Forge, see Results bank leftover Coins as Cash, then upgrade Wooden/Stone at the lobby Workshop and replay.
-2. Take both **drivable rigs** for a spin: after a run starts, walk right from the spawn pad to the EXCAVATOR BAY and the GIANT DRILL bay. Press E at a cab, drive with W/S and A/D, push the Excavator bucket into the rock, then try the Giant Drill - drive at the rock WITHOUT clicking (nothing should break), then HOLD left click and watch the huge bore open. Check the seat carries you, the phone thumbstick drives, and E / EXIT / B hops you out cleanly.
-3. Test the endgame tools in Studio: give yourself enough Cash over a few runs (or temporarily lower `PowerTools.Excavator.Cost` / `Drill.Cost` in `Shared.luau`), buy them in the Workshop, switch tools from the hotbar, dig a 3x3 patch with the Excavator and one-shot the Heart with the Drill.
-4. Check the retention overlay in Studio on desktop and phone: open **MINER PASS**, claim Day 1, dig a few blocks to hit 30 XP and confirm the tier-up banner + confetti, then claim Tier 1 with **CLAIM** and **CLAIM ALL READY**.
-5. Check the pacing: first run income vs Workshop costs ($60/$180 Wooden, $150/$400 Stone, ...) and Power Tool prices ($20,000 / $25,000); adjust `ReinforceCost`, `MilitaryCost`, `PowerTools`, `PassRewards`, `Daily`, `Contracts`, `Excavator` or `DrillRig` in `Shared.luau`.
-6. Watch performance on first spawn, after Results regenerates the ~22,000-part mountain, and while the Miner Pass overlay is scrolling 24 rows; lower `GridRadius` (18 -> 16) or `PeakHeight` (32 -> 28) if phones struggle.
+2. Hunt a few **Crystals**: dig below the mountain surface and watch the blue blocks fly to the wallet top-left; check the wallet icons (green $ for Cash in the lobby, two stacked gold coins for Coins in a run) and that there is no Coins wallet in the lobby.
+3. Open the **Crystal Skill Tree** (SKILLS button or the shrine at (-6, 1, 197)): press a node, check the bottom-middle description with the red CANCEL and green UPGRADE, buy Swift Boots I and feel the speed; then try Titan Drill I and confirm the drill bores without holding the trigger.
+4. Take both **drivable rigs** for a spin: drive the Excavator bucket into the rock, and the Giant Drill with and without the trigger.
+5. Check the pacing: crystal income per run (aim ~3-5) vs `Skills` costs in `Shared.luau`, and the retention overlay + pass pacing; adjust `Skills`, `Blocks.Crystal` odds in `rollOre`, or `Excavator` / `DrillRig` if needed.
+6. Watch performance on first spawn, after Results regenerates the ~22,000-part mountain, while scrolling the Miner Pass and while the skill tree is open; lower `GridRadius` (18 -> 16) or `PeakHeight` (32 -> 28) if phones struggle.
 7. Publish the place to Roblox and record the live URL here.
 8. Future ideas: more reward types, cosmetic pickaxe skins, power tool upgrades/tiers, case-opening multi-roll, cave biome inside the mountain.

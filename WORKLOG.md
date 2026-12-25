@@ -357,3 +357,38 @@
 2. Check both bays side by side at camp (40 and 60, z 88) for spacing with the Boots Stand path and the new tree/bush spots.
 3. Feel the numbers in-engine and tune `Shared.DrillRig` (damage, cooldown, chunk cap, layers) if the bore feels too strong or too weak.
 4. Publish the place to Roblox and record the live link.
+
+## 2026-12-25 (v9) - Crystals + Crystal Skill Tree: rare wallet currency buys 10 permanent upgrades in the lobby
+
+**Asked:** a "very very big update": a skill tree in the lobby with permanent upgrades bought with crystals found in the mountain (not in the backpack - a wallet top-left with a blue sharp-crystal icon), skills with roman I-V levels like Swift Boots I..V, a drill upgrade that makes the drill forever drill without holding the button, pickaxe swing speed, lots more upgrades, a cancel/upgrade confirm bar (red CANCEL, vibrant green UPGRADE) at the bottom middle, skill-tree visuals inspired by popular games (searched Skyrim / Path of Exile / Arkham Knight skill tree designs) without copying them, a "more crystals" upgrade with a fancy name, crystals rare but not grindy (about 1-2 upgrades per run), all upgrade costs different, Cash + Coins wallets on top of the crystals wallet with a vibrant money icon and two stacked gold coins, crystals flying from the find spot to the wallet, and no Coins wallet in the lobby.
+
+**Built (v9):**
+
+- `Shared.luau`:
+  - `Blocks.Crystal`: a blue glowing crystal block (Hardness 13, neon shards, PointLight). Value 0 - it never enters the backpack or the sell economy.
+  - `Shared.Skills`: 10 skills x 5 levels with per-skill per-level costs (all different: 3..50 crystals; the full tree is 809). Skills: Swift Boots (+2 walk speed), Mountain Legs (+6 jump), Miner's Rhythm (-8% pickaxe swing cooldown), Strong Arm (+12% pickaxe damage), Deep Pockets (+5 bag slots), Smelter's Favor (+8% sale value), Rig Mechanic (+6% rig drive speed), Time Keeper (+30s runs you start), Prospector's Eye (the fancy "more crystals" upgrade, +1 crystal per crystal), Titan Drill (I = auto-bore with no trigger, then +12% drill damage). Helpers `skill`, `skillCost`, `roman` (I..V).
+- `Main.server.luau`:
+  - Crystal ore: `rollOre` rolls Crystal only below the surface, richer with depth/height (tuned to ~3-5 crystals per normal un-upgraded run); crystals spread into veins via `ORE_SPREAD`.
+  - `breakBlock` special-cases Crystal: adds 1 (+Prospector's Eye) to `profile.Crystals`, fires a `CrystalBurst` FX, and skips the bag entirely (Pass XP and contracts still count).
+  - Profile saves `crystals` + `skills` (clamped per skill); leaderstats gains a Crystals stat; attributes: `Crystals`, `BagCapacity` and `Skill<Key>` per skill.
+  - Skill effects wired through the game: `bagCapacity` (+5/level), `orePayout` (+8%/level), `applyBoots` (speed + jump), `applySkillToPickaxe` (swing/damage tool attributes refreshed on give/upgrade), `onMine` (same multipliers server-side), `updateRig` (Rig Mechanic speed scale; Titan Drill auto-bores when its level is 1+ and scales drill damage), `startRun` (Time Keeper seconds folded into the run timer).
+  - New remotes `SkillAction` (sync / upgrade with validation: lobby only, known key, not maxed, enough crystals) and `OpenSkillMenu`; the upgrade celebrates with the skill's icon colour, saves, and applies boots + pickaxe immediately.
+  - `buildSkillShrine(lobby)`: a stone pedestal with a glowing blue crystal cluster (wedges + PointLight) at (-6, 1, 197) off the lobby path, a "CRYSTAL SKILL TREE" billboard and an "Open Skill Tree" prompt.
+- `Client.client.luau`:
+  - Wallets: the top wallet gains icons - a vibrant green banknote "$" for lobby Cash, two gold coins stacked for mountain Coins (only the matching one shows; there is still no Coins wallet in the lobby). A new CRYSTALS wallet sits right below (blue sharp-crystal diamond icon + count), pulsing on change; the Pass Mini bar moves down to make room.
+  - CrystalBurst FX: a blue burst + shockwave at the find spot, a "+N Crystal" float, and 4-8 small blue gem frames that tween from the spot's screen position into the crystals wallet and vanish (WorldToScreenPoint -> tween -> destroy).
+  - SKILLS button in the top-right row (row re-balanced so four buttons fit and clear the narrow timer pill); the Crystal Skill Tree overlay: golden spine with 10 diamond nodes alternating sides with connector arms, each node showing icon / "Swift Boots II" / LEVEL n / 5 / cost (gold = affordable, red = short, green = MAXED); pressing a node fills the bottom-middle description bar with the current -> next effect, a red CANCEL and a vibrant green UPGRADE (which shows "NEED N MORE" when short). Overlay coordinates with Help/Pass/Case/Workshop/Results; target panel says "Worth 1 Crystal - flies straight to your wallet" for crystal blocks; help card gains a CRYSTALS & SKILLS row.
+- Tests (temp workspace, not committed): the extracted-rig harness now also loads the real `Shared.Skills` + `skillLevel` - **60 checks passing** (51 rig regression + 9 new: roman numerals, distinct costs, Rig Mechanic V = 30% faster rigs, Titan Drill I auto-bore with no trigger, Titan Drill II damage 90 -> 100.8 one-biting a 95-HP block, crystal block def).
+- Docs + place: README v9 (controls row, Crystals & Skill Tree section, base HP table, saving, balancing, verification, status), regenerated `MineAMountain.rbxlx` (416 KB) verified with the build script and `rojo build`.
+
+**Verified:** `stylua --check` clean, `luau-compile` exit 0 for Shared/server/client, API dump check clean (incl. Camera.WorldToScreenPoint, Part.Shape, UIGradient), `build_rbxlx.py` verified, `rojo build` exit 0, **60/60 extracted logic checks**. The v6 offline mock suites (814 checks) were still not re-run (temp workspace gone); v7-v9 do not touch the Miner Pass / daily / contract / case / Forge / RunResults code. Real Roblox Studio still not opened: wallet icon looks, the fly-to-wallet animation path, the skill tree node layout, and the in-engine skill effects remain unverified.
+
+**Published:** https://github.com/go2devink-web/mine-a-mountain (v9 push to `main`).
+
+**Next:**
+
+1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5: find a crystal below the surface (blue glow), watch it fly to the wallet, then open the Crystal Skill Tree at the shrine (-6, 1, 197) or the SKILLS button and buy Swift Boots I - check the red CANCEL / green UPGRADE bar and the speed change.
+2. Check the wallets on desktop and phone: green $ icon in the lobby, two stacked gold coins during a run, no Coins wallet in the lobby, and the crystals wallet below them.
+3. Buy Titan Drill I and confirm the Giant Drill bores while driving with no trigger held; compare drill damage at II+.
+4. Time crystal income per run (target ~3-5) against `Shared.Skills` costs and adjust `rollOre`'s pCrystal if it feels too rare or too common.
+5. Publish the place to Roblox and record the live link.
