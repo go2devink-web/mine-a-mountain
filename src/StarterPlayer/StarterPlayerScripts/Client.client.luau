@@ -83,6 +83,8 @@ local TOAST_STYLES = {
 	new = { color = COLORS.cyan },
 	daily = { color = COLORS.gold },
 	pass = { color = COLORS.purple },
+	relic = { color = COLORS.amber },
+	tool = { color = COLORS.green },
 }
 
 local BANNER_STYLES = {
@@ -95,6 +97,8 @@ local BANNER_STYLES = {
 	new = { color = COLORS.cyan, pitch = 1.2 },
 	pass = { color = COLORS.purple, pitch = 1.12 },
 	daily = { color = COLORS.gold, pitch = 1.06 },
+	relic = { color = COLORS.amber, pitch = 0.86 },
+	tool = { color = COLORS.green, pitch = 1.14 },
 }
 
 local function new(className, props, parent)
@@ -750,7 +754,7 @@ addTextConstraint(pickMenuButton, 10, 7)
 local skillsButton = new("TextButton", {
 	Name = "SkillsButton",
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -230, 0, 94),
+	Position = UDim2.new(1, -222, 0, 94),
 	Size = UDim2.new(0, 54, 0, 38),
 	BackgroundColor3 = COLORS.panel,
 	BackgroundTransparency = 0.08,
@@ -790,7 +794,7 @@ do
 	local minerPassButton = new("TextButton", {
 		Name = "MinerPassButton",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -168, 0, 94),
+		Position = UDim2.new(1, -118, 0, 94),
 		Size = UDim2.new(0, 96, 0, 38),
 		BackgroundColor3 = COLORS.panel,
 		BackgroundTransparency = 0.08,
@@ -1459,6 +1463,8 @@ local helpDotColors = {
 	Color3.fromRGB(110, 225, 255),
 	Color3.fromRGB(255, 112, 164),
 	Color3.fromRGB(255, 150, 60),
+	Color3.fromRGB(255, 146, 86),
+	Color3.fromRGB(150, 222, 255),
 	Color3.fromRGB(96, 160, 255),
 }
 
@@ -1527,7 +1533,7 @@ addHelpRow(
 	3
 )
 addHelpRow(
-	'<font color="#FFBE50"><b>UPGRADE</b></font>  With Coins in the mountain: Forge temporary tiers (Wooden to Diamond, resets after each run), Backpack Tent and Boots. With Cash in the lobby: Pickaxe Workshop permanently makes any tier Reinforced, then Military Grade - and sells endgame Power Tools (Excavator digs a 3x3 patch, Drill one-hits the Heart). Switch tools from the hotbar. Higher and deeper stone is tougher.',
+	'<font color="#FFBE50"><b>UPGRADE</b></font>  With Coins in the mountain: Forge temporary tiers (Wooden to Diamond, resets after each run), Backpack Tent and Boots. With Cash in the lobby: Pickaxe Workshop permanently makes any tier Reinforced, then Military Grade, and sells the Excavator (3x3 dig) and Drill (one-hits the Heart). Break new mountains\' Hearts to earn the Quake Hammer (5x5 dig) and Frost Laser (160-damage beam). Switch tools from the hotbar. Higher and deeper blocks are tougher, and later mountains are tougher still.',
 	4
 )
 addHelpRow(
@@ -1535,7 +1541,7 @@ addHelpRow(
 	5
 )
 addHelpRow(
-	'<font color="#FF70A4"><b>SUMMIT &amp; HEART</b></font>  Summit flag +150 Coins. Mountain Heart worth 1,500 Coins - banked as Cash when the run ends.',
+	'<font color="#FF70A4"><b>SUMMIT &amp; HEART</b></font>  Every summit flag pays Coins: +150 on Verdant Peak up to +600 on Emberforge. Each Mountain Heart is worth more too (1,500 up to 4,125 Coins) and is banked as Cash when the run ends.',
 	6
 )
 addHelpRow(
@@ -1543,8 +1549,16 @@ addHelpRow(
 	7
 )
 addHelpRow(
-	'<font color="#60A0FF"><b>CRYSTALS &amp; SKILLS</b></font>  Rare blue Crystals hide inside the mountain - they fly to the wallet top-left instead of the backpack. Spend them at the Crystal Shrine (or the SKILLS button) in the lobby on permanent skill-tree upgrades like Swift Boots I-V, swing speed, auto-drill and more.',
+	'<font color="#FF9256"><b>MOUNTAINS</b></font>  Four mountains grow taller, bigger and richer: Verdant Peak, Crimson Mesa, Frostspire and Emberforge. To unlock the next one, reach the current summit AND break its Mountain Heart (the glowing centre block deep in the mountain). Pick your mountain at the four Mountain Stones in the lobby - your whole server digs the one selected.',
 	8
+)
+addHelpRow(
+	'<font color="#96DEFF"><b>RELICS &amp; REWARDS</b></font>  Each new mountain hides new ores (Copper, Silver, Obsidian) and one unique buried Relic - Sunstone, Aurora Shard or Ember Sigil - worth Coins and Crystals straight to your wallet. Its Mountain Heart also awards permanent gear: Quake Hammer, Frost Laser, and the Ember Core (+12% Coins forever).',
+	9
+)
+addHelpRow(
+	'<font color="#60A0FF"><b>CRYSTALS &amp; SKILLS</b></font>  Rare blue Crystals hide inside the mountain - they fly to the wallet top-left instead of the backpack. Spend them at the Crystal Shrine (or the SKILLS button) in the lobby on permanent skill-tree upgrades like Swift Boots I-V, swing speed, auto-drill and more. They work on every mountain.',
+	10
 )
 
 local modalFootnote = new("TextLabel", {
@@ -1556,7 +1570,7 @@ local modalFootnote = new("TextLabel", {
 	TextSize = 12,
 	TextColor3 = COLORS.muted,
 	TextWrapped = true,
-	Text = "Coins earned in the mountain become Cash in the lobby at Results. Spend Coins on temporary tiers and camp upgrades, or bank them for permanent Reinforced & Military Grade pickaxes and the Excavator or Drill. Case rolls cost $150 Cash.",
+	Text = "Coins earned in the mountain become Cash in the lobby at Results. Spend Coins on temporary tiers and camp upgrades, or bank them for permanent grades, the Excavator or Drill. Later mountains hide Relics and award the Quake Hammer, Frost Laser and Ember Core. Case rolls cost $150 Cash.",
 	ZIndex = 42,
 }, modalCard)
 
@@ -2183,7 +2197,7 @@ local pickMenuSubtitle = new("TextLabel", {
 	TextScaled = true,
 	TextColor3 = COLORS.muted,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	Text = "Permanent grades and endgame Power Tools with lobby Cash. Temporary Wooden-to-Diamond tiers are bought with Coins at the mountain Forge each run.",
+	Text = "Permanent grades, Power Tools and earned gear from lobby Cash. Temporary Wooden-to-Diamond tiers are bought with Coins at the mountain Forge each run.",
 	ZIndex = 44,
 }, pickMenuCard)
 addTextConstraint(pickMenuSubtitle, 12, 8)
@@ -2421,6 +2435,111 @@ for orderIndex, key in ipairs(Shared.PowerToolOrder) do
 		end
 	end)
 	powerToolRows[key] = rowRef
+end
+
+-- v11 passive equipment earned from later mountains' Mountain Hearts. Not a
+-- hotbar tool: once owned it quietly boosts every run forever.
+local equipmentRows = {}
+for orderIndex, key in ipairs(Shared.EquipmentOrder) do
+	local def = Shared.Equipment[key]
+	local card = new("Frame", {
+		Name = "EquipmentRow" .. key,
+		Size = UDim2.new(1, -8, 0, 102),
+		BackgroundColor3 = COLORS.row,
+		BackgroundTransparency = 0.35,
+		BorderSizePixel = 0,
+		LayoutOrder = 200 + orderIndex,
+		ZIndex = 45,
+		ClipsDescendants = true,
+	}, pickMenuBody)
+	addCorner(card, 12)
+	local accent = new("Frame", {
+		Name = "Accent",
+		Position = UDim2.new(0, 0, 0, 0),
+		Size = UDim2.new(0, 6, 1, 0),
+		BackgroundColor3 = def.Color,
+		BorderSizePixel = 0,
+		ZIndex = 46,
+	}, card)
+	local nameLabel = new("TextLabel", {
+		Name = "Name",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 16, 0, 6),
+		Size = UDim2.new(1, -190, 0, 20),
+		Font = Enum.Font.GothamBold,
+		TextSize = 15,
+		TextScaled = true,
+		TextColor3 = COLORS.white,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = def.Name,
+		ZIndex = 46,
+	}, card)
+	addTextConstraint(nameLabel, 15, 11)
+	local badgeLabel = new("TextLabel", {
+		Name = "Badge",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 8),
+		Size = UDim2.new(0, 156, 0, 16),
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		TextColor3 = COLORS.gold,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Text = "EQUIPMENT",
+		ZIndex = 46,
+	}, card)
+	local statsLabel = new("TextLabel", {
+		Name = "Stats",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 16, 0, 27),
+		Size = UDim2.new(1, -28, 0, 15),
+		Font = Enum.Font.Gotham,
+		TextSize = 12,
+		TextColor3 = COLORS.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = string.format("Passive: +%d%% Coins on every run, forever", math.floor(def.CoinBonus * 100 + 0.5)),
+		ZIndex = 46,
+	}, card)
+	local previewLabel = new("TextLabel", {
+		Name = "Preview",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 16, 0, 43),
+		Size = UDim2.new(1, -28, 0, 14),
+		Font = Enum.Font.Gotham,
+		TextSize = 11,
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Text = def.Blurb,
+		ZIndex = 46,
+	}, card)
+	local actionButton = new("TextButton", {
+		Name = "Action",
+		Position = UDim2.new(0, 16, 0, 64),
+		Size = UDim2.new(1, -32, 0, 30),
+		BackgroundColor3 = COLORS.row,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Font = Enum.Font.GothamBlack,
+		TextSize = 13,
+		TextScaled = true,
+		TextColor3 = COLORS.muted,
+		Text = "LOCKED",
+		ZIndex = 46,
+	}, card)
+	addCorner(actionButton, 9)
+	addTextConstraint(actionButton, 13, 9)
+
+	equipmentRows[key] = {
+		card = card,
+		accent = accent,
+		nameLabel = nameLabel,
+		badgeLabel = badgeLabel,
+		statsLabel = statsLabel,
+		previewLabel = previewLabel,
+		actionButton = actionButton,
+		equipKey = key,
+	}
 end
 
 local pickMenuRule = new("Frame", {
@@ -3800,11 +3919,11 @@ local function refreshSkillsUI(force)
 					.. "\nCost: "
 					.. tostring(cost)
 					.. " Crystals"
-				skillsUpgradeButton.Active = true
-				skillsUpgradeButton.BackgroundColor3 = Color3.fromRGB(86, 240, 130)
-				skillsUpgradeButton.TextColor3 = COLORS.ink
-				skillsUpgradeButton.Text = crystals >= cost and "UPGRADE"
-					or ("NEED " .. tostring(cost - crystals) .. " MORE")
+				local affordable = crystals >= cost
+				skillsUpgradeButton.Active = affordable
+				skillsUpgradeButton.BackgroundColor3 = affordable and Color3.fromRGB(86, 240, 130) or COLORS.red
+				skillsUpgradeButton.TextColor3 = affordable and COLORS.ink or COLORS.white
+				skillsUpgradeButton.Text = affordable and "UPGRADE" or ("NEED " .. tostring(cost - crystals) .. " MORE")
 			else
 				skillsDesc.Text = def.Blurb
 					.. "\n"
@@ -4370,6 +4489,18 @@ local function handleFX(data)
 			flyCrystalsToWallet(position, math.min(8, (data.Amount or 1) + 3))
 		end
 		playSound(SOUND_UPGRADE, 0.42, 1.25)
+	elseif kind == "RelicBurst" then
+		-- v11: a unique Relic unearthed on a later mountain.
+		local position = data.Position
+		local color = typeof(data.Color) == "Color3" and data.Color or COLORS.amber
+		if typeof(position) == "Vector3" then
+			burst(position, color, 34, 14, 30, 0.62, 0.55, 1.0)
+			burst(position, COLORS.gold, 24, 10, 24, 0.5, 0.5, 0.95)
+			shockwave(position, color, 20, 0.6)
+			flash(position, color, 24, 0.5)
+			floatingText(position + Vector3.new(0, 3.4, 0), "RELIC! " .. (data.Name or ""), COLORS.gold, 24, 7.5)
+		end
+		playSound(SOUND_UPGRADE, 0.5, 0.92)
 	elseif kind == "Celebrate" then
 		local color = typeof(data.Color) == "Color3" and data.Color or COLORS.gold
 		local position = data.Position
@@ -4538,6 +4669,7 @@ local hudCache = {
 	blocksLeft = -1,
 	blocksTotal = -1,
 	heartFound = nil,
+	mountain = nil,
 }
 
 -- Returns lobby Cash, mountain Coins and backpack ore count.
@@ -4629,6 +4761,16 @@ local function refreshTopHud()
 		hudCache.boots = bootsTier
 		local boots = Shared.Boots[bootsTier] or Shared.Boots[1]
 		bootsLabel.Text = boots.Name
+	end
+
+	-- v11: the top-right panel names whichever mountain is being dug, in its
+	-- own accent colour, so every mountain reads as its own place.
+	local mountainKey = ReplicatedStorage:GetAttribute("ActiveMountain") or "Verdant"
+	if hudCache.mountain ~= mountainKey then
+		hudCache.mountain = mountainKey
+		local mdef = Shared.Mountains[mountainKey] or Shared.Mountains.Verdant
+		progressTitle.Text = string.upper(mdef.Name) .. " EXCAVATED"
+		progressTitle.TextColor3 = mdef.Accent
 	end
 
 	local blocksLeft = ReplicatedStorage:GetAttribute("BlocksLeft") or 0
@@ -5099,6 +5241,9 @@ local function refreshPickaxeMenu(force)
 	for _, toolKey in ipairs(Shared.PowerToolOrder) do
 		parts[#parts + 1] = tostring(player:GetAttribute("Owns" .. toolKey) == true)
 	end
+	for _, equipKey in ipairs(Shared.EquipmentOrder) do
+		parts[#parts + 1] = tostring(player:GetAttribute("Owns" .. equipKey) == true)
+	end
 	local key = table.concat(parts, "|")
 	if not force and key == pickMenuKey then
 		return
@@ -5173,6 +5318,20 @@ local function refreshPickaxeMenu(force)
 				rowRef.actionButton.Active = false
 				rowRef.actionButton.BackgroundColor3 = COLORS.row
 				rowRef.actionButton.TextColor3 = COLORS.green
+			elseif (def.Cost or 0) <= 0 then
+				-- v11 progression tool: never sold - earned by breaking a mountain's Heart.
+				local from = def.RequiredMountain and Shared.Mountains[def.RequiredMountain] or nil
+				local fromName = from and from.Name or "a later mountain"
+				rowRef.badgeLabel.Text = "MOUNTAIN REWARD"
+				rowRef.badgeLabel.TextColor3 = COLORS.gold
+				rowRef.previewLabel.Text =
+					string.format("Locked - break the %s Mountain Heart on %s to earn it.", fromName, fromName)
+				rowRef.previewLabel.TextColor3 = COLORS.muted
+				rowRef.actionKind = "none"
+				rowRef.actionButton.Text = "EARN ON " .. string.upper(fromName)
+				rowRef.actionButton.Active = false
+				rowRef.actionButton.BackgroundColor3 = COLORS.row
+				rowRef.actionButton.TextColor3 = COLORS.muted
 			else
 				local affordable = cash >= def.Cost
 				rowRef.previewLabel.Text = string.format("%s Beats Military Grade Diamond (35 dmg, 0.21s).", def.Blurb)
@@ -5182,6 +5341,36 @@ local function refreshPickaxeMenu(force)
 				rowRef.actionButton.Active = true
 				rowRef.actionButton.BackgroundColor3 = affordable and COLORS.gold or COLORS.row
 				rowRef.actionButton.TextColor3 = affordable and COLORS.ink or COLORS.muted
+			end
+		end
+	end
+
+	for _, equipKey in ipairs(Shared.EquipmentOrder) do
+		local def = Shared.Equipment[equipKey]
+		local rowRef = equipmentRows[equipKey]
+		if def and rowRef then
+			local owned = player:GetAttribute("Owns" .. equipKey) == true
+			rowRef.accent.BackgroundColor3 = def.Color
+			rowRef.nameLabel.Text = def.Name
+			rowRef.badgeLabel.Text = owned and "EQUIPPED" or "MOUNTAIN REWARD"
+			rowRef.badgeLabel.TextColor3 = owned and COLORS.green or COLORS.gold
+			local from = def.RequiredMountain and Shared.Mountains[def.RequiredMountain] or nil
+			local fromName = from and from.Name or "Emberforge"
+			if owned then
+				rowRef.previewLabel.Text = def.Blurb
+				rowRef.previewLabel.TextColor3 = COLORS.green
+				rowRef.actionButton.Text = "ACTIVE - +12% COINS ON EVERY RUN"
+				rowRef.actionButton.Active = false
+				rowRef.actionButton.BackgroundColor3 = COLORS.row
+				rowRef.actionButton.TextColor3 = COLORS.green
+			else
+				rowRef.previewLabel.Text =
+					string.format("Locked - break the %s Mountain Heart on %s to earn it.", fromName, fromName)
+				rowRef.previewLabel.TextColor3 = COLORS.muted
+				rowRef.actionButton.Text = "EARN ON " .. string.upper(fromName)
+				rowRef.actionButton.Active = false
+				rowRef.actionButton.BackgroundColor3 = COLORS.row
+				rowRef.actionButton.TextColor3 = COLORS.muted
 			end
 		end
 	end
@@ -5233,7 +5422,8 @@ RunResultsEvent.OnClientEvent:Connect(function(data)
 	resultsTitle.TextColor3 = cleared and COLORS.green or COLORS.gold
 	resultsStroke.Color = cleared and COLORS.green or COLORS.gold
 	resultsSubtitle.Text = string.format(
-		"%s RUN  -  %s  -  %sx Coins",
+		"%s  -  %s RUN  -  %s  -  %sx Coins",
+		data.Mountain or "Verdant Peak",
 		data.Difficulty or "RUN",
 		formatTime(data.Duration or 0),
 		tostring(data.Multiplier or 1)
@@ -5244,6 +5434,7 @@ RunResultsEvent.OnClientEvent:Connect(function(data)
 	tweenBar(resultsPercentFill, "results", UDim2.new(percent / 100, 0, 1, 0), 0.7)
 
 	local lines = {}
+	table.insert(lines, "Mountain: " .. tostring(data.Mountain or "Verdant Peak"))
 	table.insert(lines, string.format("Coins earned in the mountain: %s", formatNumber(data.CoinsEarned or 0)))
 	if (data.CoinsSpent or 0) > 0 then
 		table.insert(lines, string.format("Spent on mountain upgrades: -%s Coins", formatNumber(data.CoinsSpent)))
@@ -5254,6 +5445,12 @@ RunResultsEvent.OnClientEvent:Connect(function(data)
 	table.insert(lines, string.format("Coins banked as lobby Cash: +$%s", formatNumber(data.CoinsBanked or 0)))
 	if (data.ClearBonus or 0) > 0 then
 		table.insert(lines, string.format("Mountain clear bonus: +$%s Cash", formatNumber(data.ClearBonus)))
+	end
+	if (data.CoreBonus or 0) > 0 then
+		table.insert(
+			lines,
+			string.format("Ember Core bonus: +$%s Cash (+12%% Coins forever)", formatNumber(data.CoreBonus))
+		)
 	end
 	if (data.CharmBonus or 0) > 0 then
 		table.insert(

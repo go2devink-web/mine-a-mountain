@@ -91,6 +91,448 @@ Shared.Difficulties = {
 
 Shared.DifficultyOrder = { "Easy", "Medium", "Hard" }
 
+-- ===========================================================================
+-- Mountains (v11)
+--
+-- Four progressively larger, taller, tougher and more rewarding mountains.
+-- Each has its own colours, materials, sky, valley and scenery. Later
+-- mountains unlock by reaching the previous mountain's summit AND breaking
+-- its Mountain Heart. Their ores sell for a PayoutMultiplier, cost more hits
+-- per block (HardnessMultiplier) and hide a unique Relic discovery.
+-- ===========================================================================
+Shared.Mountains = {
+	Verdant = {
+		Key = "Verdant",
+		Name = "Verdant Peak",
+		ShortName = "Verdant",
+		Order = 1,
+		GridRadius = 18,
+		PeakHeight = 32,
+		CenterZ = -40,
+		HeartLayer = 17,
+		Tagline = "Mossy pines and rich stone - where every miner starts.",
+		UnlockText = "Open to everyone",
+		LockText = "Always open",
+		UnlockAfter = nil,
+		HardnessMultiplier = 1.0,
+		PayoutMultiplier = 1.0,
+		SummitReward = 150,
+		ClearBonus = 500,
+		HeartValue = 1500,
+		Accent = Color3.fromRGB(120, 235, 150),
+		FlagColor = Color3.fromRGB(255, 150, 56),
+		PennantColor = Color3.fromRGB(110, 225, 255),
+		-- Terrain palette
+		StoneColor = Color3.fromRGB(126, 132, 142),
+		RockMaterial = Enum.Material.Rock,
+		CapElevation = 0.8,
+		CapColor = Color3.fromRGB(236, 242, 250),
+		CapMaterial = Enum.Material.Snow,
+		DirtColor = Color3.fromRGB(112, 82, 54),
+		DirtMaterial = Enum.Material.Ground,
+		DirtTopColor = Color3.fromRGB(88, 140, 70),
+		DirtTopMaterial = Enum.Material.Grass,
+		LavaVeins = false,
+		-- Ore probabilities: Base + Elev*elevation + Depth*depthNorm
+		-- + RadialDepth*radial*depthNorm + RadialElev*radial*depthNorm*elevation.
+		Ores = {
+			{ Key = "Coal", Base = 0.06, Elev = 0.045, Depth = 0.04, RadialDepth = 0, RadialElev = 0 },
+			{ Key = "Iron", Base = 0.028, Elev = 0.05, Depth = 0.04, RadialDepth = 0.02, RadialElev = 0 },
+			{ Key = "Gold", Base = 0.006, Elev = 0.025, Depth = 0.026, RadialDepth = 0, RadialElev = 0.03 },
+			{ Key = "Amethyst", Base = 0.0016, Elev = 0.009, Depth = 0.009, RadialDepth = 0, RadialElev = 0.017 },
+			{ Key = "Diamond", Base = 0.0004, Elev = 0.0018, Depth = 0.002, RadialDepth = 0.008, RadialElev = 0 },
+			{
+				Key = "Crystal",
+				Base = 0.006,
+				Elev = 0.012,
+				Depth = 0.014,
+				RadialDepth = 0.02,
+				RadialElev = 0,
+				MinDepth = 1,
+			},
+		},
+		Relic = nil,
+		UnlockTool = nil,
+		UnlockEquipment = nil,
+		Lighting = {
+			ClockTime = 15.4,
+			Latitude = 36,
+			Brightness = 2.9,
+			Ambient = Color3.fromRGB(84, 96, 124),
+			OutdoorAmbient = Color3.fromRGB(150, 160, 178),
+			DiffuseScale = 0.6,
+			SpecularScale = 0.75,
+			ShadowSoftness = 0.22,
+			ShadowColor = Color3.fromRGB(104, 116, 150),
+			Exposure = 0.22,
+			AtmoDensity = 0.3,
+			AtmoOffset = 0.18,
+			AtmoColor = Color3.fromRGB(214, 226, 244),
+			AtmoDecay = Color3.fromRGB(104, 128, 172),
+			AtmoGlare = 0.32,
+			AtmoHaze = 1.35,
+			BloomIntensity = 0.62,
+			BloomSize = 30,
+			BloomThreshold = 0.85,
+			GradeBrightness = 0.05,
+			GradeContrast = 0.16,
+			GradeSaturation = 0.34,
+			GradeTint = Color3.fromRGB(255, 250, 240),
+			RaysIntensity = 0.11,
+			RaysSpread = 0.9,
+		},
+		Environment = {
+			FloorColor = Color3.fromRGB(108, 158, 78),
+			FloorMaterial = Enum.Material.Grass,
+			ArenaColor = Color3.fromRGB(94, 150, 72),
+			ArenaMaterial = Enum.Material.LeafyGrass,
+			CampColor = Color3.fromRGB(122, 102, 74),
+			StreamColor = Color3.fromRGB(84, 170, 224),
+			StreamMaterial = Enum.Material.Water,
+			StreamTransparency = 0.22,
+			BankColor = Color3.fromRGB(128, 124, 112),
+			BankMaterial = Enum.Material.Pebble,
+			ReedColor = Color3.fromRGB(72, 128, 70),
+			StreamStoneColor = Color3.fromRGB(132, 132, 138),
+			HillColor = Color3.fromRGB(84, 132, 70),
+			HillMaterial = Enum.Material.Grass,
+		},
+	},
+	Crimson = {
+		Key = "Crimson",
+		Name = "Crimson Mesa",
+		ShortName = "Crimson",
+		Order = 2,
+		GridRadius = 20,
+		PeakHeight = 35,
+		CenterZ = -50,
+		HeartLayer = 18,
+		Tagline = "Red sandstone towers above an oasis at sunset.",
+		UnlockText = "Reach the Verdant Peak summit and break its Mountain Heart",
+		LockText = "Needs Verdant Peak summit + Heart",
+		UnlockAfter = "Verdant",
+		HardnessMultiplier = 1.2,
+		PayoutMultiplier = 1.5,
+		SummitReward = 250,
+		ClearBonus = 800,
+		HeartValue = 2250,
+		Accent = Color3.fromRGB(255, 146, 86),
+		FlagColor = Color3.fromRGB(226, 78, 58),
+		PennantColor = Color3.fromRGB(255, 206, 112),
+		StoneColor = Color3.fromRGB(168, 94, 68),
+		RockMaterial = Enum.Material.Sandstone,
+		CapElevation = 0.76,
+		CapColor = Color3.fromRGB(240, 182, 108),
+		CapMaterial = Enum.Material.Sandstone,
+		DirtColor = Color3.fromRGB(146, 88, 58),
+		DirtMaterial = Enum.Material.Sand,
+		DirtTopColor = Color3.fromRGB(218, 154, 94),
+		DirtTopMaterial = Enum.Material.Sandstone,
+		LavaVeins = false,
+		Ores = {
+			{ Key = "Coal", Base = 0.05, Elev = 0.03, Depth = 0.03, RadialDepth = 0, RadialElev = 0 },
+			{ Key = "Iron", Base = 0.03, Elev = 0.045, Depth = 0.04, RadialDepth = 0.02, RadialElev = 0 },
+			{ Key = "Copper", Base = 0.025, Elev = 0.055, Depth = 0.05, RadialDepth = 0.03, RadialElev = 0.035 },
+			{ Key = "Gold", Base = 0.012, Elev = 0.035, Depth = 0.03, RadialDepth = 0.015, RadialElev = 0.035 },
+			{ Key = "Amethyst", Base = 0.003, Elev = 0.012, Depth = 0.012, RadialDepth = 0, RadialElev = 0.02 },
+			{ Key = "Diamond", Base = 0.001, Elev = 0.003, Depth = 0.003, RadialDepth = 0.008, RadialElev = 0 },
+			{
+				Key = "Crystal",
+				Base = 0.007,
+				Elev = 0.014,
+				Depth = 0.016,
+				RadialDepth = 0.022,
+				RadialElev = 0,
+				MinDepth = 1,
+			},
+		},
+		Relic = {
+			Key = "Sunstone",
+			Name = "Sunstone Relic",
+			Blurb = "A warm amber relic buried in the mesa.",
+			Crystals = 12,
+			Coins = 450,
+			Color = Color3.fromRGB(255, 150, 82),
+			IconColor = Color3.fromRGB(255, 194, 104),
+		},
+		UnlockTool = "QuakeHammer",
+		UnlockEquipment = nil,
+		Lighting = {
+			ClockTime = 17.45,
+			Latitude = 25,
+			Brightness = 2.7,
+			Ambient = Color3.fromRGB(118, 82, 74),
+			OutdoorAmbient = Color3.fromRGB(192, 130, 102),
+			DiffuseScale = 0.62,
+			SpecularScale = 0.7,
+			ShadowSoftness = 0.25,
+			ShadowColor = Color3.fromRGB(118, 64, 58),
+			Exposure = 0.18,
+			AtmoDensity = 0.38,
+			AtmoOffset = 0.2,
+			AtmoColor = Color3.fromRGB(248, 194, 148),
+			AtmoDecay = Color3.fromRGB(156, 88, 82),
+			AtmoGlare = 0.5,
+			AtmoHaze = 1.55,
+			BloomIntensity = 0.7,
+			BloomSize = 32,
+			BloomThreshold = 0.83,
+			GradeBrightness = 0.04,
+			GradeContrast = 0.2,
+			GradeSaturation = 0.38,
+			GradeTint = Color3.fromRGB(255, 234, 210),
+			RaysIntensity = 0.2,
+			RaysSpread = 1.15,
+		},
+		Environment = {
+			FloorColor = Color3.fromRGB(198, 128, 84),
+			FloorMaterial = Enum.Material.Sand,
+			ArenaColor = Color3.fromRGB(160, 92, 62),
+			ArenaMaterial = Enum.Material.Sandstone,
+			CampColor = Color3.fromRGB(134, 86, 58),
+			StreamColor = Color3.fromRGB(70, 168, 206),
+			StreamMaterial = Enum.Material.Water,
+			StreamTransparency = 0.22,
+			BankColor = Color3.fromRGB(124, 84, 64),
+			BankMaterial = Enum.Material.Sandstone,
+			ReedColor = Color3.fromRGB(158, 150, 84),
+			StreamStoneColor = Color3.fromRGB(146, 104, 82),
+			HillColor = Color3.fromRGB(168, 100, 72),
+			HillMaterial = Enum.Material.Sandstone,
+		},
+	},
+	Frostspire = {
+		Key = "Frostspire",
+		Name = "Frostspire",
+		ShortName = "Frostspire",
+		Order = 3,
+		GridRadius = 21,
+		PeakHeight = 38,
+		CenterZ = -55,
+		HeartLayer = 20,
+		Tagline = "A frozen glacier peak under a pale aurora sky.",
+		UnlockText = "Reach the Crimson Mesa summit and break its Mountain Heart",
+		LockText = "Needs Crimson Mesa summit + Heart",
+		UnlockAfter = "Crimson",
+		HardnessMultiplier = 1.45,
+		PayoutMultiplier = 2.0,
+		SummitReward = 400,
+		ClearBonus = 1200,
+		HeartValue = 3000,
+		Accent = Color3.fromRGB(150, 222, 255),
+		FlagColor = Color3.fromRGB(120, 196, 255),
+		PennantColor = Color3.fromRGB(170, 255, 228),
+		StoneColor = Color3.fromRGB(126, 160, 196),
+		RockMaterial = Enum.Material.Ice,
+		CapElevation = 0.42,
+		CapColor = Color3.fromRGB(238, 246, 255),
+		CapMaterial = Enum.Material.Snow,
+		DirtColor = Color3.fromRGB(136, 156, 180),
+		DirtMaterial = Enum.Material.Ice,
+		DirtTopColor = Color3.fromRGB(232, 244, 255),
+		DirtTopMaterial = Enum.Material.Snow,
+		LavaVeins = false,
+		Ores = {
+			{ Key = "Coal", Base = 0.04, Elev = 0.025, Depth = 0.03, RadialDepth = 0, RadialElev = 0 },
+			{ Key = "Iron", Base = 0.03, Elev = 0.04, Depth = 0.04, RadialDepth = 0.02, RadialElev = 0 },
+			{ Key = "Silver", Base = 0.02, Elev = 0.05, Depth = 0.045, RadialDepth = 0.03, RadialElev = 0.03 },
+			{ Key = "Gold", Base = 0.01, Elev = 0.03, Depth = 0.028, RadialDepth = 0.015, RadialElev = 0.03 },
+			{ Key = "Amethyst", Base = 0.003, Elev = 0.011, Depth = 0.012, RadialDepth = 0, RadialElev = 0.02 },
+			{ Key = "Diamond", Base = 0.001, Elev = 0.004, Depth = 0.003, RadialDepth = 0.01, RadialElev = 0 },
+			{
+				Key = "Crystal",
+				Base = 0.008,
+				Elev = 0.016,
+				Depth = 0.018,
+				RadialDepth = 0.026,
+				RadialElev = 0,
+				MinDepth = 1,
+			},
+		},
+		Relic = {
+			Key = "AuroraShard",
+			Name = "Aurora Shard",
+			Blurb = "A frozen shard humming with aurora light.",
+			Crystals = 18,
+			Coins = 750,
+			Color = Color3.fromRGB(130, 206, 255),
+			IconColor = Color3.fromRGB(178, 240, 255),
+		},
+		UnlockTool = "FrostLaser",
+		UnlockEquipment = nil,
+		Lighting = {
+			ClockTime = 8.6,
+			Latitude = 64,
+			Brightness = 3.0,
+			Ambient = Color3.fromRGB(110, 142, 180),
+			OutdoorAmbient = Color3.fromRGB(186, 214, 238),
+			DiffuseScale = 0.62,
+			SpecularScale = 0.82,
+			ShadowSoftness = 0.2,
+			ShadowColor = Color3.fromRGB(86, 112, 160),
+			Exposure = 0.24,
+			AtmoDensity = 0.22,
+			AtmoOffset = 0.16,
+			AtmoColor = Color3.fromRGB(188, 224, 252),
+			AtmoDecay = Color3.fromRGB(104, 146, 206),
+			AtmoGlare = 0.46,
+			AtmoHaze = 1.1,
+			BloomIntensity = 0.72,
+			BloomSize = 30,
+			BloomThreshold = 0.84,
+			GradeBrightness = 0.06,
+			GradeContrast = 0.14,
+			GradeSaturation = 0.22,
+			GradeTint = Color3.fromRGB(228, 244, 255),
+			RaysIntensity = 0.16,
+			RaysSpread = 0.95,
+		},
+		Environment = {
+			FloorColor = Color3.fromRGB(214, 230, 246),
+			FloorMaterial = Enum.Material.Snow,
+			ArenaColor = Color3.fromRGB(170, 200, 228),
+			ArenaMaterial = Enum.Material.Ice,
+			CampColor = Color3.fromRGB(142, 164, 188),
+			StreamColor = Color3.fromRGB(126, 196, 235),
+			StreamMaterial = Enum.Material.Ice,
+			StreamTransparency = 0.12,
+			BankColor = Color3.fromRGB(176, 196, 218),
+			BankMaterial = Enum.Material.Ice,
+			ReedColor = nil,
+			StreamStoneColor = Color3.fromRGB(150, 170, 196),
+			HillColor = Color3.fromRGB(176, 202, 228),
+			HillMaterial = Enum.Material.Snow,
+		},
+	},
+	Emberforge = {
+		Key = "Emberforge",
+		Name = "Emberforge",
+		ShortName = "Emberforge",
+		Order = 4,
+		GridRadius = 22,
+		PeakHeight = 41,
+		CenterZ = -60,
+		HeartLayer = 22,
+		Tagline = "A volcanic fortress of obsidian with rivers of fire.",
+		UnlockText = "Reach the Frostspire summit and break its Mountain Heart",
+		LockText = "Needs Frostspire summit + Heart",
+		UnlockAfter = "Frostspire",
+		HardnessMultiplier = 1.75,
+		PayoutMultiplier = 2.75,
+		SummitReward = 600,
+		ClearBonus = 1800,
+		HeartValue = 4125,
+		Accent = Color3.fromRGB(255, 116, 74),
+		FlagColor = Color3.fromRGB(255, 108, 58),
+		PennantColor = Color3.fromRGB(255, 210, 96),
+		StoneColor = Color3.fromRGB(64, 50, 62),
+		RockMaterial = Enum.Material.Basalt,
+		CapElevation = 2.0,
+		CapColor = Color3.fromRGB(255, 116, 74),
+		CapMaterial = Enum.Material.CrackedLava,
+		DirtColor = Color3.fromRGB(78, 64, 66),
+		DirtMaterial = Enum.Material.Basalt,
+		DirtTopColor = Color3.fromRGB(106, 76, 72),
+		DirtTopMaterial = Enum.Material.Basalt,
+		LavaVeins = true,
+		Ores = {
+			{ Key = "Coal", Base = 0.035, Elev = 0.025, Depth = 0.025, RadialDepth = 0, RadialElev = 0 },
+			{ Key = "Iron", Base = 0.025, Elev = 0.035, Depth = 0.035, RadialDepth = 0.018, RadialElev = 0 },
+			{ Key = "Gold", Base = 0.012, Elev = 0.028, Depth = 0.03, RadialDepth = 0.015, RadialElev = 0.025 },
+			{ Key = "Silver", Base = 0.012, Elev = 0.025, Depth = 0.025, RadialDepth = 0.02, RadialElev = 0.02 },
+			{ Key = "Obsidian", Base = 0.025, Elev = 0.06, Depth = 0.055, RadialDepth = 0.035, RadialElev = 0.04 },
+			{ Key = "Amethyst", Base = 0.006, Elev = 0.014, Depth = 0.014, RadialDepth = 0, RadialElev = 0.022 },
+			{ Key = "Diamond", Base = 0.002, Elev = 0.006, Depth = 0.004, RadialDepth = 0.014, RadialElev = 0 },
+			{
+				Key = "Crystal",
+				Base = 0.01,
+				Elev = 0.02,
+				Depth = 0.022,
+				RadialDepth = 0.03,
+				RadialElev = 0,
+				MinDepth = 1,
+			},
+		},
+		Relic = {
+			Key = "EmberSigil",
+			Name = "Ember Sigil",
+			Blurb = "A burning sigil forged in the mountain's core.",
+			Crystals = 26,
+			Coins = 1200,
+			Color = Color3.fromRGB(255, 104, 64),
+			IconColor = Color3.fromRGB(255, 172, 92),
+		},
+		UnlockTool = nil,
+		UnlockEquipment = "EmberCore",
+		Lighting = {
+			ClockTime = 18.45,
+			Latitude = 18,
+			Brightness = 2.5,
+			Ambient = Color3.fromRGB(92, 66, 82),
+			OutdoorAmbient = Color3.fromRGB(152, 104, 106),
+			DiffuseScale = 0.58,
+			SpecularScale = 0.72,
+			ShadowSoftness = 0.22,
+			ShadowColor = Color3.fromRGB(70, 40, 58),
+			Exposure = 0.14,
+			AtmoDensity = 0.44,
+			AtmoOffset = 0.24,
+			AtmoColor = Color3.fromRGB(132, 86, 92),
+			AtmoDecay = Color3.fromRGB(56, 34, 54),
+			AtmoGlare = 0.38,
+			AtmoHaze = 1.6,
+			BloomIntensity = 0.9,
+			BloomSize = 34,
+			BloomThreshold = 0.8,
+			GradeBrightness = 0.03,
+			GradeContrast = 0.24,
+			GradeSaturation = 0.34,
+			GradeTint = Color3.fromRGB(255, 214, 198),
+			RaysIntensity = 0.07,
+			RaysSpread = 0.8,
+		},
+		Environment = {
+			FloorColor = Color3.fromRGB(54, 44, 52),
+			FloorMaterial = Enum.Material.Basalt,
+			ArenaColor = Color3.fromRGB(78, 58, 62),
+			ArenaMaterial = Enum.Material.Slate,
+			CampColor = Color3.fromRGB(72, 56, 58),
+			StreamColor = Color3.fromRGB(255, 104, 42),
+			StreamMaterial = Enum.Material.Neon,
+			StreamTransparency = 0.04,
+			BankColor = Color3.fromRGB(48, 38, 44),
+			BankMaterial = Enum.Material.Basalt,
+			ReedColor = nil,
+			StreamStoneColor = Color3.fromRGB(64, 50, 56),
+			HillColor = Color3.fromRGB(66, 48, 54),
+			HillMaterial = Enum.Material.Basalt,
+		},
+	},
+}
+
+Shared.MountainOrder = { "Verdant", "Crimson", "Frostspire", "Emberforge" }
+
+function Shared.mountain(key)
+	if type(key) ~= "string" then
+		return nil
+	end
+	return Shared.Mountains[key]
+end
+
+-- True when the profile has reached the previous mountain's summit and broken
+-- its Mountain Heart. Verdant Peak is always open.
+function Shared.isMountainUnlocked(profile, key)
+	local def = Shared.Mountains[key]
+	if not def then
+		return false
+	end
+	if not def.UnlockAfter then
+		return true
+	end
+	local rec = profile and profile.Mountains and profile.Mountains[def.UnlockAfter]
+	return rec ~= nil and rec.Summit == true and rec.Heart == true
+end
+
 -- The lobby Mystery Case. Each roll costs RollCost and picks one reward using
 -- the weights below (they add up to 100, so a weight is also its % chance).
 Shared.Case = {
@@ -261,6 +703,94 @@ Shared.Blocks = {
 		Nuggets = 5,
 		Shard = true,
 		Glow = true,
+	},
+	-- v11 ores: unique to the three new mountains.
+	Copper = {
+		Name = "Copper Ore",
+		Value = 16,
+		Hardness = 7,
+		Color = Color3.fromRGB(128, 92, 70),
+		Accent = Color3.fromRGB(255, 138, 72),
+		IconColor = Color3.fromRGB(255, 138, 72),
+		Material = Enum.Material.Sandstone,
+		AccentMaterial = Enum.Material.Metal,
+		Nuggets = 3,
+		Shard = false,
+	},
+	Silver = {
+		Name = "Silver Ore",
+		Value = 34,
+		Hardness = 10,
+		Color = Color3.fromRGB(116, 134, 156),
+		Accent = Color3.fromRGB(214, 236, 255),
+		IconColor = Color3.fromRGB(214, 236, 255),
+		Material = Enum.Material.Ice,
+		AccentMaterial = Enum.Material.Metal,
+		Nuggets = 3,
+		Shard = false,
+	},
+	Obsidian = {
+		Name = "Obsidian",
+		Value = 75,
+		Hardness = 16,
+		Color = Color3.fromRGB(44, 34, 58),
+		Accent = Color3.fromRGB(196, 112, 255),
+		IconColor = Color3.fromRGB(196, 112, 255),
+		Material = Enum.Material.Glass,
+		AccentMaterial = Enum.Material.Neon,
+		Nuggets = 3,
+		Shard = true,
+	},
+	-- Relics (v11): one hidden discovery per new mountain. Never sold in the
+	-- backpack - breaking one pays Coins + Crystals straight to the wallet and
+	-- fills that mountain's Relic slot in the collection.
+	Sunstone = {
+		Name = "Sunstone Relic",
+		Value = 0,
+		Hardness = 26,
+		Color = Color3.fromRGB(156, 86, 50),
+		Accent = Color3.fromRGB(255, 170, 82),
+		IconColor = Color3.fromRGB(255, 194, 104),
+		Material = Enum.Material.Sandstone,
+		AccentMaterial = Enum.Material.Neon,
+		Nuggets = 4,
+		Shard = true,
+		Glow = true,
+		Relic = true,
+		Coins = 450,
+		Crystals = 12,
+	},
+	AuroraShard = {
+		Name = "Aurora Shard",
+		Value = 0,
+		Hardness = 34,
+		Color = Color3.fromRGB(74, 106, 150),
+		Accent = Color3.fromRGB(130, 226, 255),
+		IconColor = Color3.fromRGB(178, 240, 255),
+		Material = Enum.Material.Ice,
+		AccentMaterial = Enum.Material.Neon,
+		Nuggets = 4,
+		Shard = true,
+		Glow = true,
+		Relic = true,
+		Coins = 750,
+		Crystals = 18,
+	},
+	EmberSigil = {
+		Name = "Ember Sigil",
+		Value = 0,
+		Hardness = 44,
+		Color = Color3.fromRGB(84, 34, 40),
+		Accent = Color3.fromRGB(255, 112, 64),
+		IconColor = Color3.fromRGB(255, 172, 92),
+		Material = Enum.Material.Basalt,
+		AccentMaterial = Enum.Material.Neon,
+		Nuggets = 5,
+		Shard = true,
+		Glow = true,
+		Relic = true,
+		Coins = 1200,
+		Crystals = 26,
 	},
 }
 
@@ -446,9 +976,56 @@ Shared.PowerTools = {
 		StatsLine = "Damage 90  |  Swing 0.10s  |  One-hits the 60-HP Heart",
 		Blurb = "Rapid single-target drill - the Mountain Heart pops in one hit.",
 	},
+	-- v11 progression tools: never sold for Cash. They are awarded by breaking
+	-- the Mountain Heart on the named mountain, and then climb into the hotbar.
+	QuakeHammer = {
+		Key = "QuakeHammer",
+		Name = "Quake Hammer",
+		Cost = 0,
+		Damage = 120,
+		Cooldown = 0.3,
+		AreaRadius = 2, -- 5x5 patch at the target's layer: up to 25 blocks per swing
+		Color = Color3.fromRGB(255, 120, 84),
+		Accent = Color3.fromRGB(255, 226, 150),
+		StatsLine = "Damage 120  |  Swing 0.30s  |  5x5 quake (up to 25 blocks)",
+		Blurb = "Awarded for breaking the Crimson Mesa Heart. Quakes a huge 5x5 patch of blocks.",
+		RequiredMountain = "Crimson",
+		RequiredRelic = "Sunstone",
+	},
+	FrostLaser = {
+		Key = "FrostLaser",
+		Name = "Frost Laser",
+		Cost = 0,
+		Damage = 160,
+		Cooldown = 0.07,
+		AreaRadius = 0, -- single target beam
+		Color = Color3.fromRGB(150, 222, 255),
+		Accent = Color3.fromRGB(236, 252, 255),
+		StatsLine = "Damage 160  |  Beam 0.07s  |  Melts even an Emberforge Heart",
+		Blurb = "Awarded for breaking the Frostspire Mountain Heart. A rapid freezing beam that one-shots any block.",
+		RequiredMountain = "Frostspire",
+		RequiredRelic = "AuroraShard",
+	},
 }
 
-Shared.PowerToolOrder = { "Excavator", "Drill" }
+Shared.PowerToolOrder = { "Excavator", "Drill", "QuakeHammer", "FrostLaser" }
+
+-- v11 passive equipment. Not a hotbar tool - once earned it quietly boosts
+-- every run from then on.
+Shared.Equipment = {
+	EmberCore = {
+		Key = "EmberCore",
+		Name = "Ember Core",
+		RequiredMountain = "Emberforge",
+		RequiredRelic = "EmberSigil",
+		Blurb = "Awarded for breaking the Emberforge Mountain Heart. +12% Coins on every run, forever.",
+		CoinBonus = 0.12,
+		Color = Color3.fromRGB(255, 112, 64),
+		Accent = Color3.fromRGB(255, 190, 96),
+	},
+}
+
+Shared.EquipmentOrder = { "EmberCore" }
 
 -- ===========================================================================
 -- Drivable camp Excavator (v7)
@@ -799,8 +1376,10 @@ function Shared.hardnessBonus(elevation, depth)
 end
 
 -- Starting HP of a block at an elevation (0 = bottom layer, 1 = summit) and a
--- depth below its column's surface (0 = on the surface).
-function Shared.blockHardness(blockKey, elevation, depth)
+-- depth below its column's surface (0 = on the surface). hardnessMult is the
+-- mountain's HardnessMultiplier (v11); omitted or 1 on Verdant Peak, so Verdant
+-- numbers are identical to earlier versions.
+function Shared.blockHardness(blockKey, elevation, depth, hardnessMult)
 	local def = Shared.Blocks[blockKey]
 	if not def then
 		return 1
@@ -808,7 +1387,12 @@ function Shared.blockHardness(blockKey, elevation, depth)
 	if def.Scales == false then
 		return def.Hardness
 	end
-	return def.Hardness + Shared.hardnessBonus(elevation or 0, depth or 0)
+	local base = def.Hardness + Shared.hardnessBonus(elevation or 0, depth or 0)
+	local mult = hardnessMult or 1
+	if mult == 1 then
+		return base
+	end
+	return math.max(1, math.floor(base * mult + 0.5))
 end
 
 -- Total sale value of a backpack table shaped like { Coal = 4, Gold = 1 }.

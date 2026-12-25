@@ -29,6 +29,40 @@ local Peak = Config.PeakHeight
 local CX = Config.CenterX
 local CZ = Config.CenterZ
 
+-- v11 mountains. R, Peak and CZ above follow whichever mountain is being
+-- built: `activeMountain` is the one currently in the workspace, and
+-- `selectedMountainKey` is the lobby choice that the next run will use.
+-- (These v11 names are script globals instead of locals: the server chunk
+-- already sits at Luau's 200-local limit, and a script global costs none.)
+activeMountain = Shared.Mountains.Verdant
+activeMountainKey = "Verdant"
+builtMountainKey = "Verdant"
+selectedMountainKey = "Verdant"
+
+function applyMountainLayout(key)
+	local def = Shared.mountain(key) or Shared.Mountains.Verdant
+	activeMountain = def
+	activeMountainKey = def.Key
+	R = def.GridRadius
+	Peak = def.PeakHeight
+	CX = Config.CenterX
+	CZ = def.CenterZ
+	-- Keep the drivable rigs inside the valley walls for every mountain size.
+	local halfSpan = R * B + 4
+	local northLimit = CZ - R * B - 20
+	for _, rigDef in ipairs({ Shared.Excavator, Shared.DrillRig }) do
+		rigDef.MinX = -halfSpan
+		rigDef.MaxX = halfSpan
+		rigDef.MinZ = northLimit
+		rigDef.MaxZ = 110
+	end
+	return def
+end
+
+function summitPoint()
+	return Vector3.new(CX, Peak * B, CZ)
+end
+
 -- Characters are spawned by hand after a player's saved profile has loaded.
 Players.CharacterAutoLoads = false
 
@@ -127,9 +161,14 @@ local blockGrid = {} -- ["ix:iz:k"] = BasePart (for Excavator 3x3 digs)
 local worldFolder
 local stationPrompts = {}
 local difficultyPrompts = {}
-local lobbyWorkshopPrompt = nil
-local skillShrinePrompt = nil
-local lobbyBoardSubtitle = nil
+mountainPedestals = {} -- [mountainKey] = { prompt, title, subtitle, orb, ... } (v11 global)
+lobbyWorkshopPrompt = nil
+skillShrinePrompt = nil
+lobbyBoardSubtitle = nil
+rebuildWorldFor = nil -- assigned after buildWorld (v11 mountain switch, global)
+bindWorldEvents = nil -- assigned after the prompt handlers exist (v11, global)
+refreshMountainPedestals = nil -- assigned after buildLobby (v11, global)
+setSelectedMountain = nil -- assigned after buildLobby (v11, global)
 local caseLid = nil
 local caseLidClosed = nil
 local caseLidOpen = nil
@@ -221,6 +260,11 @@ local function defaultProfile()
 		PickGrades = { 1, 1, 1, 1, 1, 1 }, -- permanent per-tier grade: 1 Regular, 2 Reinforced, 3 Military Grade
 		OwnsExcavator = false, -- endgame power tools, bought with lobby Cash, kept in the hotbar
 		OwnsDrill = false,
+		OwnsQuakeHammer = false, -- v11: awarded by breaking the Crimson Mesa Heart
+		OwnsFrostLaser = false, -- v11: awarded by breaking the Frostspire Heart
+		OwnsEmberCore = false, -- v11: passive +12% Coins, awarded by breaking the Emberforge Heart
+		Mountains = {}, -- [mountainKey] = { Summit, Heart, Cleared, Best, Relics } (v11 progression)
+		SelectedMountain = "Verdant", -- lobby mountain choice remembered between visits
 		BagTier = 1,
 		BootsTier = 1,
 		Summits = 0,
@@ -277,6 +321,27 @@ local function skillLevel(profile, key)
 	return clampInt(value, 0, Shared.SkillMaxLevel, 0)
 end
 
+-- Per-mountain progress record for a profile (created on first use). Older
+-- saves simply have no entry yet, so everything starts locked/unvisited.
+function mountainRecord(profile, key)
+	if type(profile.Mountains) ~= "table" then
+		profile.Mountains = {}
+	end
+	local rec = profile.Mountains[key]
+	if type(rec) ~= "table" then
+		rec = { Summit = false, Heart = false, Cleared = false, Best = 0, Relics = {} }
+		profile.Mountains[key] = rec
+	end
+	if type(rec.Relics) ~= "table" then
+		rec.Relics = {}
+	end
+	return rec
+end
+
+function ownsTool(profile, key)
+	return profile ~= nil and profile["Owns" .. key] == true
+end
+
 local function profileFromSave(data)
 	local profile = defaultProfile()
 	if type(data) ~= "table" then
@@ -293,6 +358,32 @@ local function profileFromSave(data)
 	end
 	profile.OwnsExcavator = data.ownsExcavator == true
 	profile.OwnsDrill = data.ownsDrill == true
+	profile.OwnsQuakeHammer = data.ownsQuakeHammer == true
+	profile.OwnsFrostLaser = data.ownsFrostLaser == true
+	profile.OwnsEmberCore = data.ownsEmberCore == true
+	profile.Mountains = {}
+	if type(data.mountains) == "table" then
+		for _, mkey in ipairs(Shared.MountainOrder) do
+			local raw = data.mountains[mkey]
+			if type(raw) == "table" then
+				local mdef = Shared.Mountains[mkey]
+				local rec = {
+					Summit = raw.summit == true,
+					Heart = raw.heart == true,
+					Cleared = raw.cleared == true,
+					Best = clampInt(raw.best, 0, 100, 0),
+					Relics = {},
+				}
+				if mdef.Relic and type(raw.relics) == "table" and raw.relics[mdef.Relic.Key] == true then
+					rec.Relics[mdef.Relic.Key] = true
+				end
+				profile.Mountains[mkey] = rec
+			end
+		end
+	end
+	profile.SelectedMountain = (type(data.selectedMountain) == "string" and Shared.Mountains[data.selectedMountain])
+			and data.selectedMountain
+		or "Verdant"
 	profile.BagTier = clampInt(data.bagTier, 1, #Shared.Backpacks, 1)
 	profile.BootsTier = clampInt(data.bootsTier, 1, #Shared.Boots, 1)
 	profile.Summits = clampInt(data.summits, 0, 1000000, 0)
@@ -345,6 +436,11 @@ local function savePayload(profile)
 		pickGrades = table.clone(profile.PickGrades),
 		ownsExcavator = profile.OwnsExcavator == true,
 		ownsDrill = profile.OwnsDrill == true,
+		ownsQuakeHammer = profile.OwnsQuakeHammer == true,
+		ownsFrostLaser = profile.OwnsFrostLaser == true,
+		ownsEmberCore = profile.OwnsEmberCore == true,
+		mountains = profile.Mountains or {},
+		selectedMountain = profile.SelectedMountain or "Verdant",
 		bagTier = profile.BagTier,
 		bootsTier = profile.BootsTier,
 		summits = profile.Summits,
@@ -429,6 +525,20 @@ local function updateStats(player, profile)
 	player:SetAttribute("RunCoins", profile.RunCoins)
 	player:SetAttribute("OwnsExcavator", profile.OwnsExcavator == true)
 	player:SetAttribute("OwnsDrill", profile.OwnsDrill == true)
+	player:SetAttribute("OwnsQuakeHammer", profile.OwnsQuakeHammer == true)
+	player:SetAttribute("OwnsFrostLaser", profile.OwnsFrostLaser == true)
+	player:SetAttribute("OwnsEmberCore", profile.OwnsEmberCore == true)
+	for _, mkey in ipairs(Shared.MountainOrder) do
+		local rec = profile.Mountains and profile.Mountains[mkey]
+		local mdef = Shared.Mountains[mkey]
+		local relicKey = mdef.Relic and mdef.Relic.Key or ""
+		player:SetAttribute("Mountain_" .. mkey .. "_Summit", rec ~= nil and rec.Summit == true)
+		player:SetAttribute("Mountain_" .. mkey .. "_Heart", rec ~= nil and rec.Heart == true)
+		player:SetAttribute(
+			"Mountain_" .. mkey .. "_Relic",
+			relicKey ~= "" and rec ~= nil and rec.Relics[relicKey] == true
+		)
+	end
 	player:SetAttribute("BagTier", profile.BagTier)
 	player:SetAttribute("BootsTier", profile.BootsTier)
 	player:SetAttribute("BagValue", Shared.bagValue(profile.Bag))
@@ -447,6 +557,8 @@ local function updateMountainAttributes()
 	ReplicatedStorage:SetAttribute("BlocksTotal", blocksTotal)
 	ReplicatedStorage:SetAttribute("Generation", currentRun)
 	ReplicatedStorage:SetAttribute("HeartFound", heartFound)
+	ReplicatedStorage:SetAttribute("ActiveMountain", activeMountainKey)
+	ReplicatedStorage:SetAttribute("SelectedMountain", selectedMountainKey)
 end
 
 local function formatTime(seconds)
@@ -558,7 +670,8 @@ local function updateLobbyBoard(force)
 	lastBoardUpdate = now
 	local text
 	if phase == "Lobby" then
-		text = "Pick a difficulty pad to start a run"
+		local chosen = Shared.Mountains[selectedMountainKey] or activeMountain
+		text = string.format("%s selected - pick a difficulty pad to start a run", chosen.Name)
 	elseif phase == "Starting" then
 		local diff = selectedDifficulty
 		if startEndsAt <= 0 then
@@ -595,7 +708,9 @@ local function orePayout(profile, baseValue)
 	local mult = selectedDifficulty and selectedDifficulty.Multiplier or 1
 	local charm = 1 + (profile.RunCharm or 0)
 	local favor = 1 + skillLevel(profile, "SmeltersFavor") * Shared.skill("SmeltersFavor").Effect
-	return math.floor(baseValue * mult * charm * favor + 0.5)
+	-- Later mountains pay more per ore (v11); Verdant Peak's multiplier is 1.
+	local mountain = (activeMountain and activeMountain.PayoutMultiplier) or 1
+	return math.floor(baseValue * mult * charm * favor * mountain + 0.5)
 end
 
 local function pickCaseReward()
@@ -1246,6 +1361,147 @@ local function makePowerTool(key)
 		if tip and back then
 			addToolTrail(tool, tip, Vector3.new(0, 0, 0), back, Vector3.new(0, 0.3, 0), def.Accent, 0.12)
 		end
+	elseif key == "QuakeHammer" then
+		-- v11: a massive double-faced stone-and-steel maul with glowing quake plates.
+		attachPickaxePart(
+			tool,
+			handle,
+			"QuakeCollar",
+			Vector3.new(0.85, 0.5, 0.85),
+			Enum.PartType.Cylinder,
+			Enum.Material.Metal,
+			Color3.fromRGB(64, 62, 74),
+			CFrame.new(0, 0.95, 0) * CFrame.Angles(0, 0, math.rad(90))
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"QuakeHead",
+			Vector3.new(2.9, 1.35, 1.5),
+			nil,
+			Enum.Material.Slate,
+			Color3.fromRGB(86, 78, 92),
+			CFrame.new(0, 1.55, 0)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"QuakeFaceA",
+			Vector3.new(1.7, 1.05, 0.22),
+			nil,
+			Enum.Material.Neon,
+			def.Accent,
+			CFrame.new(0, 1.55, -0.82)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"QuakeFaceB",
+			Vector3.new(1.7, 1.05, 0.22),
+			nil,
+			Enum.Material.Neon,
+			def.Accent,
+			CFrame.new(0, 1.55, 0.82)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"QuakeCrack",
+			Vector3.new(0.24, 0.5, 1.62),
+			nil,
+			Enum.Material.Neon,
+			def.Color,
+			CFrame.new(0, 2.05, 0)
+		)
+		for _, side in ipairs({ -1, 1 }) do
+			attachPickaxePart(
+				tool,
+				handle,
+				"QuakeSpike",
+				Vector3.new(0.9, 0.36, 0.36),
+				Enum.PartType.Cylinder,
+				Enum.Material.Metal,
+				Color3.fromRGB(52, 50, 62),
+				CFrame.new(side * 1.75, 1.55, 0)
+			)
+		end
+		local faceA = tool:FindFirstChild("QuakeFaceA")
+		local faceB = tool:FindFirstChild("QuakeFaceB")
+		if faceA and faceB then
+			addToolTrail(tool, faceA, Vector3.new(0, 0, 0), faceB, Vector3.new(0, 0, 0), def.Color, 0.14)
+		end
+	elseif key == "FrostLaser" then
+		-- v11: a sleek icy beam rifle with a glowing barrel core and scope.
+		attachPickaxePart(
+			tool,
+			handle,
+			"FrostBody",
+			Vector3.new(0.78, 0.92, 2.5),
+			nil,
+			Enum.Material.Ice,
+			def.Color,
+			CFrame.new(0, 1.25, -0.55)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"FrostGrip",
+			Vector3.new(0.56, 0.9, 0.7),
+			nil,
+			Enum.Material.Metal,
+			Color3.fromRGB(58, 66, 84),
+			CFrame.new(0, 0.55, 0.1)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"FrostBarrel",
+			Vector3.new(0.46, 1.5, 0.46),
+			Enum.PartType.Cylinder,
+			Enum.Material.Metal,
+			Color3.fromRGB(196, 204, 222),
+			CFrame.new(0, 1.28, -2.2) * CFrame.Angles(0, math.rad(90), 0)
+		)
+		local muzzle = attachPickaxePart(
+			tool,
+			handle,
+			"FrostMuzzle",
+			Vector3.new(0.62, 0.34, 0.62),
+			Enum.PartType.Cylinder,
+			Enum.Material.Neon,
+			def.Accent,
+			CFrame.new(0, 1.28, -2.95) * CFrame.Angles(0, math.rad(90), 0)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"FrostCore",
+			Vector3.new(0.22, 0.2, 1.5),
+			nil,
+			Enum.Material.Neon,
+			def.Accent,
+			CFrame.new(0, 1.76, -0.7)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"FrostScope",
+			Vector3.new(0.3, 0.3, 0.9),
+			Enum.PartType.Cylinder,
+			Enum.Material.Metal,
+			Color3.fromRGB(72, 82, 104),
+			CFrame.new(0.42, 1.82, -0.4) * CFrame.Angles(0, math.rad(90), 0)
+		)
+		local light = Instance.new("PointLight")
+		light.Color = def.Color
+		light.Range = 9
+		light.Brightness = 1.4
+		light.Shadows = false
+		light.Parent = muzzle
+		local body = tool:FindFirstChild("FrostBody")
+		if muzzle and body then
+			addToolTrail(tool, muzzle, Vector3.new(0, 0, 0), body, Vector3.new(0, 0.2, 0), def.Accent, 0.09)
+		end
 	end
 
 	return tool
@@ -1351,16 +1607,12 @@ local function giveAllTools(player, profile, equipPickaxe)
 	local pickaxe = makePickaxe(profile.PickTier, profile.PickGrades[profile.PickTier] or 1)
 	applySkillToPickaxe(pickaxe, profile)
 	pickaxe.Parent = backpack
-	if profile.OwnsExcavator then
-		local excavator = makePowerTool("Excavator")
-		if excavator then
-			excavator.Parent = backpack
-		end
-	end
-	if profile.OwnsDrill then
-		local drill = makePowerTool("Drill")
-		if drill then
-			drill.Parent = backpack
+	for _, toolKey in ipairs(Shared.PowerToolOrder) do
+		if ownsTool(profile, toolKey) then
+			local powerTool = makePowerTool(toolKey)
+			if powerTool then
+				powerTool.Parent = backpack
+			end
 		end
 	end
 
@@ -1855,14 +2107,27 @@ local function handlePickaxeAction(player, action, tierIndex)
 	end
 
 	-- Endgame power tools: buy once with Cash, then kept in the hotbar.
+	-- v11 progression tools (Quake Hammer, Frost Laser) are not sold - they
+	-- are awarded by their mountain's Mountain Heart.
 	if action == "buy_tool" then
 		local def = type(tierIndex) == "string" and Shared.PowerTools[tierIndex] or nil
 		if not def then
 			return
 		end
-		local alreadyOwned = (tierIndex == "Excavator" and profile.OwnsExcavator)
-			or (tierIndex == "Drill" and profile.OwnsDrill)
-		if alreadyOwned then
+		if (def.Cost or 0) <= 0 then
+			local from = def.RequiredMountain and Shared.Mountains[def.RequiredMountain]
+			notify(
+				player,
+				string.format(
+					"%s is a progression reward - break the Mountain Heart on %s to earn it!",
+					def.Name,
+					from and from.Name or "a later mountain"
+				),
+				"info"
+			)
+			return
+		end
+		if ownsTool(profile, tierIndex) then
 			notify(player, string.format("%s is already owned!", def.Name), "info")
 			return
 		end
@@ -1880,11 +2145,7 @@ local function handlePickaxeAction(player, action, tierIndex)
 			return
 		end
 		profile.Cash -= def.Cost
-		if tierIndex == "Excavator" then
-			profile.OwnsExcavator = true
-		else
-			profile.OwnsDrill = true
-		end
+		profile["Owns" .. tierIndex] = true
 		updateStats(player, profile)
 		saveProfile(player)
 		addPowerTool(player, tierIndex)
@@ -2130,6 +2391,9 @@ local ORE_SPREAD = {
 	Amethyst = true,
 	Diamond = true,
 	Crystal = true,
+	Copper = true, -- v11 mountain ores also form small veins
+	Silver = true,
+	Obsidian = true,
 }
 
 -- Faces of a cube, in world space. Each entry gives the outward normal and
@@ -2271,54 +2535,32 @@ local function addNuggets(block, def, rng, exposedFaces)
 	end
 end
 
+-- Rolls the ore (or Stone) for one block. Every mountain brings its own ore
+-- table (Shared.Mountains[key].Ores); Verdant Peak's table is identical to
+-- the pre-v11 hardcoded probabilities, so its layouts have not changed.
 local function rollOre(rng, depth, elevation, depthNorm, radial)
-	-- Surface: grass on the lower slopes, rocky (with a chance of dirt) higher up.
-	if depth == 0 then
-		if elevation < 0.5 and rng:NextNumber() < ((elevation < 0.32) and 0.82 or 0.08) then
+	local mdef = activeMountain
+	-- Surface: Verdant keeps its grass on the lower slopes and dirt pockets.
+	-- The three later mountains are bare rock / sand / ice to the top.
+	if mdef.Key == "Verdant" then
+		if depth == 0 then
+			if elevation < 0.5 and rng:NextNumber() < ((elevation < 0.32) and 0.82 or 0.08) then
+				return "Dirt"
+			end
+		elseif depth <= 1 and elevation < 0.22 and rng:NextNumber() < 0.7 then
 			return "Dirt"
 		end
-	elseif depth <= 1 and elevation < 0.22 and rng:NextNumber() < 0.7 then
-		return "Dirt"
-	end
-
-	local pCoal = 0.06 + 0.045 * elevation + 0.04 * depthNorm
-	local pIron = 0.028 + 0.05 * elevation + 0.04 * depthNorm + 0.02 * radial * depthNorm
-	local pGold = 0.006 + 0.025 * elevation + 0.026 * depthNorm + 0.03 * radial * depthNorm * elevation
-	local pAmethyst = 0.0016 + 0.009 * elevation + 0.009 * depthNorm + 0.017 * radial * depthNorm * elevation
-	local pDiamond = 0.0004 + 0.0018 * elevation + 0.002 * depthNorm + 0.008 * radial * depthNorm
-	-- Crystals (skill-tree currency) only form inside the mountain, below the
-	-- surface, and get richer with depth and with height. Tuned so a normal
-	-- un-upgraded run of digging finds roughly 3-5 of them.
-	local pCrystal = 0
-	if depth >= 1 then
-		pCrystal = 0.006 + 0.012 * elevation + 0.014 * depthNorm + 0.02 * radial * depthNorm
 	end
 
 	local roll = rng:NextNumber()
 	local acc = 0
-	acc += pCoal
-	if roll < acc then
-		return "Coal"
-	end
-	acc += pIron
-	if roll < acc then
-		return "Iron"
-	end
-	acc += pGold
-	if roll < acc then
-		return "Gold"
-	end
-	acc += pAmethyst
-	if roll < acc then
-		return "Amethyst"
-	end
-	acc += pDiamond
-	if roll < acc then
-		return "Diamond"
-	end
-	acc += pCrystal
-	if roll < acc then
-		return "Crystal"
+	for _, rule in ipairs(mdef.Ores) do
+		if not rule.MinDepth or depth >= rule.MinDepth then
+			acc += (rule.Base or 0) + (rule.Elev or 0) * elevation + (rule.Depth or 0) * depthNorm + (rule.RadialDepth or 0) * radial * depthNorm + (rule.RadialElev or 0) * radial * depthNorm * elevation
+			if roll < acc then
+				return rule.Key
+			end
+		end
 	end
 	return "Stone"
 end
@@ -2336,9 +2578,17 @@ local function generateMountain(seed)
 	mountain.Name = "Mountain"
 	mountain.Parent = worldFolder
 
+	local mdef = activeMountain
 	local rng = Random.new(seed)
 	local visRng = Random.new(seed + 9173) -- cosmetic jitter only; never touches ore rolls
 	local ridgePhase = rng:NextNumber(0, math.pi * 2)
+
+	-- One Relic per later mountain: buried a few layers under the slope, away
+	-- from the central Heart column so you have to explore to find it.
+	local relicKey = mdef.Relic and mdef.Relic.Key or nil
+	local relicIx = -math.floor(R * 0.5)
+	local relicIz = math.floor(R * 0.35)
+	local relicK = math.floor(Peak * 0.22 + 0.5)
 
 	-- Pass 1: work out how tall every column is.
 	local heights = {} -- [ix + R] = { [iz + R] = height or false }
@@ -2380,8 +2630,10 @@ local function generateMountain(seed)
 
 				for k = 0, h - 1 do
 					local ore
-					if ix == 0 and iz == 0 and k == Config.HeartLayer and k < h then
+					if ix == 0 and iz == 0 and k == mdef.HeartLayer and k < h then
 						ore = "Heart"
+					elseif relicKey and ix == relicIx and iz == relicIz and k == relicK and k < h - 2 then
+						ore = relicKey
 					else
 						local depth = h - 1 - k
 						local elevation = k / (Peak - 1)
@@ -2420,8 +2672,18 @@ local function generateMountain(seed)
 					local isTop = k == h - 1
 					local depth = h - 1 - k
 
+					-- Rock-hosted blocks take on the mountain's own rock: slate on
+					-- Verdant, sandstone on Crimson, ice on Frostspire, basalt on
+					-- Emberforge. This is what stops the later mountains from being
+					-- resized copies of the first one.
 					local material = def.Material
 					local color = variantColor(def.Color, rng, 0.035)
+					if material == Enum.Material.Slate and not def.Relic then
+						material = mdef.RockMaterial
+					end
+					if ore == "Stone" then
+						color = variantColor(mdef.StoneColor, rng, 0.035)
+					end
 					if ore == "Dirt" and isTop and depth == 0 then
 						material = def.TopMaterial
 						color = variantColor(def.TopColor, rng, 0.04)
@@ -2430,21 +2692,24 @@ local function generateMountain(seed)
 					end
 
 					-- Visual-only shaping (no gameplay effect): strata bands, patchy
-					-- tone, a darker interior so digging reveals depth, and a snow
-					-- cap on the top of the summit. Uses its own RNG so the ore
-					-- layout of a seed never changes.
+					-- tone, a darker interior so digging reveals depth, and the
+					-- mountain's cap (snow, sun-baked sandstone, lava cracks).
+					-- Uses its own RNG so the ore layout of a seed never changes.
 					local elevation = k / (Peak - 1)
 					if ore == "Stone" then
-						if isTop and elevation >= 0.8 then
-							material = Enum.Material.Snow
-							color = variantColor(Color3.fromRGB(236, 242, 250), visRng, 0.02)
+						if isTop and elevation >= mdef.CapElevation then
+							material = mdef.CapMaterial
+							color = variantColor(mdef.CapColor, visRng, 0.02)
+						elseif depth == 0 and mdef.LavaVeins and visRng:NextNumber() < 0.16 then
+							material = Enum.Material.CrackedLava
+							color = variantColor(Color3.fromRGB(255, 108, 48), visRng, 0.08)
 						else
 							local band = ((k % 4) - 1.5) * 0.035
 							local patch = math.sin(ix * 0.55 + ridgePhase)
 								* math.cos(iz * 0.47 - ridgePhase * 0.6)
 								* 0.06
 							local shade = 1 + band + patch - math.min(depth, 14) * 0.012
-							if elevation >= 0.8 then
+							if elevation >= mdef.CapElevation then
 								shade += 0.07
 							end
 							color = Color3.new(
@@ -2453,7 +2718,7 @@ local function generateMountain(seed)
 								math.clamp(color.B * shade, 0, 1)
 							)
 							if depth == 0 then
-								material = Enum.Material.Rock
+								material = mdef.RockMaterial
 							end
 						end
 					elseif ore == "Dirt" and not isTop then
@@ -2483,9 +2748,12 @@ local function generateMountain(seed)
 					-- the column you go; low foot-surface Stone is the baseline 4 HP.
 					local blockElevation = k / (Peak - 1)
 					local blockDepth = h - 1 - k
-					local maxHp = Shared.blockHardness(ore, blockElevation, blockDepth)
+					local maxHp = Shared.blockHardness(ore, blockElevation, blockDepth, mdef.HardnessMultiplier)
 					block:SetAttribute("Mineable", true)
 					block:SetAttribute("Ore", ore)
+					if def.Relic then
+						block:SetAttribute("Relic", true)
+					end
 					block:SetAttribute("Hp", maxHp)
 					block:SetAttribute("MaxHp", maxHp)
 					block.Parent = mountain
@@ -2553,6 +2821,59 @@ local function resolveHit(block, hitPos)
 	return block.CFrame:PointToWorldSpace(localPos)
 end
 
+-- v11: breaking a mountain's Mountain Heart records it and hands out that
+-- mountain's permanent rewards (the next mountain unlock, progression tool,
+-- passive equipment). Runs once per run, when the Heart first breaks.
+local function grantHeartRewards(player, profile)
+	local mdef = activeMountain
+	local rec = mountainRecord(profile, mdef.Key)
+	rec.Heart = true
+	local rewardText = {}
+
+	-- Unlock the next mountain in the chain once this Heart is broken (it also
+	-- needs this mountain's summit, so an unlock line only shows when both are done).
+	for _, key in ipairs(Shared.MountainOrder) do
+		local other = Shared.Mountains[key]
+		if other.UnlockAfter == mdef.Key and Shared.isMountainUnlocked(profile, key) then
+			table.insert(rewardText, other.Name .. " unlocked")
+		end
+	end
+
+	if mdef.UnlockTool then
+		local tdef = Shared.PowerTools[mdef.UnlockTool]
+		if tdef and not ownsTool(profile, mdef.UnlockTool) then
+			profile["Owns" .. mdef.UnlockTool] = true
+			addPowerTool(player, mdef.UnlockTool)
+			table.insert(rewardText, tdef.Name .. " added to hotbar")
+			announce(
+				"NEW TOOL: " .. string.upper(tdef.Name) .. "!",
+				string.format("%s earned the %s for breaking the %s Heart!", player.DisplayName, tdef.Name, mdef.Name),
+				"tool"
+			)
+		end
+	end
+
+	if mdef.UnlockEquipment then
+		local edef = Shared.Equipment[mdef.UnlockEquipment]
+		if edef and not ownsTool(profile, mdef.UnlockEquipment) then
+			profile["Owns" .. mdef.UnlockEquipment] = true
+			local pct = math.floor(edef.CoinBonus * 100 + 0.5)
+			table.insert(rewardText, string.format("%s equipped (+%d%% Coins forever)", edef.Name, pct))
+			announce(
+				"NEW EQUIPMENT: " .. string.upper(edef.Name) .. "!",
+				string.format("%s earned the %s - +%d%% Coins on every future run!", player.DisplayName, edef.Name, pct),
+				"tool"
+			)
+		end
+	end
+
+	if #rewardText > 0 then
+		notify(player, table.concat(rewardText, "  |  "), "upgrade")
+	end
+	updateStats(player, profile)
+	return rec
+end
+
 local function breakBlock(block, info, player, profile)
 	blockInfo[block] = nil
 	if info.Ix and info.Iz and info.K then
@@ -2561,12 +2882,40 @@ local function breakBlock(block, info, player, profile)
 	blocksRemaining = math.max(0, blocksRemaining - 1)
 
 	local oreKey = info.Ore
+	local def = Shared.Blocks[oreKey]
+	local mdef = activeMountain
 	if oreKey == "Crystal" then
 		-- Crystals never enter the backpack: they fly straight to the wallet.
 		-- Prospector's Eye makes every crystal found pay more crystals.
 		local gained = 1 + skillLevel(profile, "ProspectorsEye") * Shared.skill("ProspectorsEye").Effect
 		profile.Crystals = (profile.Crystals or 0) + gained
 		FXEvent:FireAllClients({ Kind = "CrystalBurst", Position = block.Position, Amount = gained })
+	elseif def and def.Relic then
+		-- v11 Relics never enter the backpack either: they pay Coins + Crystals
+		-- straight to the wallet and are recorded in this mountain's Relic collection.
+		local crystals = def.Crystals or 0
+		local coins = def.Coins or 0
+		profile.Crystals = (profile.Crystals or 0) + crystals
+		profile.RunCoins += coins
+		profile.RunCash += coins
+		local rec = mountainRecord(profile, mdef.Key)
+		local firstFind = rec.Relics[oreKey] ~= true
+		rec.Relics[oreKey] = true
+		addContractProgress(profile, "coins", coins)
+		FXEvent:FireAllClients({ Kind = "RelicBurst", Position = block.Position, Color = def.Accent, Name = def.Name })
+		announce(
+			firstFind and "RELIC DISCOVERED!" or "RELIC FOUND AGAIN!",
+			string.format(
+				"%s unearthed the %s on %s - +%d Coins and +%d Crystals!",
+				player.DisplayName,
+				def.Name,
+				mdef.Name,
+				coins,
+				crystals
+			),
+			"relic"
+		)
+		notify(player, string.format("%s! +%d Coins, +%d Crystals.", def.Name, coins, crystals), "relic")
 	else
 		profile.Bag[oreKey] = (profile.Bag[oreKey] or 0) + 1
 		profile.BagCount += 1
@@ -2611,13 +2960,10 @@ local function breakBlock(block, info, player, profile)
 		FXEvent:FireAllClients({ Kind = "HeartBurst", Position = center })
 		announce(
 			"MOUNTAIN HEART FOUND!",
-			string.format(
-				"%s uncovered the heart of the mountain - worth $%d!",
-				player.DisplayName,
-				Shared.Blocks.Heart.Value
-			),
+			string.format("%s uncovered the heart of %s - worth $%d!", player.DisplayName, mdef.Name, mdef.HeartValue),
 			"heart"
 		)
+		grantHeartRewards(player, profile)
 	end
 
 	if blocksRemaining <= 0 then
@@ -2658,6 +3004,7 @@ local function onMine(player, target, hitPos)
 	end
 	local kind = tool:GetAttribute("ToolKind")
 	local damage, cooldown
+	local toolDef = Shared.PowerTools[kind]
 	if kind == "Pickaxe" then
 		local grade = profile.PickGrades[profile.PickTier] or 1
 		damage, cooldown = Shared.pickaxeStats(profile.PickTier, grade)
@@ -2665,16 +3012,13 @@ local function onMine(player, target, hitPos)
 		local arm = skillLevel(profile, "StrongArm")
 		cooldown = math.max(0.06, cooldown * (1 - rhythm * Shared.skill("MinersRhythm").Effect))
 		damage = math.max(1, math.floor(damage * (1 + arm * Shared.skill("StrongArm").Effect) + 0.5))
-	elseif kind == "Excavator" then
-		if not profile.OwnsExcavator then
+	elseif toolDef then
+		-- Every owned power tool (Excavator, Drill, Quake Hammer, Frost Laser)
+		-- uses its own shared definition for damage and swing rate.
+		if not ownsTool(profile, kind) then
 			return
 		end
-		damage, cooldown = Shared.PowerTools.Excavator.Damage, Shared.PowerTools.Excavator.Cooldown
-	elseif kind == "Drill" then
-		if not profile.OwnsDrill then
-			return
-		end
-		damage, cooldown = Shared.PowerTools.Drill.Damage, Shared.PowerTools.Drill.Cooldown
+		damage, cooldown = toolDef.Damage, toolDef.Cooldown
 	else
 		return
 	end
@@ -2706,20 +3050,28 @@ local function onMine(player, target, hitPos)
 	lastMine[player] = now
 	swingPickaxe(player, cooldown)
 
-	if kind == "Excavator" then
-		-- 3x3 patch on the target's layer, centre block first. A neighbour that
-		-- would break is skipped if the backpack has just filled up.
-		local offsets = {
-			{ 0, 0 },
-			{ 1, 0 },
-			{ -1, 0 },
-			{ 0, 1 },
-			{ 0, -1 },
-			{ 1, 1 },
-			{ 1, -1 },
-			{ -1, 1 },
-			{ -1, -1 },
-		}
+	local radius = (toolDef and toolDef.AreaRadius) or 0
+	if radius > 0 then
+		-- Patch dig (Excavator 3x3, Quake Hammer 5x5): every block in the square
+		-- around the target on its layer, nearest first. A neighbour that would
+		-- break is skipped if the backpack has just filled up.
+		local offsets = {}
+		for dx = -radius, radius do
+			for dz = -radius, radius do
+				table.insert(offsets, { dx, dz })
+			end
+		end
+		table.sort(offsets, function(a, b)
+			local da = a[1] * a[1] + a[2] * a[2]
+			local db = b[1] * b[1] + b[2] * b[2]
+			if da == db then
+				if a[1] == b[1] then
+					return a[2] < b[2]
+				end
+				return a[1] < b[1]
+			end
+			return da < db
+		end)
 		for _, off in ipairs(offsets) do
 			local block = blockGrid[(info.Ix + off[1]) .. ":" .. (info.Iz + off[2]) .. ":" .. info.K]
 			local binfo = block and blockInfo[block] or nil
@@ -2779,12 +3131,14 @@ endRun = function(reason)
 	ejectDrillRig()
 
 	local diff = selectedDifficulty or Shared.Difficulties.Easy
+	local mdef = activeMountain
 	local percent = 0
 	if blocksTotal > 0 then
 		percent = math.clamp((blocksTotal - blocksRemaining) / blocksTotal, 0, 1)
 	end
-	local clearBonus = (reason == "cleared") and Config.ClearBonus or 0
+	local clearBonus = (reason == "cleared") and (mdef.ClearBonus or Config.ClearBonus) or 0
 	local anyAutoSold = false
+	local coreBonus = 0
 
 	local snapshot = {}
 	for player, profile in pairs(profiles) do
@@ -2820,6 +3174,25 @@ endRun = function(reason)
 			end
 			profile.RunCoins = 0
 
+			-- v11 Ember Core (passive equipment): +12% of the Coins banked from
+			-- this run, added on top of everything else, forever.
+			coreBonus = 0
+			if ownsTool(profile, "EmberCore") then
+				coreBonus = math.floor(coinsBanked * Shared.Equipment.EmberCore.CoinBonus + 0.5)
+				profile.Cash += coreBonus
+			end
+
+			-- v11 mountain progress: best destruction %, cleared flag, and the
+			-- record used to unlock the next mountain.
+			local mrec = mountainRecord(profile, mdef.Key)
+			local bestPct = math.min(100, math.floor(percent * 100 + 0.5))
+			if bestPct > (mrec.Best or 0) then
+				mrec.Best = bestPct
+			end
+			if reason == "cleared" then
+				mrec.Cleared = true
+			end
+
 			-- Miner Pass XP and daily contract progress for finishing the run.
 			local xpGained = Shared.Pass.XpPerRun
 			profile.PassXp = (profile.PassXp or 0) + xpGained
@@ -2838,7 +3211,10 @@ endRun = function(reason)
 				Difficulty = diff.Name,
 				DifficultyKey = diff.Key,
 				Multiplier = diff.Multiplier,
-				Cash = coinsBanked + clearBonus,
+				Mountain = mdef.Name,
+				MountainKey = mdef.Key,
+				Cash = coinsBanked + clearBonus + coreBonus,
+				CoreBonus = coreBonus,
 				CoinsEarned = coinsEarned,
 				CoinsSpent = coinsSpent,
 				CoinsBanked = coinsBanked,
@@ -2868,13 +3244,13 @@ endRun = function(reason)
 	if reason == "cleared" then
 		announce(
 			"MOUNTAIN CLEARED!",
-			string.format("100%% destroyed! Every miner earned a $%d clear bonus in Cash.", Config.ClearBonus),
+			string.format("%s cleared! Every miner earned a $%d clear bonus in Cash.", mdef.Name, clearBonus),
 			"cleared"
 		)
 	else
 		announce(
 			"TIME'S UP!",
-			string.format("%s run over - %.1f%% of the mountain destroyed!", diff.Name, percent * 100),
+			string.format("%s run on %s over - %.1f%% destroyed!", diff.Name, mdef.Name, percent * 100),
 			"timeup"
 		)
 	end
@@ -2932,6 +3308,17 @@ startRun = function(player, difficultyKey)
 		return
 	end
 
+	-- v11: every run uses the lobby's selected mountain. It must be unlocked
+	-- for the player starting the run; otherwise Verdant Peak is used instead.
+	local chosenKey = selectedMountainKey
+	local chosenDef = Shared.mountain(chosenKey) or Shared.Mountains.Verdant
+	if not Shared.isMountainUnlocked(starterProfile, chosenKey) then
+		chosenKey = "Verdant"
+		chosenDef = Shared.Mountains.Verdant
+		selectedMountainKey = "Verdant"
+		notify(player, "That mountain is still locked for you - starting on Verdant Peak instead.", "warn")
+	end
+
 	local boosts = starterProfile.TimeBoosts or 0
 	local skillSeconds = skillLevel(starterProfile, "TimeKeeper") * Shared.skill("TimeKeeper").Effect
 	runTimeBonus = boosts * 60 + skillSeconds
@@ -2946,6 +3333,16 @@ startRun = function(player, difficultyKey)
 	phase = "Starting"
 	startEndsAt = 0 -- set after everyone is prepped and teleported (no countdown race)
 	closeAllCases()
+
+	-- Choosing a mountain in the lobby already rebuilds the valley, so this is
+	-- only a safety net (and the place where the layout dimensions are set).
+	if chosenKey ~= builtMountainKey then
+		rebuildWorldFor(chosenKey)
+	else
+		applyMountainLayout(chosenKey)
+		generateMountain(makeSeed())
+		updateMountainAttributes()
+	end
 	resetExcavator() -- both rigs are always waiting in their bays at the start of a run
 	resetDrillRig()
 
@@ -2969,8 +3366,14 @@ startRun = function(player, difficultyKey)
 
 	local boostText = runTimeBonus > 0 and string.format(" (+%s time boost)", formatTime(runTimeBonus)) or ""
 	announce(
-		diff.Name .. " RUN STARTING",
-		string.format("%d minutes%s - get ready to dig!", diff.Minutes, boostText),
+		chosenDef.Name:upper() .. " - " .. diff.Name .. " RUN STARTING",
+		string.format(
+			"%d minutes%s on %s - %s Get ready to dig!",
+			diff.Minutes,
+			boostText,
+			chosenDef.Name,
+			chosenDef.Tagline
+		),
 		"start"
 	)
 end
@@ -3000,22 +3403,42 @@ local function claimSummit(player, profile)
 	if profile.SummitRun == currentRun then
 		return
 	end
+	local mdef = activeMountain
+	local reward = mdef.SummitReward or Config.SummitReward
+	local rec = mountainRecord(profile, mdef.Key)
+	local firstSummit = rec.Summit ~= true
+	rec.Summit = true
 	profile.SummitRun = currentRun
 	profile.Summits += 1
-	profile.RunCoins += Config.SummitReward
-	profile.RunCash += Config.SummitReward
+	profile.RunCoins += reward
+	profile.RunCash += reward
 	profile.PassXp = (profile.PassXp or 0) + Shared.Pass.XpPerSummit
 	addContractProgress(profile, "summit", 1)
 	syncProgressionStats(player, profile)
 	updateStats(player, profile)
 	saveProfile(player)
 
-	local summit = Shared.Locations.Summit
+	-- If this mountain's Heart was already broken, reaching the summit for the
+	-- first time completes its unlock pair and opens the next mountain.
+	if firstSummit and rec.Heart then
+		for _, key in ipairs(Shared.MountainOrder) do
+			local other = Shared.Mountains[key]
+			if other.UnlockAfter == mdef.Key and Shared.isMountainUnlocked(profile, key) then
+				notify(
+					player,
+					string.format("%s is now unlocked! Pick it at the Mountain Stones in the lobby.", other.Name),
+					"upgrade"
+				)
+			end
+		end
+	end
+
+	local summit = summitPoint()
 	FXEvent:FireAllClients({ Kind = "SummitBurst", Position = summit + Vector3.new(0, 4, 0) })
-	notify(player, string.format("Summit bonus +%d Coins!", Config.SummitReward), "summit")
+	notify(player, string.format("Summit bonus +%d Coins!", reward), "summit")
 	announce(
 		"SUMMIT REACHED!",
-		string.format("%s climbed to the peak - +%d Coins!", player.DisplayName, Config.SummitReward),
+		string.format("%s climbed to the top of %s - +%d Coins!", player.DisplayName, mdef.Name, reward),
 		"summit"
 	)
 end
@@ -3177,82 +3600,83 @@ end
 -- ===========================================================================
 
 local function buildLighting()
-	-- Late-afternoon sun: warm key light, cool shadows and a soft haze so the
-	-- valley reads with depth instead of flat midday lighting.
-	Lighting.ClockTime = 15.4
-	Lighting.GeographicLatitude = 36
-	Lighting.Brightness = 2.9
-	Lighting.Ambient = Color3.fromRGB(84, 96, 124)
-	Lighting.OutdoorAmbient = Color3.fromRGB(150, 160, 178)
-	Lighting.EnvironmentDiffuseScale = 0.6
-	Lighting.EnvironmentSpecularScale = 0.75
-	Lighting.ShadowSoftness = 0.22
-	Lighting.ShadowColor = Color3.fromRGB(104, 116, 150)
+	-- Each mountain brings its own sky: Verdant's late-afternoon warmth,
+	-- Crimson's red sunset, Frostspire's pale aurora morning and Emberforge's
+	-- smoky volcanic dusk. Old effects are removed first so rebuilding the
+	-- world for another mountain never stacks colour grades.
+	for _, name in ipairs({ "MountainAtmosphere", "MountainBloom", "MountainGrade", "MountainSunRays" }) do
+		local old = Lighting:FindFirstChild(name)
+		if old then
+			old:Destroy()
+		end
+	end
+	local theme = (activeMountain or Shared.Mountains.Verdant).Lighting
+	Lighting.ClockTime = theme.ClockTime
+	Lighting.GeographicLatitude = theme.Latitude
+	Lighting.Brightness = theme.Brightness
+	Lighting.Ambient = theme.Ambient
+	Lighting.OutdoorAmbient = theme.OutdoorAmbient
+	Lighting.EnvironmentDiffuseScale = theme.DiffuseScale
+	Lighting.EnvironmentSpecularScale = theme.SpecularScale
+	Lighting.ShadowSoftness = theme.ShadowSoftness
+	Lighting.ShadowColor = theme.ShadowColor
 	Lighting.GlobalShadows = true
-	Lighting.ExposureCompensation = 0.22
+	Lighting.ExposureCompensation = theme.Exposure
 	Lighting.AmbientOcclusionIntensity = 1
 	Lighting.PrioritizeLightingQuality = false
 
 	local atmosphere = Instance.new("Atmosphere")
 	atmosphere.Name = "MountainAtmosphere"
-	atmosphere.Density = 0.3
-	atmosphere.Offset = 0.18
-	atmosphere.Color = Color3.fromRGB(214, 226, 244)
-	atmosphere.Decay = Color3.fromRGB(104, 128, 172)
-	atmosphere.Glare = 0.32
-	atmosphere.Haze = 1.35
+	atmosphere.Density = theme.AtmoDensity
+	atmosphere.Offset = theme.AtmoOffset
+	atmosphere.Color = theme.AtmoColor
+	atmosphere.Decay = theme.AtmoDecay
+	atmosphere.Glare = theme.AtmoGlare
+	atmosphere.Haze = theme.AtmoHaze
 	atmosphere.Parent = Lighting
 
 	local bloom = Instance.new("BloomEffect")
 	bloom.Name = "MountainBloom"
-	bloom.Intensity = 0.62
-	bloom.Size = 30
-	bloom.Threshold = 0.85
+	bloom.Intensity = theme.BloomIntensity
+	bloom.Size = theme.BloomSize
+	bloom.Threshold = theme.BloomThreshold
 	bloom.Parent = Lighting
 
 	local correction = Instance.new("ColorCorrectionEffect")
 	correction.Name = "MountainGrade"
-	correction.Brightness = 0.05
-	correction.Contrast = 0.16
-	correction.Saturation = 0.34
-	correction.TintColor = Color3.fromRGB(255, 250, 240)
+	correction.Brightness = theme.GradeBrightness
+	correction.Contrast = theme.GradeContrast
+	correction.Saturation = theme.GradeSaturation
+	correction.TintColor = theme.GradeTint
 	correction.Parent = Lighting
 
 	local rays = Instance.new("SunRaysEffect")
 	rays.Name = "MountainSunRays"
-	rays.Intensity = 0.11
-	rays.Spread = 0.9
+	rays.Intensity = theme.RaysIntensity
+	rays.Spread = theme.RaysSpread
 	rays.Parent = Lighting
 end
 
 local function buildEnvironment(parent)
-	-- One very large grass plane so the horizon is always ground, never sky.
+	local env = activeMountain.Environment
+	-- One very large ground plane so the horizon is always ground, never sky.
 	newPart(parent, {
 		Name = "ValleyFloor",
 		Size = Vector3.new(4000, 2, 4000),
 		CFrame = CFrame.new(0, -1, 0),
-		Color = Color3.fromRGB(108, 158, 78),
-		Material = Enum.Material.Grass,
+		Color = env.FloorColor,
+		Material = env.FloorMaterial,
 		CastShadow = false,
 	})
 
-	-- Lusher grass under the arena, trodden earth around the camp and the lobby.
-	cylinder(
-		parent,
-		Vector3.new(0, 0.04, -20),
-		0.1,
-		236,
-		Color3.fromRGB(94, 150, 72),
-		Enum.Material.LeafyGrass,
-		UPRIGHT,
-		{
-			CanCollide = false,
-			CanQuery = false,
-			CanTouch = false,
-			CastShadow = false,
-		}
-	)
-	cylinder(parent, Vector3.new(0, 0.06, 88), 0.12, 74, Color3.fromRGB(122, 102, 74), Enum.Material.Ground, UPRIGHT, {
+	-- Ground under the arena, the camp and the lobby, painted in the mountain's colours.
+	cylinder(parent, Vector3.new(0, 0.04, -20), 0.1, 236, env.ArenaColor, env.ArenaMaterial, UPRIGHT, {
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+	cylinder(parent, Vector3.new(0, 0.06, 88), 0.12, 74, env.CampColor, Enum.Material.Ground, UPRIGHT, {
 		CanCollide = false,
 		CanQuery = false,
 		CanTouch = false,
@@ -3265,14 +3689,15 @@ local function buildEnvironment(parent)
 		CastShadow = false,
 	})
 
-	-- A shallow stream in the no-go strip between the arena and the lobby.
+	-- A shallow stream in the no-go strip between the arena and the lobby:
+	-- water on Verdant/Crimson/Frostspire (ice), molten lava on Emberforge.
 	newPart(parent, {
 		Name = "StreamWater",
 		Size = Vector3.new(280, 0.14, 9),
 		CFrame = CFrame.new(0, 0.12, 138),
-		Color = Color3.fromRGB(84, 170, 224),
-		Material = Enum.Material.Water,
-		Transparency = 0.22,
+		Color = env.StreamColor,
+		Material = env.StreamMaterial,
+		Transparency = env.StreamTransparency,
 		Reflectance = 0.1,
 		CanCollide = false,
 		CanQuery = false,
@@ -3284,8 +3709,8 @@ local function buildEnvironment(parent)
 			Name = "StreamBank",
 			Size = Vector3.new(282, 0.5, 1.7),
 			CFrame = CFrame.new(0, 0.22, 138 + side * 5.3),
-			Color = Color3.fromRGB(128, 124, 112),
-			Material = Enum.Material.Pebble,
+			Color = env.BankColor,
+			Material = env.BankMaterial,
 			CanCollide = false,
 			CanQuery = false,
 			CanTouch = false,
@@ -3298,30 +3723,32 @@ local function buildEnvironment(parent)
 			parent,
 			Vector3.new(sx, 0.2, 138 + streamRng:NextNumber(-2.6, 2.6)),
 			1,
-			variantColor(Color3.fromRGB(132, 132, 138), streamRng, 0.08),
+			variantColor(env.StreamStoneColor, streamRng, 0.08),
 			Enum.Material.Rock,
 			{ CanCollide = false, CanQuery = false, CanTouch = false }
 		)
 		stone.Size = Vector3.new(streamRng:NextNumber(1.6, 2.8), 0.7, streamRng:NextNumber(1.3, 2.2))
 	end
-	for i = 1, 22 do
-		local side = (i % 2 == 0) and 1 or -1
-		cylinder(
-			parent,
-			Vector3.new(-125 + i * 11 + streamRng:NextNumber(-2, 2), 1.1, 138 + side * 4.5),
-			2.2,
-			0.14,
-			Color3.fromRGB(72, 128, 70),
-			Enum.Material.SmoothPlastic,
-			UPRIGHT,
-			{ CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }
-		)
+	if env.ReedColor then
+		for i = 1, 22 do
+			local side = (i % 2 == 0) and 1 or -1
+			cylinder(
+				parent,
+				Vector3.new(-125 + i * 11 + streamRng:NextNumber(-2, 2), 1.1, 138 + side * 4.5),
+				2.2,
+				0.14,
+				env.ReedColor,
+				Enum.Material.SmoothPlastic,
+				UPRIGHT,
+				{ CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }
+			)
+		end
 	end
 
 	-- Rolling hills outside the playable walls: they turn the flat plane into a valley.
 	local hillRng = Random.new(7711)
-	-- Each hill sits fully outside the arena walls (x = +-102, z = -160..118) and
-	-- the lobby walls (z up to 234), so nothing pokes into a playable area.
+	-- Each hill sits fully outside the arena walls and lobby walls, so nothing
+	-- pokes into a playable area whatever the mountain size.
 	local hillSpots = {
 		{ -267, 70, 140, 40 },
 		{ -285, -70, 158, 50 },
@@ -3339,21 +3766,35 @@ local function buildEnvironment(parent)
 			parent,
 			Vector3.new(spot[1], -spot[4] * 0.25, spot[2]),
 			1,
-			variantColor(Color3.fromRGB(84, 132, 70), hillRng, 0.06),
-			Enum.Material.Grass,
+			variantColor(env.HillColor, hillRng, 0.06),
+			env.HillMaterial,
 			{ CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }
 		)
 		mound.Size = Vector3.new(spot[3] * 2, spot[4] * 2, spot[3] * 2 * hillRng:NextNumber(0.8, 1.2))
 	end
 
-	-- Invisible walls keep everyone in the playable arena valley. The mountain
-	-- is 185 studs wide and reaches z = -132.5, so the arena is much larger now.
+	-- Invisible walls keep everyone in the playable arena valley. They grow with
+	-- the mountain (v11): wider for larger grids and deeper behind taller peaks.
 	local wallColor = Color3.fromRGB(1, 1, 1)
+	local halfW = R * B + 12
+	local northZ = CZ - R * B - 30
+	local southEdge = 135
+	local wallLenZ = southEdge - northZ
+	local wallCenterZ = (southEdge + northZ) * 0.5
+	local wallWidth = halfW * 2 + 4
+	local wallProps = {
+		Color = wallColor,
+		Transparency = 1,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+		Material = Enum.Material.SmoothPlastic,
+	}
 	newPart(parent, {
 		Name = "BoundaryWest",
-		Size = Vector3.new(4, 220, 300),
-		CFrame = CFrame.new(-102, 100, -15),
-		Color = wallColor,
+		Size = Vector3.new(4, 220, wallLenZ),
+		CFrame = CFrame.new(-halfW, 100, wallCenterZ),
+		Color = wallProps.Color,
 		Transparency = 1,
 		CanQuery = false,
 		CanTouch = false,
@@ -3362,9 +3803,9 @@ local function buildEnvironment(parent)
 	})
 	newPart(parent, {
 		Name = "BoundaryEast",
-		Size = Vector3.new(4, 220, 300),
-		CFrame = CFrame.new(102, 100, -15),
-		Color = wallColor,
+		Size = Vector3.new(4, 220, wallLenZ),
+		CFrame = CFrame.new(halfW, 100, wallCenterZ),
+		Color = wallProps.Color,
 		Transparency = 1,
 		CanQuery = false,
 		CanTouch = false,
@@ -3373,9 +3814,9 @@ local function buildEnvironment(parent)
 	})
 	newPart(parent, {
 		Name = "BoundaryNorth",
-		Size = Vector3.new(208, 220, 4),
-		CFrame = CFrame.new(0, 100, -160),
-		Color = wallColor,
+		Size = Vector3.new(wallWidth, 220, 4),
+		CFrame = CFrame.new(0, 100, northZ),
+		Color = wallProps.Color,
 		Transparency = 1,
 		CanQuery = false,
 		CanTouch = false,
@@ -3384,9 +3825,9 @@ local function buildEnvironment(parent)
 	})
 	newPart(parent, {
 		Name = "BoundarySouth",
-		Size = Vector3.new(208, 220, 4),
+		Size = Vector3.new(wallWidth, 220, 4),
 		CFrame = CFrame.new(0, 100, 118),
-		Color = wallColor,
+		Color = wallProps.Color,
 		Transparency = 1,
 		CanQuery = false,
 		CanTouch = false,
@@ -5537,6 +5978,142 @@ local function buildLobby(folder)
 			Material = Enum.Material.Slate,
 		})
 	end
+
+	-- =====================================================================
+	-- v11 Mountain Stones: four pedestals where players choose which mountain
+	-- the next run digs. Locked stones explain what unlocks them when used.
+	-- =====================================================================
+	local stoneSpots = {
+		Verdant = { x = cx - 12.0, z = 185.5 },
+		Crimson = { x = cx + 11.5, z = 185.5 },
+		Frostspire = { x = cx - 12.5, z = 203.0 },
+		Emberforge = { x = cx + 12.0, z = 203.0 },
+	}
+	mountainPedestals = {}
+	for _, key in ipairs(Shared.MountainOrder) do
+		local def = Shared.Mountains[key]
+		local spot = stoneSpots[key]
+		local sx, sz = spot.x, spot.z
+		cylinder(folder, Vector3.new(sx, 1.2, sz), 0.5, 7.0, Color3.fromRGB(74, 78, 94), Enum.Material.Slate, UPRIGHT)
+		cylinder(folder, Vector3.new(sx, 1.48, sz), 0.14, 6.2, def.Accent, Enum.Material.Neon, UPRIGHT, {
+			CanCollide = false,
+			CastShadow = false,
+		})
+		local plinth = cylinder(
+			folder,
+			Vector3.new(sx, 2.6, sz),
+			2.0,
+			3.4,
+			Color3.fromRGB(104, 108, 124),
+			Enum.Material.Slate,
+			UPRIGHT
+		)
+		cylinder(
+			folder,
+			Vector3.new(sx, 3.64, sz),
+			0.14,
+			2.8,
+			def.Accent,
+			Enum.Material.Metal,
+			UPRIGHT,
+			{ CanCollide = false }
+		)
+		-- A little stylised mountain on each pedestal, made from that mountain's
+		-- own rock and capped with its glowing accent.
+		local marker = makeSphere(folder, Vector3.new(sx, 4.9, sz), 2.2, def.StoneColor, def.RockMaterial, {
+			CanCollide = false,
+			CastShadow = false,
+		})
+		marker.Size = Vector3.new(3.0, 2.6, 3.0)
+		local orb = makeSphere(folder, Vector3.new(sx, 6.7, sz), 1.1, def.Accent, Enum.Material.Neon, {
+			CanCollide = false,
+			CastShadow = false,
+		})
+		local orbLight = Instance.new("PointLight")
+		orbLight.Color = def.Accent
+		orbLight.Range = 12
+		orbLight.Brightness = 1.6
+		orbLight.Shadows = false
+		orbLight.Parent = orb
+
+		local signAnchor = makeAnchor(folder, Vector3.new(sx, 10.6, sz), key .. "StoneSignAnchor")
+		local gui = addBillboard(signAnchor, def.Name, def.Tagline, 250, def.Accent, 130)
+		local card = gui:FindFirstChild("Card")
+		local titleLabel = card and card:FindFirstChild("Title") or nil
+		local subLabel = card and card:FindFirstChild("Subtitle") or nil
+		local prompt = makePrompt(plinth, def.Name .. " Mountain Stone", "Select Mountain", 9)
+		mountainPedestals[key] = {
+			prompt = prompt,
+			title = titleLabel,
+			subtitle = subLabel,
+			orb = orb,
+			light = orbLight,
+			def = def,
+		}
+	end
+	refreshMountainPedestals()
+end
+
+-- Repaints the four Mountain Stone billboards whenever the lobby selection
+-- changes: the chosen stone glows brighter and says so.
+refreshMountainPedestals = function()
+	for key, ped in pairs(mountainPedestals) do
+		local selected = key == selectedMountainKey
+		if ped.title then
+			ped.title.Text = selected and (ped.def.Name .. "  [SELECTED]") or ped.def.Name
+		end
+		if ped.subtitle then
+			ped.subtitle.Text = selected and "Chosen - pick a difficulty pad to dig!" or (ped.def.LockText or "")
+		end
+		if ped.orb then
+			ped.orb.Size = selected and Vector3.new(1.5, 1.5, 1.5) or Vector3.new(1.1, 1.1, 1.1)
+			ped.orb.Transparency = selected and 0 or 0.25
+		end
+		if ped.light then
+			ped.light.Brightness = selected and 2.8 or 1.2
+		end
+	end
+end
+
+-- Lobby Mountain Stone pressed: verify the player is in the lobby and has the
+-- stone unlocked, remember the choice on their profile, rebuild the valley in
+-- the lobby so the new mountain is visible right away, and tell everyone.
+setSelectedMountain = function(player, key)
+	local profile = profiles[player]
+	local def = Shared.mountain(key)
+	if not profile or not def then
+		return
+	end
+	if not playerInLobby(player) then
+		notify(player, "Pick a mountain at the Mountain Stones in the lobby.", "warn")
+		return
+	end
+	if not Shared.isMountainUnlocked(profile, key) then
+		notify(
+			player,
+			string.format("%s is locked! %s.", def.Name, def.UnlockText or "Break the previous mountain's Heart."),
+			"warn"
+		)
+		return
+	end
+	if selectedMountainKey == key then
+		notify(player, def.Name .. " is already selected - pick a difficulty pad to start!", "info")
+		return
+	end
+	selectedMountainKey = key
+	profile.SelectedMountain = key
+	updateStats(player, profile)
+	saveProfile(player)
+	if builtMountainKey ~= key then
+		rebuildWorldFor(key)
+	end
+	updateMountainAttributes()
+	updateLobbyBoard(true)
+	announce(
+		def.Name:upper() .. " SELECTED",
+		string.format("%s chose %s - %s", player.DisplayName, def.Name, def.Tagline),
+		"new"
+	)
 end
 
 local function buildSkillShrine(folder)
@@ -5616,7 +6193,9 @@ end
 local function buildSummit(folder)
 	local sx, sz = CX, CZ
 	local topY = Peak * B
-	local accent = Color3.fromRGB(255, 200, 80)
+	local mdef = activeMountain
+	local accent = mdef.Accent
+	local daisGold = Color3.fromRGB(255, 200, 80)
 
 	-- Two-tier stone dais with a gold inlay ring on the flat top.
 	cylinder(
@@ -5637,7 +6216,7 @@ local function buildSummit(folder)
 		Enum.Material.Marble,
 		UPRIGHT
 	)
-	cylinder(folder, Vector3.new(sx, topY + 0.61, sz), 0.03, 9.6, accent, Enum.Material.Metal, UPRIGHT, {
+	cylinder(folder, Vector3.new(sx, topY + 0.61, sz), 0.03, 9.6, daisGold, Enum.Material.Metal, UPRIGHT, {
 		CanCollide = false,
 	})
 	cylinder(
@@ -5683,12 +6262,12 @@ local function buildSummit(folder)
 	light.Shadows = false
 	light.Parent = orb
 
-	-- Flag, emblem and a second pennant below it.
+	-- Flag, emblem and a second pennant below it, in the mountain's own colours.
 	newPart(folder, {
 		Name = "SummitFlag",
 		Size = Vector3.new(5.0, 3.0, 0.22),
 		CFrame = CFrame.new(sx + 2.85, topY + 14.2, sz),
-		Color = Color3.fromRGB(255, 150, 56),
+		Color = mdef.FlagColor,
 		Material = Enum.Material.Fabric,
 	})
 	newPart(folder, {
@@ -5703,7 +6282,7 @@ local function buildSummit(folder)
 		Name = "SummitPennant",
 		Size = Vector3.new(3.0, 1.1, 0.16),
 		CFrame = CFrame.new(sx + 1.8, topY + 11.2, sz),
-		Color = Color3.fromRGB(110, 225, 255),
+		Color = mdef.PennantColor,
 		Material = Enum.Material.Fabric,
 		CanCollide = false,
 	})
@@ -5745,7 +6324,14 @@ local function buildSummit(folder)
 	end
 
 	local signAnchor = makeAnchor(folder, Vector3.new(sx, topY + 21.5, sz), "SummitSignAnchor")
-	addBillboard(signAnchor, "SUMMIT", "+$150 for every miner who reaches the flag", 290, accent, 500)
+	addBillboard(
+		signAnchor,
+		"SUMMIT",
+		string.format("+$%d for every miner who reaches the flag", mdef.SummitReward),
+		290,
+		accent,
+		500
+	)
 end
 
 -- ===========================================================================
@@ -6412,16 +6998,34 @@ local function buildWorld()
 	return root
 end
 
+-- v11: rebuilds the whole valley for another mountain. Called when a player
+-- picks a Mountain Stone in the lobby and as a safety net at run start.
+rebuildWorldFor = function(key)
+	applyMountainLayout(key)
+	stationPrompts = {}
+	difficultyPrompts = {}
+	mountainPedestals = {}
+	lobbyWorkshopPrompt = nil
+	skillShrinePrompt = nil
+	worldFolder = buildWorld()
+	builtMountainKey = activeMountainKey
+	heartFound = false
+	generateMountain(makeSeed())
+	if bindWorldEvents then
+		bindWorldEvents()
+	end
+	updateMountainAttributes()
+	refreshMountainPedestals()
+	updatePhaseAttributes()
+	updateLobbyBoard(true)
+end
+
 -- ===========================================================================
--- Startup: build the world and the first mountain
+-- Startup: build the world and the first mountain (Verdant Peak)
 -- ===========================================================================
 
 currentRun = 1
-heartFound = false
-worldFolder = buildWorld()
-generateMountain(makeSeed())
-updatePhaseAttributes()
-updateLobbyBoard(true)
+rebuildWorldFor("Verdant")
 
 -- ===========================================================================
 -- Drivable camp rigs (Excavator + Giant Drill): driving, digging, hopping in and out
@@ -6456,10 +7060,10 @@ local function rigBlocked(testCF, def)
 	local footX = def.FootHalfWidth + half
 	local minY, maxY = def.FootMinY - half, def.FootMaxY + half
 	local minZ, maxZ = def.FootFront - half, def.FootBack + half
-	local minIx = math.floor((pos.X - 18 - CX) / B)
-	local maxIx = math.ceil((pos.X + 18 - CX) / B)
-	local minIz = math.floor((pos.Z - 18 - CZ) / B)
-	local maxIz = math.ceil((pos.Z + 18 - CZ) / B)
+	local minIx = math.max(-R, math.floor((pos.X - 18 - CX) / B))
+	local maxIx = math.min(R, math.ceil((pos.X + 18 - CX) / B))
+	local minIz = math.max(-R, math.floor((pos.Z - 18 - CZ) / B))
+	local maxIz = math.min(R, math.ceil((pos.Z + 18 - CZ) / B))
 	for ix = minIx, maxIx do
 		for iz = minIz, maxIz do
 			for k = 0, def.Layers - 1 do
@@ -6509,10 +7113,10 @@ local function rigBite(player, profile, testCF, def, damage)
 	local minZ, maxZ = def.BiteMinZ - half, def.BiteMaxZ + half
 	local damage = damage or def.DigDamage
 	local targets = {}
-	local minIx = math.floor((pos.X - 18 - CX) / B)
-	local maxIx = math.ceil((pos.X + 18 - CX) / B)
-	local minIz = math.floor((pos.Z - 18 - CZ) / B)
-	local maxIz = math.ceil((pos.Z + 18 - CZ) / B)
+	local minIx = math.max(-R, math.floor((pos.X - 18 - CX) / B))
+	local maxIx = math.min(R, math.ceil((pos.X + 18 - CX) / B))
+	local minIz = math.max(-R, math.floor((pos.Z - 18 - CZ) / B))
+	local maxIz = math.min(R, math.ceil((pos.Z + 18 - CZ) / B))
 	for ix = minIx, maxIx do
 		for iz = minIz, maxIz do
 			for k = 0, def.Layers - 1 do
@@ -6635,7 +7239,11 @@ local function updateRig(deltaTime, rig, def, biteMode)
 	local mechanic = skillLevel(profile, "RigMechanic")
 	local speedScale = 1 + mechanic * Shared.skill("RigMechanic").Effect
 	local titan = skillLevel(profile, "TitanDrill")
-	local drillDamage = def.DigDamage * (1 + math.max(0, titan - 1) * Shared.skill("TitanDrill").Effect)
+	-- Titan Drill only upgrades the Giant Drill truck, never the Excavator bucket.
+	local drillDamage = def.DigDamage
+	if biteMode == "held" then
+		drillDamage = def.DigDamage * (1 + math.max(0, titan - 1) * Shared.skill("TitanDrill").Effect)
+	end
 
 	local cf = rig.cf
 	local finalCF = cf
@@ -6790,17 +7398,6 @@ local function tryEnterDrillRig(player)
 	tryEnterRig(player, drillRig)
 end
 
-if excavator and excavator.prompt then
-	excavator.prompt.Triggered:Connect(function(player)
-		tryEnterExcavator(player)
-	end)
-end
-if drillRig and drillRig.prompt then
-	drillRig.prompt.Triggered:Connect(function(player)
-		tryEnterDrillRig(player)
-	end)
-end
-
 RunService.Heartbeat:Connect(function(deltaTime)
 	updateExcavator(deltaTime)
 	updateDrillRig(deltaTime)
@@ -6808,75 +7405,103 @@ end)
 
 -- ===========================================================================
 -- Prompts
+--
+-- Every prompt lives inside the World folder, so they are all re-connected
+-- whenever the valley is rebuilt for another mountain (v11).
 -- ===========================================================================
 
-stationPrompts.Smelter.Triggered:Connect(function(player)
-	local profile = profiles[player]
-	if not profile then
-		return
+bindWorldEvents = function()
+	if excavator and excavator.prompt then
+		excavator.prompt.Triggered:Connect(function(player)
+			tryEnterExcavator(player)
+		end)
 	end
-	if phase ~= "Running" or not profile.InRun then
-		notify(player, "The Smelter only runs during a mining run.", "warn")
-		return
+	if drillRig and drillRig.prompt then
+		drillRig.prompt.Triggered:Connect(function(player)
+			tryEnterDrillRig(player)
+		end)
 	end
-	if profile.BagCount > 0 then
-		sellOre(player, profile)
-	else
-		notify(player, "Your backpack is empty - go dig some ore!", "info")
-	end
-end)
 
-stationPrompts.Forge.Triggered:Connect(function(player)
-	if profiles[player] then
-		tryUpgradePickaxe(player)
-	end
-end)
-
-stationPrompts.Backpacks.Triggered:Connect(function(player)
-	if profiles[player] then
-		tryUpgradeBackpack(player)
-	end
-end)
-
-stationPrompts.Boots.Triggered:Connect(function(player)
-	if profiles[player] then
-		tryUpgradeBoots(player)
-	end
-end)
-
-if lobbyWorkshopPrompt then
-	lobbyWorkshopPrompt.Triggered:Connect(function(player)
-		if not profiles[player] then
+	stationPrompts.Smelter.Triggered:Connect(function(player)
+		local profile = profiles[player]
+		if not profile then
 			return
 		end
-		if not playerInLobby(player) then
-			notify(player, "The Pickaxe Workshop is only available in the lobby.", "warn")
+		if phase ~= "Running" or not profile.InRun then
+			notify(player, "The Smelter only runs during a mining run.", "warn")
 			return
 		end
-		OpenPickaxeMenuEvent:FireClient(player)
+		if profile.BagCount > 0 then
+			sellOre(player, profile)
+		else
+			notify(player, "Your backpack is empty - go dig some ore!", "info")
+		end
 	end)
-end
 
-if skillShrinePrompt then
-	skillShrinePrompt.Triggered:Connect(function(player)
-		if not profiles[player] then
-			return
-		end
-		if not playerInLobby(player) then
-			notify(player, "The Crystal Skill Tree is only available in the lobby.", "warn")
-			return
-		end
-		OpenSkillMenuEvent:FireClient(player)
-	end)
-end
-
-for key, prompt in pairs(difficultyPrompts) do
-	prompt.Triggered:Connect(function(player)
+	stationPrompts.Forge.Triggered:Connect(function(player)
 		if profiles[player] then
-			startRun(player, key)
+			tryUpgradePickaxe(player)
 		end
 	end)
+
+	stationPrompts.Backpacks.Triggered:Connect(function(player)
+		if profiles[player] then
+			tryUpgradeBackpack(player)
+		end
+	end)
+
+	stationPrompts.Boots.Triggered:Connect(function(player)
+		if profiles[player] then
+			tryUpgradeBoots(player)
+		end
+	end)
+
+	if lobbyWorkshopPrompt then
+		lobbyWorkshopPrompt.Triggered:Connect(function(player)
+			if not profiles[player] then
+				return
+			end
+			if not playerInLobby(player) then
+				notify(player, "The Pickaxe Workshop is only available in the lobby.", "warn")
+				return
+			end
+			OpenPickaxeMenuEvent:FireClient(player)
+		end)
+	end
+
+	if skillShrinePrompt then
+		skillShrinePrompt.Triggered:Connect(function(player)
+			if not profiles[player] then
+				return
+			end
+			if not playerInLobby(player) then
+				notify(player, "The Crystal Skill Tree is only available in the lobby.", "warn")
+				return
+			end
+			OpenSkillMenuEvent:FireClient(player)
+		end)
+	end
+
+	for key, prompt in pairs(difficultyPrompts) do
+		prompt.Triggered:Connect(function(player)
+			if profiles[player] then
+				startRun(player, key)
+			end
+		end)
+	end
+
+	for key, ped in pairs(mountainPedestals) do
+		if ped.prompt then
+			ped.prompt.Triggered:Connect(function(player)
+				if setSelectedMountain then
+					setSelectedMountain(player, key)
+				end
+			end)
+		end
+	end
 end
+
+bindWorldEvents()
 
 -- ===========================================================================
 -- Remotes
@@ -7134,6 +7759,32 @@ local function onPlayerAdded(player)
 
 	profiles[player] = profile
 
+	-- v11: the lobby's chosen mountain is the server-wide pick for the next
+	-- run. Fresh joiners see it; if it is still locked for them, their runs
+	-- fall back to Verdant Peak until they unlock it.
+	if Shared.isMountainUnlocked(profile, selectedMountainKey) then
+		profile.SelectedMountain = selectedMountainKey
+	else
+		profile.SelectedMountain = "Verdant"
+		local lockedDef = Shared.mountain(selectedMountainKey)
+		if lockedDef and selectedMountainKey ~= "Verdant" then
+			local prev = Shared.mountain(lockedDef.UnlockAfter)
+			task.delay(3, function()
+				if player.Parent and profiles[player] == profile then
+					notify(
+						player,
+						string.format(
+							"The lobby is set to %s. It opens once you reach %s and break its Mountain Heart - until then you dig Verdant Peak.",
+							lockedDef.Name,
+							prev and prev.Name or "the earlier mountain"
+						),
+						"info"
+					)
+				end
+			end)
+		end
+	end
+
 	-- Joining mid-run puts you straight into the action; otherwise you start
 	-- in the lobby.
 	if phase == "Starting" or phase == "Running" then
@@ -7266,7 +7917,7 @@ task.spawn(function()
 		end
 
 		local smelterPos = Shared.Locations.Smelter
-		local summitLoc = Shared.Locations.Summit
+		local summitLoc = summitPoint()
 		local summitTop = Peak * B
 		local casePos = Shared.Lobby.Case
 		local caseRadius = Shared.Lobby.CaseRadius
