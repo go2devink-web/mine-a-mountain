@@ -3151,6 +3151,8 @@ local function addBillboard(adornee, title, subtitle, width, accent, maxDistance
 	titleLabel.Font = Enum.Font.GothamBlack
 	titleLabel.TextSize = 18
 	titleLabel.TextColor3 = accent or Color3.fromRGB(255, 190, 80)
+	titleLabel.TextStrokeColor3 = Color3.fromRGB(10, 8, 16)
+	titleLabel.TextStrokeTransparency = 0.2
 	titleLabel.Text = title
 	titleLabel.Parent = frame
 
@@ -3162,6 +3164,8 @@ local function addBillboard(adornee, title, subtitle, width, accent, maxDistance
 	subLabel.Font = Enum.Font.GothamBold
 	subLabel.TextSize = 11
 	subLabel.TextColor3 = Color3.fromRGB(232, 234, 244)
+	subLabel.TextStrokeColor3 = Color3.fromRGB(10, 8, 16)
+	subLabel.TextStrokeTransparency = 0.3
 	subLabel.Text = subtitle
 	subLabel.Parent = frame
 
@@ -3201,17 +3205,17 @@ local function buildLighting()
 
 	local bloom = Instance.new("BloomEffect")
 	bloom.Name = "MountainBloom"
-	bloom.Intensity = 0.55
+	bloom.Intensity = 0.62
 	bloom.Size = 30
-	bloom.Threshold = 0.9
+	bloom.Threshold = 0.85
 	bloom.Parent = Lighting
 
 	local correction = Instance.new("ColorCorrectionEffect")
 	correction.Name = "MountainGrade"
-	correction.Brightness = 0.03
-	correction.Contrast = 0.14
-	correction.Saturation = 0.2
-	correction.TintColor = Color3.fromRGB(255, 248, 236)
+	correction.Brightness = 0.05
+	correction.Contrast = 0.16
+	correction.Saturation = 0.34
+	correction.TintColor = Color3.fromRGB(255, 250, 240)
 	correction.Parent = Lighting
 
 	local rays = Instance.new("SunRaysEffect")
@@ -3227,7 +3231,7 @@ local function buildEnvironment(parent)
 		Name = "ValleyFloor",
 		Size = Vector3.new(4000, 2, 4000),
 		CFrame = CFrame.new(0, -1, 0),
-		Color = Color3.fromRGB(98, 142, 76),
+		Color = Color3.fromRGB(108, 158, 78),
 		Material = Enum.Material.Grass,
 		CastShadow = false,
 	})
@@ -3238,7 +3242,7 @@ local function buildEnvironment(parent)
 		Vector3.new(0, 0.04, -20),
 		0.1,
 		236,
-		Color3.fromRGB(86, 136, 68),
+		Color3.fromRGB(94, 150, 72),
 		Enum.Material.LeafyGrass,
 		UPRIGHT,
 		{
@@ -3266,7 +3270,7 @@ local function buildEnvironment(parent)
 		Name = "StreamWater",
 		Size = Vector3.new(280, 0.14, 9),
 		CFrame = CFrame.new(0, 0.12, 138),
-		Color = Color3.fromRGB(70, 150, 200),
+		Color = Color3.fromRGB(84, 170, 224),
 		Material = Enum.Material.Water,
 		Transparency = 0.22,
 		Reflectance = 0.1,

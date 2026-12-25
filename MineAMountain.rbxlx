@@ -213,8 +213,8 @@ Shared.Blocks = {
 		Value = 10,
 		Hardness = 6,
 		Color = Color3.fromRGB(120, 110, 102),
-		Accent = Color3.fromRGB(214, 146, 92),
-		IconColor = Color3.fromRGB(214, 146, 92),
+		Accent = Color3.fromRGB(242, 162, 96),
+		IconColor = Color3.fromRGB(242, 162, 96),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Metal,
 		Nuggets = 2,
@@ -225,8 +225,8 @@ Shared.Blocks = {
 		Value = 22,
 		Hardness = 8,
 		Color = Color3.fromRGB(124, 116, 98),
-		Accent = Color3.fromRGB(255, 202, 64),
-		IconColor = Color3.fromRGB(255, 202, 64),
+		Accent = Color3.fromRGB(255, 216, 64),
+		IconColor = Color3.fromRGB(255, 216, 64),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Metal,
 		Nuggets = 2,
@@ -237,8 +237,8 @@ Shared.Blocks = {
 		Value = 45,
 		Hardness = 11,
 		Color = Color3.fromRGB(92, 76, 112),
-		Accent = Color3.fromRGB(186, 100, 255),
-		IconColor = Color3.fromRGB(186, 100, 255),
+		Accent = Color3.fromRGB(206, 112, 255),
+		IconColor = Color3.fromRGB(206, 112, 255),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Neon,
 		Nuggets = 2,
@@ -249,8 +249,8 @@ Shared.Blocks = {
 		Value = 90,
 		Hardness = 15,
 		Color = Color3.fromRGB(88, 112, 128),
-		Accent = Color3.fromRGB(112, 238, 255),
-		IconColor = Color3.fromRGB(112, 238, 255),
+		Accent = Color3.fromRGB(126, 246, 255),
+		IconColor = Color3.fromRGB(126, 246, 255),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Neon,
 		Nuggets = 2,
@@ -261,8 +261,8 @@ Shared.Blocks = {
 		Value = 0, -- never sold: breaking one adds Crystals straight to the wallet
 		Hardness = 13,
 		Color = Color3.fromRGB(60, 74, 118),
-		Accent = Color3.fromRGB(96, 160, 255),
-		IconColor = Color3.fromRGB(96, 160, 255),
+		Accent = Color3.fromRGB(106, 176, 255),
+		IconColor = Color3.fromRGB(106, 176, 255),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Neon,
 		Nuggets = 3,
@@ -274,8 +274,8 @@ Shared.Blocks = {
 		Value = 1500,
 		Hardness = 45,
 		Color = Color3.fromRGB(104, 24, 48),
-		Accent = Color3.fromRGB(255, 90, 112),
-		IconColor = Color3.fromRGB(255, 90, 112),
+		Accent = Color3.fromRGB(255, 96, 124),
+		IconColor = Color3.fromRGB(255, 96, 124),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Neon,
 		Nuggets = 5,
@@ -4126,6 +4126,8 @@ local function addBillboard(adornee, title, subtitle, width, accent, maxDistance
 	titleLabel.Font = Enum.Font.GothamBlack
 	titleLabel.TextSize = 18
 	titleLabel.TextColor3 = accent or Color3.fromRGB(255, 190, 80)
+	titleLabel.TextStrokeColor3 = Color3.fromRGB(10, 8, 16)
+	titleLabel.TextStrokeTransparency = 0.2
 	titleLabel.Text = title
 	titleLabel.Parent = frame
 
@@ -4137,6 +4139,8 @@ local function addBillboard(adornee, title, subtitle, width, accent, maxDistance
 	subLabel.Font = Enum.Font.GothamBold
 	subLabel.TextSize = 11
 	subLabel.TextColor3 = Color3.fromRGB(232, 234, 244)
+	subLabel.TextStrokeColor3 = Color3.fromRGB(10, 8, 16)
+	subLabel.TextStrokeTransparency = 0.3
 	subLabel.Text = subtitle
 	subLabel.Parent = frame
 
@@ -4176,17 +4180,17 @@ local function buildLighting()
 
 	local bloom = Instance.new("BloomEffect")
 	bloom.Name = "MountainBloom"
-	bloom.Intensity = 0.55
+	bloom.Intensity = 0.62
 	bloom.Size = 30
-	bloom.Threshold = 0.9
+	bloom.Threshold = 0.85
 	bloom.Parent = Lighting
 
 	local correction = Instance.new("ColorCorrectionEffect")
 	correction.Name = "MountainGrade"
-	correction.Brightness = 0.03
-	correction.Contrast = 0.14
-	correction.Saturation = 0.2
-	correction.TintColor = Color3.fromRGB(255, 248, 236)
+	correction.Brightness = 0.05
+	correction.Contrast = 0.16
+	correction.Saturation = 0.34
+	correction.TintColor = Color3.fromRGB(255, 250, 240)
 	correction.Parent = Lighting
 
 	local rays = Instance.new("SunRaysEffect")
@@ -4202,7 +4206,7 @@ local function buildEnvironment(parent)
 		Name = "ValleyFloor",
 		Size = Vector3.new(4000, 2, 4000),
 		CFrame = CFrame.new(0, -1, 0),
-		Color = Color3.fromRGB(98, 142, 76),
+		Color = Color3.fromRGB(108, 158, 78),
 		Material = Enum.Material.Grass,
 		CastShadow = false,
 	})
@@ -4213,7 +4217,7 @@ local function buildEnvironment(parent)
 		Vector3.new(0, 0.04, -20),
 		0.1,
 		236,
-		Color3.fromRGB(86, 136, 68),
+		Color3.fromRGB(94, 150, 72),
 		Enum.Material.LeafyGrass,
 		UPRIGHT,
 		{
@@ -4241,7 +4245,7 @@ local function buildEnvironment(parent)
 		Name = "StreamWater",
 		Size = Vector3.new(280, 0.14, 9),
 		CFrame = CFrame.new(0, 0.12, 138),
-		Color = Color3.fromRGB(70, 150, 200),
+		Color = Color3.fromRGB(84, 170, 224),
 		Material = Enum.Material.Water,
 		Transparency = 0.22,
 		Reflectance = 0.1,
@@ -8380,18 +8384,18 @@ local playerGui = player:WaitForChild("PlayerGui")
 -- ===========================================================================
 
 local COLORS = {
-	ink = Color3.fromRGB(20, 18, 28),
-	panel = Color3.fromRGB(26, 24, 36),
-	row = Color3.fromRGB(40, 38, 54),
-	text = Color3.fromRGB(245, 246, 252),
-	muted = Color3.fromRGB(176, 182, 202),
-	gold = Color3.fromRGB(255, 190, 80),
-	amber = Color3.fromRGB(255, 150, 60),
-	green = Color3.fromRGB(120, 235, 150),
-	cyan = Color3.fromRGB(110, 225, 255),
-	red = Color3.fromRGB(255, 108, 118),
-	purple = Color3.fromRGB(204, 146, 255),
-	pink = Color3.fromRGB(255, 112, 164),
+	ink = Color3.fromRGB(16, 13, 24),
+	panel = Color3.fromRGB(30, 26, 46),
+	row = Color3.fromRGB(48, 42, 66),
+	text = Color3.fromRGB(252, 253, 255),
+	muted = Color3.fromRGB(192, 200, 226),
+	gold = Color3.fromRGB(255, 202, 62),
+	amber = Color3.fromRGB(255, 158, 42),
+	green = Color3.fromRGB(96, 250, 136),
+	cyan = Color3.fromRGB(98, 242, 255),
+	red = Color3.fromRGB(255, 92, 110),
+	purple = Color3.fromRGB(212, 138, 255),
+	pink = Color3.fromRGB(255, 106, 168),
 	white = Color3.fromRGB(255, 255, 255),
 }
 
@@ -8429,6 +8433,17 @@ local function new(className, props, parent)
 	local instance = Instance.new(className)
 	for key, value in pairs(props) do
 		instance[key] = value
+	end
+	-- Cartoon style, like most attention-grabbing games: almost every piece of
+	-- text gets a soft black outline so it pops against any background. Any
+	-- caller can override it by passing TextStrokeColor3 / TextStrokeTransparency.
+	if instance:IsA("TextLabel") or instance:IsA("TextButton") or instance:IsA("TextBox") then
+		if props.TextStrokeColor3 == nil then
+			instance.TextStrokeColor3 = Color3.fromRGB(10, 8, 16)
+		end
+		if props.TextStrokeTransparency == nil then
+			instance.TextStrokeTransparency = 0.42
+		end
 	end
 	if parent then
 		instance.Parent = parent
@@ -8692,7 +8707,7 @@ local cashIcon = new("Frame", {
 	ZIndex = 2,
 }, walletPanel)
 addCorner(cashIcon, 6)
-addStroke(cashIcon, COLORS.white, 1.4, 0.4)
+addStroke(cashIcon, Color3.fromRGB(10, 8, 16), 2.2, 0.05)
 local cashIconText = new("TextLabel", {
 	Name = "CashIconText",
 	BackgroundTransparency = 1,
@@ -8722,7 +8737,7 @@ local coinsBack = new("Frame", {
 	ZIndex = 3,
 }, coinsIcon)
 addCorner(coinsBack, 12)
-addStroke(coinsBack, COLORS.white, 1.4, 0.4)
+addStroke(coinsBack, Color3.fromRGB(10, 8, 16), 2.2, 0.05)
 local coinsFront = new("Frame", {
 	Name = "CoinsFront",
 	Position = UDim2.new(0, 2, 0, 8),
@@ -8732,7 +8747,7 @@ local coinsFront = new("Frame", {
 	ZIndex = 4,
 }, coinsIcon)
 addCorner(coinsFront, 12)
-addStroke(coinsFront, COLORS.white, 1.4, 0.4)
+addStroke(coinsFront, Color3.fromRGB(10, 8, 16), 2.2, 0.05)
 local coinsFrontText = new("TextLabel", {
 	Name = "CoinsFrontText",
 	BackgroundTransparency = 1,
@@ -8756,20 +8771,20 @@ local crystalWallet = new("Frame", {
 	ZIndex = 2,
 }, hud)
 addCorner(crystalWallet, 14)
-addStroke(crystalWallet, Color3.fromRGB(96, 160, 255), 1.4, 0.55)
+addStroke(crystalWallet, Color3.fromRGB(106, 176, 255), 1.4, 0.55)
 addPanelGradient(crystalWallet, 14)
 local crystalGem = new("Frame", {
 	Name = "CrystalGem",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(0, 25, 0.5, 0),
 	Size = UDim2.new(0, 22, 0, 22),
-	BackgroundColor3 = Color3.fromRGB(96, 160, 255),
+	BackgroundColor3 = Color3.fromRGB(106, 176, 255),
 	BorderSizePixel = 0,
 	Rotation = 45,
 	ZIndex = 3,
 }, crystalWallet)
 addCorner(crystalGem, 4)
-addStroke(crystalGem, COLORS.white, 1.4, 0.5)
+addStroke(crystalGem, Color3.fromRGB(10, 8, 16), 2.2, 0.05)
 new("UIGradient", {
 	Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.fromRGB(150, 220, 255)),
@@ -8796,7 +8811,7 @@ local crystalLabel = new("TextLabel", {
 	Font = Enum.Font.GothamBlack,
 	TextSize = 20,
 	TextScaled = true,
-	TextColor3 = Color3.fromRGB(150, 220, 255),
+	TextColor3 = Color3.fromRGB(160, 232, 255),
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "0",
 	ZIndex = 3,
@@ -11738,8 +11753,8 @@ end
 -- Crystal Skill Tree overlay: permanent upgrades bought with Crystals
 -- ===========================================================================
 
-local CRYSTAL_BLUE = Color3.fromRGB(96, 160, 255)
-local CRYSTAL_LIGHT = Color3.fromRGB(150, 220, 255)
+local CRYSTAL_BLUE = Color3.fromRGB(106, 176, 255)
+local CRYSTAL_LIGHT = Color3.fromRGB(160, 232, 255)
 
 local skillsOverlay = new("Frame", {
 	Name = "SkillsOverlay",

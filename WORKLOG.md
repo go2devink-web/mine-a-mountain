@@ -392,3 +392,30 @@
 3. Buy Titan Drill I and confirm the Giant Drill bores while driving with no trigger held; compare drill damage at II+.
 4. Time crystal income per run (target ~3-5) against `Shared.Skills` costs and adjust `rollOre`'s pCrystal if it feels too rare or too common.
 5. Publish the place to Roblox and record the live link.
+
+## 2026-12-25 (v10) - Vibrant pass: black text outlines, black-outlined wallet icons, brighter whole game
+
+**Asked:** "make everything in the game more vibrant and all the icons of the wallets should have black outlines and almost all text should have black outlines and just make the whole game more vibrant cuz vibrant = more attention and also thats how most games are" (and asked whether that is a good update - it is: bright colours + black outlines is the classic cartoon style that pulls the eye).
+
+**Built (v10):**
+
+- `Client.client.luau`:
+  - The `new()` UI helper now stamps **almost every piece of text with a soft black outline** (`TextStrokeColor3` = near-black, `TextStrokeTransparency` = 0.42) on TextLabels, TextButtons and TextBoxes, unless a caller passes its own stroke settings. That covers the whole HUD, wallets, toasts, banners, timer, target panel, workshop/case/results/pass/skills overlays and buttons.
+  - **Wallet icons get black outlines** (UIStroke near-black, 2.2px): the green Cash banknote "$", both stacked gold Coins, and the blue crystal gem.
+  - Brighter `COLORS` palette: gold (255,202,62), green (96,250,136), cyan (98,242,255), red (255,92,110), purple (212,138,255), pink (255,106,168), richer panel/row tones; crystal blue bumped to (106,176,255) across the crystals wallet, its icon and the CrystalBurst FX.
+- `Main.server.luau`:
+  - `addBillboard` title + subtitle now carry the same black text outline, so every world sign/billboard pops too.
+  - `buildLighting`: stronger colour grading (Saturation 0.2 -> 0.34, Contrast 0.14 -> 0.16, Brightness 0.03 -> 0.05) and slightly stronger bloom (Intensity 0.55 -> 0.62, Threshold 0.9 -> 0.85).
+  - World colours: greener valley grass and arena grass, bluer stream water.
+- `Shared.luau`: brighter ore accents - Iron (242,162,96), Gold (255,216,64), Amethyst (206,112,255), Diamond (126,246,255), Crystal (106,176,255), Heart (255,96,124) - so mined blocks, nuggets and the target panel icon glow harder.
+- No gameplay numbers changed; purely visual.
+
+**Verified:** `stylua --check` clean, `luau-compile` exit 0 for Shared/server/client, API dump check clean (now also covering TextLabel.TextStrokeColor3 / TextStrokeTransparency, ColorCorrectionEffect and BloomEffect properties), `build_rbxlx.py` verified, `rojo build` exit 0, and the 60-check extracted rig+skill harness re-ran green after the pass. Real Roblox Studio still not opened, so how the outlines and new grading actually read in-engine remains unverified.
+
+**Published:** https://github.com/go2devink-web/mine-a-mountain (v10 push to `main`).
+
+**Next:**
+
+1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5: check the wallet icons (black outlines on the green $, stacked coins and blue gem), that the text outlines read well at small sizes (9-11px labels) without looking muddy, and that the stronger colour grading is not oversaturated on the mountain.
+2. If any label looks too busy, that label can opt out by passing TextStrokeTransparency = 1 in its props; tweak the global strength in the `new()` helper.
+3. Publish the place to Roblox and record the live link.

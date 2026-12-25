@@ -8,7 +8,7 @@ Since v7 you can hop into the **drivable Excavator** parked in its bay beside ca
 
 Zero external assets. Every block, tree, cloud, building, lobby crate, pickaxe, particle and pixel of HUD is built from Luau code at run time.
 
-![status](https://img.shields.io/badge/status-playable%20v9-ffbe50)
+![status](https://img.shields.io/badge/status-playable%20v10-ffbe50)
 ![engine](https://img.shields.io/badge/engine-Roblox-6ee1ff)
 ![players](https://img.shields.io/badge/players-1%2B%20co--op-78eb96)
 
@@ -586,6 +586,19 @@ Mountain shape and ore odds live in `generateMountain` / `rollOre` in `Main.serv
 
 ---
 
+## Vibrant pass (v10)
+
+A whole-game pop pass - vibrant colours and cartoon-style black outlines, because bright + outlined is what makes games catch attention:
+
+- **Almost all text now has a soft black outline** (`TextStrokeColor3` / `TextStrokeTransparency`): every HUD label, button, toast, banner, overlay title, wallet count, target panel, results card and the world billboards/signs. A caller can still opt out per-label.
+- **All wallet icons have black outlines:** the green Cash banknote, the two stacked gold Coins, and the blue crystal gem.
+- **Brighter palette:** gold/green/cyan/red/purple/pink accents are more saturated, panels are a touch richer, and the crystal blue is punchier.
+- **Brighter world:** stronger colour grading (saturation 0.2 -> 0.34, more contrast and brightness), slightly stronger bloom, greener grass, bluer stream water, and more vivid ore accents (Iron, Gold, Amethyst, Diamond, Crystal and the Heart glow harder).
+
+No gameplay numbers changed - this pass is purely visual.
+
+---
+
 ## Visual pass (v5)
 
 No gameplay numbers changed in v5 - this pass was lighting, atmosphere, models, effects and HUD polish:
@@ -603,7 +616,7 @@ Roblox Studio was not opened while building these updates, so verification used 
 
 - **v7/v8 drivable rig logic tests (51 checks, all passing):** the real `rigBlocked`, `rigBite`, `updateRig`, `updateExcavator` and `updateDrillRig` functions are extracted verbatim from `Main.server.luau` and run against minimal `Vector3` / `CFrame` stand-ins and a stub block grid. Excavator coverage: 17 studs/s forward, 11 reverse, 70 degrees/s left/right tank turns, deadzone, arena clamping at x = 94 and z = 110, chewing a 4-column wall while digging exactly the 3-wide x 2-tall lane (24 blocks), side columns and layer-2 roof untouched, the 60-HP Heart surviving one bite (Hit FX) then breaking, a full backpack stopping the rig with a warning, stopping at the Boots Stand, throttle ignored during the countdown, the `DrivingExcavator` attribute / prompt Drive-Exit flips, kick-out outside Running and re-seating. Giant Drill coverage: 16 studs/s forward / 10 reverse / 80 degrees/s turns, **driving into the rock with NO trigger breaks nothing (half manual)**, holding the trigger bores a 3-wide x 3-tall lane (36 blocks) through the wall with side columns and layer-3 roof untouched, a bite is capped at exactly 18 blocks, 90 damage pops the 60-HP Heart in one bite, a stale trigger older than 1.5s no longer bores while a fresh hold resumes, the `DrivingDrill` attribute / prompt flips, kick-out outside Running, and a full backpack stops the held drill with a warning.
 - **v9 crystal skill logic (9 extra checks, 60 total, all passing):** the same extracted harness now also loads the real `Shared.Skills` table and `skillLevel` helper. It verifies the roman numerals I-V, 10 skills with five distinct costs each (and skills do not all share one price), per-level cost lookups and unknown-key rejection, **Rig Mechanic V driving the Excavator 30% faster (17 -> 22.1 studs/s) and the Drill 30% faster (16 -> 20.8 studs/s)**, **Titan Drill I auto-boring a 4-column wall with NO trigger held**, Titan Drill II raising damage from 90 to 100.8 so a 95-HP block breaks in one bite (it survives at 90), and the crystal block definition.
-- **v7-v9 static checks:** `luau-compile` exit 0 for all three scripts; `stylua --check` clean; every `Enum.*`, `Instance.new` class, `GetService` and the VehicleSeat / Model.PivotTo / RunService.Heartbeat / KeyCode.ButtonB / Camera.WorldToScreenPoint / Part.Shape symbols checked against the Roblox API dump; `python build/build_rbxlx.py` verified the embedded scripts byte-identical; `rojo build` exit 0.
+- **v7-v10 static checks:** `luau-compile` exit 0 for all three scripts; `stylua --check` clean; every `Enum.*`, `Instance.new` class, `GetService` and the VehicleSeat / Model.PivotTo / RunService.Heartbeat / KeyCode.ButtonB / Camera.WorldToScreenPoint / Part.Shape / TextLabel.TextStrokeColor3 / ColorCorrectionEffect symbols checked against the Roblox API dump; `python build/build_rbxlx.py` verified the embedded scripts byte-identical; `rojo build` exit 0. The 60-check rig+skill harness was re-run after the v10 visual pass and still passes (no gameplay logic changed).
 - **v6 and earlier:** the offline Roblox mock suites (735 desktop + 79 mobile = **814 checks**) were not re-run for v7/v8 (their temp workspace was cleared between days); the v7/v8 changes do not touch the Miner Pass, daily, contract, shop, case, Forge or RunResults code paths.
 
 - **Luau compiler:** all three scripts compile with `luau-compile` (exit 0).
@@ -639,7 +652,7 @@ Roblox Studio was not opened while building these updates, so verification used 
 
 ## Status & next steps
 
-**Status:** playable v9 (2026-12-25). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools, height/depth hardness, 4-hit Wooden Stone, smelting smoke, full visual/HUD/FX pass, the retention layer (24-tier Miner Pass, 7-day daily streak, three daily contracts, tier-up banners and confetti), the drivable tracked Excavator, the half-manual Giant Drill truck, and the crystal currency with the 10-skill Crystal Skill Tree (I-V roman levels, different costs, cancel/upgrade confirm bar) are complete; not yet published to Roblox or visually playtested in Studio.
+**Status:** playable v10 (2026-12-25). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools, height/depth hardness, 4-hit Wooden Stone, smelting smoke, full visual/HUD/FX pass, the retention layer (24-tier Miner Pass, 7-day daily streak, three daily contracts, tier-up banners and confetti), the drivable tracked Excavator, the half-manual Giant Drill truck, the crystal currency with the 10-skill Crystal Skill Tree (I-V roman levels, different costs, cancel/upgrade confirm bar), and the v10 vibrant pass (black text outlines, black-outlined wallet icons, brighter palette and world grade) are complete; not yet published to Roblox or visually playtested in Studio.
 
 **Suggested next steps:**
 1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5, and test the full loop: mine with Wooden, sell for Coins, buy temporary Stone at the Forge, see Results bank leftover Coins as Cash, then upgrade Wooden/Stone at the lobby Workshop and replay.

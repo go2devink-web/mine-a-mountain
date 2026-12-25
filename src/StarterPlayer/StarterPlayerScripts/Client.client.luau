@@ -52,18 +52,18 @@ local playerGui = player:WaitForChild("PlayerGui")
 -- ===========================================================================
 
 local COLORS = {
-	ink = Color3.fromRGB(20, 18, 28),
-	panel = Color3.fromRGB(26, 24, 36),
-	row = Color3.fromRGB(40, 38, 54),
-	text = Color3.fromRGB(245, 246, 252),
-	muted = Color3.fromRGB(176, 182, 202),
-	gold = Color3.fromRGB(255, 190, 80),
-	amber = Color3.fromRGB(255, 150, 60),
-	green = Color3.fromRGB(120, 235, 150),
-	cyan = Color3.fromRGB(110, 225, 255),
-	red = Color3.fromRGB(255, 108, 118),
-	purple = Color3.fromRGB(204, 146, 255),
-	pink = Color3.fromRGB(255, 112, 164),
+	ink = Color3.fromRGB(16, 13, 24),
+	panel = Color3.fromRGB(30, 26, 46),
+	row = Color3.fromRGB(48, 42, 66),
+	text = Color3.fromRGB(252, 253, 255),
+	muted = Color3.fromRGB(192, 200, 226),
+	gold = Color3.fromRGB(255, 202, 62),
+	amber = Color3.fromRGB(255, 158, 42),
+	green = Color3.fromRGB(96, 250, 136),
+	cyan = Color3.fromRGB(98, 242, 255),
+	red = Color3.fromRGB(255, 92, 110),
+	purple = Color3.fromRGB(212, 138, 255),
+	pink = Color3.fromRGB(255, 106, 168),
 	white = Color3.fromRGB(255, 255, 255),
 }
 
@@ -101,6 +101,17 @@ local function new(className, props, parent)
 	local instance = Instance.new(className)
 	for key, value in pairs(props) do
 		instance[key] = value
+	end
+	-- Cartoon style, like most attention-grabbing games: almost every piece of
+	-- text gets a soft black outline so it pops against any background. Any
+	-- caller can override it by passing TextStrokeColor3 / TextStrokeTransparency.
+	if instance:IsA("TextLabel") or instance:IsA("TextButton") or instance:IsA("TextBox") then
+		if props.TextStrokeColor3 == nil then
+			instance.TextStrokeColor3 = Color3.fromRGB(10, 8, 16)
+		end
+		if props.TextStrokeTransparency == nil then
+			instance.TextStrokeTransparency = 0.42
+		end
 	end
 	if parent then
 		instance.Parent = parent
@@ -364,7 +375,7 @@ local cashIcon = new("Frame", {
 	ZIndex = 2,
 }, walletPanel)
 addCorner(cashIcon, 6)
-addStroke(cashIcon, COLORS.white, 1.4, 0.4)
+addStroke(cashIcon, Color3.fromRGB(10, 8, 16), 2.2, 0.05)
 local cashIconText = new("TextLabel", {
 	Name = "CashIconText",
 	BackgroundTransparency = 1,
@@ -394,7 +405,7 @@ local coinsBack = new("Frame", {
 	ZIndex = 3,
 }, coinsIcon)
 addCorner(coinsBack, 12)
-addStroke(coinsBack, COLORS.white, 1.4, 0.4)
+addStroke(coinsBack, Color3.fromRGB(10, 8, 16), 2.2, 0.05)
 local coinsFront = new("Frame", {
 	Name = "CoinsFront",
 	Position = UDim2.new(0, 2, 0, 8),
@@ -404,7 +415,7 @@ local coinsFront = new("Frame", {
 	ZIndex = 4,
 }, coinsIcon)
 addCorner(coinsFront, 12)
-addStroke(coinsFront, COLORS.white, 1.4, 0.4)
+addStroke(coinsFront, Color3.fromRGB(10, 8, 16), 2.2, 0.05)
 local coinsFrontText = new("TextLabel", {
 	Name = "CoinsFrontText",
 	BackgroundTransparency = 1,
@@ -428,20 +439,20 @@ local crystalWallet = new("Frame", {
 	ZIndex = 2,
 }, hud)
 addCorner(crystalWallet, 14)
-addStroke(crystalWallet, Color3.fromRGB(96, 160, 255), 1.4, 0.55)
+addStroke(crystalWallet, Color3.fromRGB(106, 176, 255), 1.4, 0.55)
 addPanelGradient(crystalWallet, 14)
 local crystalGem = new("Frame", {
 	Name = "CrystalGem",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(0, 25, 0.5, 0),
 	Size = UDim2.new(0, 22, 0, 22),
-	BackgroundColor3 = Color3.fromRGB(96, 160, 255),
+	BackgroundColor3 = Color3.fromRGB(106, 176, 255),
 	BorderSizePixel = 0,
 	Rotation = 45,
 	ZIndex = 3,
 }, crystalWallet)
 addCorner(crystalGem, 4)
-addStroke(crystalGem, COLORS.white, 1.4, 0.5)
+addStroke(crystalGem, Color3.fromRGB(10, 8, 16), 2.2, 0.05)
 new("UIGradient", {
 	Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.fromRGB(150, 220, 255)),
@@ -468,7 +479,7 @@ local crystalLabel = new("TextLabel", {
 	Font = Enum.Font.GothamBlack,
 	TextSize = 20,
 	TextScaled = true,
-	TextColor3 = Color3.fromRGB(150, 220, 255),
+	TextColor3 = Color3.fromRGB(160, 232, 255),
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "0",
 	ZIndex = 3,
@@ -3410,8 +3421,8 @@ end
 -- Crystal Skill Tree overlay: permanent upgrades bought with Crystals
 -- ===========================================================================
 
-local CRYSTAL_BLUE = Color3.fromRGB(96, 160, 255)
-local CRYSTAL_LIGHT = Color3.fromRGB(150, 220, 255)
+local CRYSTAL_BLUE = Color3.fromRGB(106, 176, 255)
+local CRYSTAL_LIGHT = Color3.fromRGB(160, 232, 255)
 
 local skillsOverlay = new("Frame", {
 	Name = "SkillsOverlay",
