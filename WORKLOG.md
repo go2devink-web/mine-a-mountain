@@ -581,3 +581,38 @@ Warning: [Mine a Mountain] WORLD BUILD FAILED: The current thread cannot write '
 1. Open `MineAMountain.rbxlx` in Roblox Studio and press F5. The label should now count through GETTING READY -> BUILDING THE VALLEY -> BUILDING THE CAMP -> BUILDING THE LOBBY AND VEHICLES -> BUILDING THE MOUNTAIN... N%, then the lobby/camp should appear. In View -> Output the last `[Mine a Mountain]` line should read `World ready in X seconds` (if anything still fails it will print `WORLD BUILD FAILED: <exact reason>` instead).
 2. If a new WORLD BUILD FAILED line appears after the lighting fix, send that line - the pcall will name the exact next blocker.
 3. Once it loads: check how many seconds the full mountain takes on the laptop, then do the v13 events / v12 vehicle / v11 mountains playtest passes.
+
+## 2026-12-28 (v13.2b) - First real Studio run after the fix: world builds in 6.0 seconds, second hidden crash found and fixed in the HUD script
+
+**Tested for real this time** (Studio opened with the rebuilt place, F5 pressed):
+
+```
+[Mine a Mountain] Server script loaded
+[Mine a Mountain] Building the world and the first mountain...
+[Mine a Mountain] Valley, lighting and spawn built
+[Mine a Mountain] Camp and scenery built
+[Mine a Mountain] Lobby, summit and rigs built
+[Mine a Mountain] Mountain 12% built... (24, 34, 46, 58, 70, 82, 94%)
+[Mine a Mountain] World ready in 6.0 seconds
+```
+
+The server crash is gone and the full 13,000-block mountain now builds in **6.0 seconds** on the laptop.
+
+**Second crash uncovered by that run:** the client/HUD script died on line 4566:
+
+```
+Error: The current thread cannot write 'LineThickness' (lacking capability RobloxScript)
+Script 'Players.<player>.PlayerScripts.Client', Line 4566
+```
+
+`highlight.LineThickness = 2` on the `Highlight` instance is a RobloxScript-only (hidden, RobloxScriptSecurity) property - the earlier existence check passed, but normal game scripts cannot write it. Because the client script stopped there, its main loop never ran, so the BUILDING label never hid and the HUD never finished setting up - that is why it still looked stuck even once the world existed.
+
+**Fixed:**
+
+- `Client.client.luau`: removed `highlight.LineThickness = 2` (the highlight keeps its default thickness; `Enabled`, `DepthMode`, `FillTransparency`, `OutlineTransparency` are all normal scriptable properties and stay).
+- Re-ran a stricter capability scan of every property read/write and method call in all three scripts against the API dump (security fields + Helps): `Highlight.LineThickness` was the only remaining restricted write; all other hits are name collisions with unrelated classes.
+- `luau-compile` exit 0, `stylua` exit 0, place rebuilt and verified (489.3 KB).
+
+**Published:** https://github.com/go2devink-web/mine-a-mountain - commit `2a1ed71` (fix), on top of `55bbdb9` (server fix) and `b3a760e` (docs).
+
+**Next:** Studio is open with the fixed file - press F5. Expect the build stages, then the world + HOW TO PLAY card + full HUD. Any new red line in View -> Output should name its script and line; send that line.
