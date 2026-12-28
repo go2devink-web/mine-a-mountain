@@ -4563,7 +4563,6 @@ highlight.Enabled = false
 highlight.DepthMode = Enum.HighlightDepthMode.Occluded
 highlight.FillTransparency = 0.72
 highlight.OutlineTransparency = 0
-highlight.LineThickness = 2
 highlight.Parent = hud
 
 local defaultHintText
