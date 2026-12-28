@@ -7440,6 +7440,7 @@ local function buildWorld()
 	buildLighting()
 	buildEnvironment(environment)
 	buildSpawn(camp)
+	ReplicatedStorage:SetAttribute("BuildProgress", -2)
 	print("[Mine a Mountain] Valley, lighting and spawn built")
 
 	stationPrompts.Smelter = buildSmelter(camp)
@@ -7450,6 +7451,7 @@ local function buildWorld()
 	buildCampfire(camp)
 	buildTrail(camp)
 	buildScenery(scenery)
+	ReplicatedStorage:SetAttribute("BuildProgress", -3)
 	print("[Mine a Mountain] Camp and scenery built")
 
 	buildLobby(lobby)
@@ -7458,6 +7460,7 @@ local function buildWorld()
 	excavator = buildExcavator(camp)
 	drillRig = buildDrillRig(camp)
 	moleTank = buildMoleTank(camp)
+	ReplicatedStorage:SetAttribute("BuildProgress", -4)
 	print("[Mine a Mountain] Lobby, summit and rigs built")
 
 	return root

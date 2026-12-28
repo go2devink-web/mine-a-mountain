@@ -5485,12 +5485,23 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	end
 	if buildingLabel.Visible then
 		local pct = ReplicatedStorage:GetAttribute("BuildProgress")
+		local stage
 		if type(pct) == "number" and pct >= 0 and pct < 100 then
-			buildingLabel.Text = "BUILDING THE MOUNTAIN... " .. tostring(math.floor(pct)) .. "%"
+			stage = "BUILDING THE MOUNTAIN... " .. tostring(math.floor(pct)) .. "%"
 		elseif pct == -1 then
-			buildingLabel.Text = "GETTING READY..."
+			stage = "GETTING READY..."
+		elseif pct == -2 then
+			stage = "BUILDING THE VALLEY..."
+		elseif pct == -3 then
+			stage = "BUILDING THE CAMP..."
+		elseif pct == -4 then
+			stage = "BUILDING THE LOBBY AND VEHICLES..."
 		else
-			buildingLabel.Text = "BUILDING THE MOUNTAIN..."
+			stage = "BUILDING THE MOUNTAIN..."
+		end
+		if stage ~= buildingStage then
+			buildingStage = stage
+			buildingLabel.Text = stage
 		end
 	end
 	refreshTopHud()
