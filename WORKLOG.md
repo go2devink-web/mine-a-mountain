@@ -654,3 +654,27 @@ Script 'Players.<player>.PlayerScripts.Client', Line 4566
 - Mountains tab visible only while `Phase == "Lobby"` (not Results), matching "visible only in the lobby".
 
 **Next:** Reload `MineAMountain.rbxlx` in Roblox Studio, press F5 and check the lobby (HOW TO PLAY button, MOUNTAINS tab + M key, no hover cards), run E at a difficulty pad, then check the vehicle menus/prices and title-only labels during a run. Any red line in View -> Output should name its script and line - send that line.
+
+## 2026-12-28 (v13.4) - "How to play" kiosk + E shortcut for the help card
+
+**Asked:** "also the help button when presses 'e' should tell you how to play".
+
+**Built:**
+
+- `Main.server.luau`:
+  - New global remote `OpenHelpEvent` (`OpenHelp`).
+  - New global `buildHowToPlayKiosk(folder, kx, kz, gold)` called from `buildLobby` right beside the lobby board at `(cx + 11.2, 164.5)`: wooden post, slate foot, dark board with gold neon trims facing the spawn pad, `SurfaceGui` painted **"How to play"** title + small **"Press E"** hint (no hovering card), neon gold round push-button, and a `ProximityPrompt` stored in global `lobbyHelpPrompt` ("How to play" / "Show Help", range 12).
+  - `lobbyHelpPrompt` reset in `rebuildWorldFor`, and `bindWorldEvents` wires `Triggered` -> `OpenHelpEvent:FireClient(player)` so it survives mountain rebuilds like the other lobby prompts.
+- `Client.client.luau`:
+  - `OpenHelpEvent = remotes:WaitForChild("OpenHelp")` (global on purpose - main chunk is at Luau's 200-local limit).
+  - Top-right button text and help card title changed from "HOW TO PLAY" to **"How to play"**.
+  - Shared helpers `openHelpCard()` / `toggleHelpCard()` (defined after the menu builders): open the card and close Pass, Skills, vehicle and Mountains overlays. The top-right button now just calls `toggleHelpCard()`.
+  - `bindHelpShortcuts()`: counts visible prompts via `ProximityPromptService.PromptShown/PromptHidden`; opens the card when `OpenHelpEvent` arrives (kiosk E), and when **E** is pressed in the Lobby with no prompt on screen and no menu open. When any prompt is visible (pad, kiosk, workshop, stone...) E still belongs to that prompt; outside the Lobby E does nothing new.
+- Verified: `luau-compile --binary` exit 0 on Shared / Server / Client, `stylua` exit 0, `python build/build_rbxlx.py` rebuilt `MineAMountain.rbxlx` (521.4 KB, scripts verified byte-for-byte). Not yet playtested in Studio in this pass.
+
+**Decisions:**
+
+- Interpreted "help button when presses E" as wanting E to open the how-to-play card. Covered both ways: a physical "How to play" kiosk beside the board with an E prompt, and an E shortcut in the open lobby when no prompt is in reach (so it never steals E from difficulty pads/rigs/stones).
+- Kiosk sign shows only painted text + a small "Press E" hint; no hovering billboard, consistent with the v13.3 no-hover-cards rule.
+
+**Next:** Reload `MineAMountain.rbxlx` in Studio, press F5, walk up to the "How to play" board right of the big lobby board and press E (or press E in the open lobby / click the top-right "How to play" button). If anything errors, send the red Output line.

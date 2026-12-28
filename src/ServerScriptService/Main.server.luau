@@ -167,6 +167,12 @@ MountainActionEvent = Instance.new("RemoteEvent")
 MountainActionEvent.Name = "MountainAction"
 MountainActionEvent.Parent = remotes
 
+-- v13.4: fired at the "How to play" kiosk in the lobby so the client opens the
+-- how-to-play card when E is pressed there.
+OpenHelpEvent = Instance.new("RemoteEvent")
+OpenHelpEvent.Name = "OpenHelp"
+OpenHelpEvent.Parent = remotes
+
 -- Early marker for the client: proves the server chunk is alive right after
 -- the remotes exist, before the (potentially slow) world build starts. The
 -- client's BUILDING label reads this to show "GETTING READY..." vs a real %.
@@ -190,6 +196,7 @@ local stationPrompts = {}
 local difficultyPrompts = {}
 mountainPedestals = {} -- [mountainKey] = { prompt, orb, light, def } (v11/v13.3 global; no floating labels)
 lobbyWorkshopPrompt = nil
+lobbyHelpPrompt = nil -- v13.4 "How to play" kiosk prompt (global; rebuilt with the lobby)
 skillShrinePrompt = nil
 lobbyBoardSubtitle = nil
 rebuildWorldFor = nil -- assigned after buildWorld (v11 mountain switch, global)
@@ -5562,6 +5569,90 @@ local function buildScenery(parent)
 	end
 end
 
+-- v13.4: a physical "How to play" kiosk in the lobby. The board is painted with
+-- its title (no hovering card) and its prompt lets E open the how-to-play card.
+-- Kept as its own function so its locals do not eat into buildLobby's budget.
+function buildHowToPlayKiosk(folder, kx, kz, gold)
+	local boardColor = Color3.fromRGB(30, 28, 44)
+	newPart(folder, {
+		Name = "HelpKioskFoot",
+		Size = Vector3.new(1.8, 0.5, 1.8),
+		CFrame = CFrame.new(kx, 1.28, kz),
+		Color = Color3.fromRGB(70, 72, 84),
+		Material = Enum.Material.Slate,
+	})
+	newPart(folder, {
+		Name = "HelpKioskPost",
+		Size = Vector3.new(0.6, 4.6, 0.6),
+		CFrame = CFrame.new(kx, 3.3, kz),
+		Color = Color3.fromRGB(92, 64, 42),
+		Material = Enum.Material.Wood,
+	})
+	-- Sign board facing +Z (toward the spawn pad and the main plaza).
+	local board = newPart(folder, {
+		Name = "HowToPlayBoard",
+		Size = Vector3.new(4.8, 2.3, 0.4),
+		CFrame = CFrame.new(kx, 5.8, kz),
+		Color = boardColor,
+		Material = Enum.Material.Slate,
+	})
+	for _, trimY in ipairs({ 6.95, 4.65 }) do
+		newPart(folder, {
+			Name = "HelpKioskTrim",
+			Size = Vector3.new(5.0, 0.18, 0.5),
+			CFrame = CFrame.new(kx, trimY, kz),
+			Color = gold,
+			Material = Enum.Material.Neon,
+			CastShadow = false,
+		})
+	end
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "HowToPlayGui"
+	gui.Face = Enum.NormalId.Back
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 45
+	gui.LightInfluence = 0
+	gui.Parent = board
+	local title = Instance.new("TextLabel")
+	title.Name = "Title"
+	title.BackgroundTransparency = 1
+	title.Position = UDim2.new(0.06, 0, 0.08, 0)
+	title.Size = UDim2.new(0.88, 0, 0.54, 0)
+	title.Font = Enum.Font.GothamBlack
+	title.TextScaled = true
+	title.TextColor3 = gold
+	title.TextStrokeColor3 = Color3.fromRGB(10, 8, 16)
+	title.TextStrokeTransparency = 0.2
+	title.Text = "How to play"
+	title.Parent = gui
+	local hint = Instance.new("TextLabel")
+	hint.Name = "Hint"
+	hint.BackgroundTransparency = 1
+	hint.Position = UDim2.new(0.06, 0, 0.66, 0)
+	hint.Size = UDim2.new(0.88, 0, 0.25, 0)
+	hint.Font = Enum.Font.GothamBold
+	hint.TextScaled = true
+	hint.TextColor3 = Color3.fromRGB(240, 242, 250)
+	hint.TextStrokeColor3 = Color3.fromRGB(10, 8, 16)
+	hint.TextStrokeTransparency = 0.25
+	hint.Text = "Press E"
+	hint.Parent = gui
+	-- Glowing round push-button on the post, just under the board.
+	cylinder(
+		folder,
+		Vector3.new(kx, 4.15, kz + 0.36),
+		0.36,
+		0.9,
+		gold,
+		Enum.Material.Neon,
+		CFrame.Angles(0, math.rad(90), 0),
+		{ Name = "HowToPlayButton", CastShadow = false }
+	)
+	local anchor = makeAnchor(folder, Vector3.new(kx, 5.0, kz + 0.7), "HowToPlayPromptAnchor")
+	lobbyHelpPrompt = makePrompt(anchor, "How to play", "Show Help", 12)
+	return board
+end
+
 local function buildLobby(folder)
 	local lobby = Shared.Lobby
 	local cx, cz = lobby.Center.X, lobby.Center.Z
@@ -5837,6 +5928,9 @@ local function buildLobby(folder)
 	boardStatus.Text = "Pick a difficulty pad to start a run"
 	boardStatus.Parent = boardGui
 	lobbyBoardSubtitle = boardStatus
+
+	-- v13.4: "How to play" kiosk right beside the board. Walk up and press E.
+	buildHowToPlayKiosk(folder, cx + 11.2, boardZ + 0.5, gold)
 
 	-- Spawn pad and the only SpawnLocation (players are teleported to the arena
 	-- camp when a run starts and back here when it ends).
@@ -7482,6 +7576,7 @@ rebuildWorldFor = function(key)
 	difficultyPrompts = {}
 	mountainPedestals = {}
 	lobbyWorkshopPrompt = nil
+	lobbyHelpPrompt = nil
 	skillShrinePrompt = nil
 	ReplicatedStorage:SetAttribute("WorldBuilding", true)
 	ReplicatedStorage:SetAttribute("BuildProgress", -1)
@@ -8064,6 +8159,15 @@ bindWorldEvents = function()
 				return
 			end
 			OpenPickaxeMenuEvent:FireClient(player)
+		end)
+	end
+
+	-- v13.4: E at the "How to play" kiosk tells the client to open the help card.
+	if lobbyHelpPrompt then
+		lobbyHelpPrompt.Triggered:Connect(function(player)
+			if profiles[player] then
+				OpenHelpEvent:FireClient(player)
+			end
 		end)
 	end
 

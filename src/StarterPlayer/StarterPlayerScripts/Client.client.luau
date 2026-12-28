@@ -47,6 +47,8 @@ local OpenSkillMenuEvent = remotes:WaitForChild("OpenSkillMenu")
 local OpenVehicleMenuEvent = remotes:WaitForChild("OpenVehicleMenu")
 local VehicleActionEvent = remotes:WaitForChild("VehicleAction")
 local MountainActionEvent = remotes:WaitForChild("MountainAction")
+-- v13.4: global on purpose - the main chunk is at Luau's 200-local limit.
+OpenHelpEvent = remotes:WaitForChild("OpenHelp")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -826,7 +828,7 @@ addStroke(skillsButton, Color3.fromRGB(96, 160, 255), 1.5, 0.4)
 addPressFeedback(skillsButton)
 addTextConstraint(skillsButton, 10, 7)
 
--- The how-to-play button now spells out "HOW TO PLAY" instead of a bare "?".
+-- The how-to-play button spells out "How to play" instead of a bare "?".
 local helpButton = new("TextButton", {
 	Name = "HelpButton",
 	AnchorPoint = Vector2.new(1, 0),
@@ -840,7 +842,7 @@ local helpButton = new("TextButton", {
 	TextSize = 11,
 	TextScaled = true,
 	TextColor3 = COLORS.gold,
-	Text = "HOW TO PLAY",
+	Text = "How to play",
 }, hud)
 addCorner(helpButton, 19)
 addStroke(helpButton, COLORS.gold, 1.5, 0.4)
@@ -1394,7 +1396,7 @@ local modalTitle = new("TextLabel", {
 	Font = Enum.Font.GothamBlack,
 	TextSize = 26,
 	TextColor3 = COLORS.gold,
-	Text = "HOW TO PLAY",
+	Text = "How to play",
 	ZIndex = 42,
 }, modalCard)
 
@@ -4553,13 +4555,9 @@ UserInputService.WindowFocusReleased:Connect(function()
 end)
 
 helpButton.Activated:Connect(function()
-	modalOverlay.Visible = not modalOverlay.Visible
-	if modalOverlay.Visible then
-		passOverlay.Visible = false
-		skillsOverlay.Visible = false
-		closeVehicleMenu()
-		closeMountainsPanel()
-	end
+	-- toggleHelpCard is defined with the other help-card helpers after the
+	-- menu builders; it opens or closes the same card the lobby kiosk uses.
+	toggleHelpCard()
 end)
 modalButton.Activated:Connect(function()
 	modalOverlay.Visible = false
@@ -6129,6 +6127,71 @@ function buildVehicleMenu()
 end
 
 buildVehicleMenu()
+
+-- ===========================================================================
+-- v13.4: "How to play" card openers
+-- The top-right button, the "How to play" kiosk in the lobby (E when near it)
+-- and the E shortcut in the open lobby all end up in openHelpCard().
+-- ===========================================================================
+
+function openHelpCard()
+	modalOverlay.Visible = true
+	passOverlay.Visible = false
+	skillsOverlay.Visible = false
+	closeVehicleMenu()
+	closeMountainsPanel()
+end
+
+function toggleHelpCard()
+	if modalOverlay.Visible then
+		modalOverlay.Visible = false
+	else
+		openHelpCard()
+	end
+end
+
+function bindHelpShortcuts()
+	local promptService = game:GetService("ProximityPromptService")
+	local activePrompts = 0
+	promptService.PromptShown:Connect(function()
+		activePrompts += 1
+	end)
+	promptService.PromptHidden:Connect(function()
+		activePrompts = math.max(0, activePrompts - 1)
+	end)
+
+	-- E at the "How to play" kiosk: the server fires this when its prompt triggers.
+	OpenHelpEvent.OnClientEvent:Connect(function()
+		openHelpCard()
+	end)
+
+	-- E in the lobby with no prompt in reach opens the guide too. When a prompt is
+	-- showing (difficulty pad, kiosk, workshop...), E belongs to that prompt.
+	UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		if gameProcessed or input.KeyCode ~= Enum.KeyCode.E then
+			return
+		end
+		if activePrompts > 0 or modalOverlay.Visible then
+			return
+		end
+		local phase = ReplicatedStorage:GetAttribute("Phase") or "Lobby"
+		if phase ~= "Lobby" then
+			return
+		end
+		if caseOverlay.Visible or pickMenuOverlay.Visible or passOverlay.Visible or skillsOverlay.Visible then
+			return
+		end
+		if vehicleMenuUI and vehicleMenuUI.overlay.Visible then
+			return
+		end
+		if mountainMenuUI and mountainMenuUI.panel.Visible then
+			return
+		end
+		openHelpCard()
+	end)
+end
+
+bindHelpShortcuts()
 
 -- First-time help card.
 modalOverlay.Visible = true
