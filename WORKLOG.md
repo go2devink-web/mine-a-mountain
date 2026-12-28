@@ -548,3 +548,36 @@
 1. Reload the place in Studio: confirm the world appears after the first-load wait, the Pass Mini bar is gone, the red "!" shows on MINERS PASS when something is claimable, and the smaller Cash + progress panel read well.
 2. If the first-load wait feels too long, add a server-driven "BUILDING THE MOUNTAIN..." phase banner so it never looks broken.
 3. Continue the v13 events + v12 vehicles playtest pass, then publish the place to Roblox and record the live link.
+
+## 2026-12-28 (v13.2) - Fixed the first-load crash: world build was dying on a plugin-only lighting property
+
+**Asked:** "can you continue the last chat in here?" (the Mine a Mountain Roblox game, after the loading investigation was paused with the temporary 4-block test pile on).
+
+**Root cause (found in the Roblox Studio log from the last test run, `0.751.0.7511605_20261228T073108Z_Studio_CFBC2_last.log`):**
+
+```
+[Mine a Mountain] Server script loaded
+[Mine a Mountain] Building the world and the first mountain...
+Warning: [Mine a Mountain] WORLD BUILD FAILED: The current thread cannot write 'PrioritizeLightingQuality' (lacking capability PluginOrOpenCloud)
+```
+
+`buildLighting()` wrote `Lighting.PrioritizeLightingQuality = false`, a property that only plugins / open-cloud tools are allowed to set. The server's startup `pcall` caught the error, so the whole world build stopped on its first stage and the `MineAMountainWorld` folder was never created. The client's BUILDING label then waited forever (it keyed off that folder), which is why it always looked stuck on "BUILDING THE MOUNTAIN..." no matter how long you waited. Not the laptop, not the mountain size, not the 4-block test.
+
+**Built (v13.2):**
+
+- `Main.server.luau`: removed `Lighting.PrioritizeLightingQuality = false` from `buildLighting()`.
+- `Shared.luau`: `SkipMountain` back to `false` - the full ~13,000-block mountain is restored (the tiny 4-block pile stays only as an optional debug toggle).
+- Build-stage feedback now actually reaches the client:
+  - `Main.server.luau`: `rebuildWorldFor` sets `WorldBuilding = true`, `BuildProgress = -1` and yields one frame so the label can show "GETTING READY..."; `buildWorld` yields after the valley, camp and lobby/rig stages; `WorldBuilding = false` is set once the mountain is finished.
+  - `Client.client.luau`: the BUILDING label now stays visible while `WorldBuilding` is true (or the world folder is missing) instead of hiding as soon as the folder appears, and shows each named stage then `BUILDING THE MOUNTAIN... N%` up to 100%.
+- Place file rebuilt: `MineAMountain.rbxlx` (489.3 KB, embedded scripts verified byte-identical).
+
+**Verified:** `luau-compile` exit 0 on Shared/server/client; `stylua` exit 0; `build/build_rbxlx.py` verified the rebuilt place; scanned every property write and method call in the three scripts against the Roblox API dump `Capabilities` - no other property write or method call needs `PluginOrOpenCloud` or is `NotScriptable`, so nothing else in the scripts is blocked the same way. Not verified in Roblox Studio in this pass (Studio was not run after the fix - the user asked not to open it).
+
+**Published:** https://github.com/go2devink-web/mine-a-mountain (v13.2 push to `main`, commit `55bbdb9`).
+
+**Next:**
+
+1. Open `MineAMountain.rbxlx` in Roblox Studio and press F5. The label should now count through GETTING READY -> BUILDING THE VALLEY -> BUILDING THE CAMP -> BUILDING THE LOBBY AND VEHICLES -> BUILDING THE MOUNTAIN... N%, then the lobby/camp should appear. In View -> Output the last `[Mine a Mountain]` line should read `World ready in X seconds` (if anything still fails it will print `WORLD BUILD FAILED: <exact reason>` instead).
+2. If a new WORLD BUILD FAILED line appears after the lighting fix, send that line - the pcall will name the exact next blocker.
+3. Once it loads: check how many seconds the full mountain takes on the laptop, then do the v13 events / v12 vehicle / v11 mountains playtest passes.
