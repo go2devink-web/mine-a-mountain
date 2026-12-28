@@ -525,3 +525,26 @@
 2. Check the pill on desktop and a narrow phone viewport, and that it hides in the lobby and at Results.
 3. Tune `Shared.RandomEvents` durations/odds and the 60-120s interval once you have seen a few events in a real run.
 4. Do the v12 (Mole Tank, Rock Blaster) and v11 (mountains, relics) playtests, then publish the place to Roblox and record the live link.
+
+## 2026-12-28 (v13.1) - First real Studio playtest: HUD tidy-up from user feedback
+
+**Asked (from the first real Studio session):** the world took a while to appear, and the HUD read too big - make the Miner Pass a single button (delete the big Pass Mini bar under the wallet), show a red "!" on it when there is something to claim, shrink the lobby Cash number, and make the "MOUNTAIN EXCAVATED" panel smaller.
+
+**Built (v13.1):**
+
+- `Client.client.luau`:
+  - Deleted the **Pass Mini bar** (the wide tier/XP card under the wallet). The Miner Pass is now just the top-right button, labelled **MINERS PASS**, which still opens the full overlay on click. `refreshPassMini` now only drives a new **red "!" badge** on the button's corner: visible whenever the daily reward, a pass tier or a finished contract is ready to claim.
+  - Lobby **Cash number smaller** (30px -> 24px max) in the wallet.
+  - **Progress panel smaller** (356x72 -> 300x60) with smaller title, percent, bar and blocks/heart labels, and matching responsive width clamp (240-356 -> 210-300).
+- The "world not loading" report was investigated in the Roblox Studio logs: no script errors - the mountain (13,000+ blocks plus nuggets) is generated synchronously by the server when the place first runs, so the HUD appears over an empty scene for roughly 20-60s on first F5. Behaviour unchanged from earlier versions; worth a proper "Building the mountain..." loading state in a later pass.
+- Docs + place: regenerated `MineAMountain.rbxlx` (483.8 KB) verified by the build script.
+
+**Verified:** `stylua` clean, `luau-compile` exit 0 for Shared/server/client, `python build/build_rbxlx.py` verified embedded scripts byte-identical.
+
+**Published:** https://github.com/go2devink-web/mine-a-mountain (v13.1 push to `main`).
+
+**Next:**
+
+1. Reload the place in Studio: confirm the world appears after the first-load wait, the Pass Mini bar is gone, the red "!" shows on MINERS PASS when something is claimable, and the smaller Cash + progress panel read well.
+2. If the first-load wait feels too long, add a server-driven "BUILDING THE MOUNTAIN..." phase banner so it never looks broken.
+3. Continue the v13 events + v12 vehicles playtest pass, then publish the place to Roblox and record the live link.

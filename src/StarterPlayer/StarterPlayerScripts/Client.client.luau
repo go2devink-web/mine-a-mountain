@@ -357,16 +357,16 @@ local walletKindLabel = new("TextLabel", {
 local coinLabel = new("TextLabel", {
 	Name = "Cash",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 62, 0, 22),
-	Size = UDim2.new(1, -210, 0, 34),
+	Position = UDim2.new(0, 62, 0, 24),
+	Size = UDim2.new(1, -210, 0, 30),
 	Font = Enum.Font.GothamBlack,
-	TextSize = 30,
+	TextSize = 24,
 	TextScaled = true,
 	TextColor3 = COLORS.white,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "$0",
 }, walletPanel)
-addTextConstraint(coinLabel, 28, 14)
+addTextConstraint(coinLabel, 24, 14)
 local coinScale = new("UIScale", { Scale = 1 }, coinLabel)
 
 -- Wallet icons: a vibrant green banknote with a $ for lobby Cash, and two
@@ -577,14 +577,14 @@ local progressPanel = new("Frame", {
 	Name = "ProgressPanel",
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -14, 0, 14),
-	Size = UDim2.new(0, 356, 0, 72),
+	Size = UDim2.new(0, 300, 0, 60),
 	BackgroundColor3 = COLORS.panel,
 	BackgroundTransparency = 0.1,
 	BorderSizePixel = 0,
 }, hud)
-addCorner(progressPanel, 18)
+addCorner(progressPanel, 16)
 addStroke(progressPanel, COLORS.white, 1.2, 0.78)
-addPanelGradient(progressPanel, 18)
+addPanelGradient(progressPanel, 16)
 local progressAccent = new("Frame", {
 	Name = "Accent",
 	AnchorPoint = Vector2.new(0, 0.5),
@@ -597,7 +597,7 @@ local progressAccent = new("Frame", {
 addCorner(progressAccent, 2)
 local progressDot = new("Frame", {
 	Name = "TitleDot",
-	Position = UDim2.new(0, 16, 0, 14),
+	Position = UDim2.new(0, 16, 0, 12),
 	Size = UDim2.new(0, 6, 0, 6),
 	BackgroundColor3 = COLORS.cyan,
 	BorderSizePixel = 0,
@@ -607,45 +607,45 @@ addCorner(progressDot, 3)
 
 local progressTitle = new("TextLabel", {
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 26, 0, 9),
-	Size = UDim2.new(1, -128, 0, 16),
+	Position = UDim2.new(0, 26, 0, 7),
+	Size = UDim2.new(1, -120, 0, 15),
 	Font = Enum.Font.GothamBold,
-	TextSize = 11,
+	TextSize = 10,
 	TextScaled = true,
 	TextColor3 = COLORS.gold,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "MOUNTAIN EXCAVATED",
 }, progressPanel)
-addTextConstraint(progressTitle, 11, 9)
+addTextConstraint(progressTitle, 10, 8)
 
 local progressPercent = new("TextLabel", {
 	Name = "Percent",
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -16, 0, 7),
-	Size = UDim2.new(0, 78, 0, 20),
+	Position = UDim2.new(1, -16, 0, 5),
+	Size = UDim2.new(0, 70, 0, 18),
 	Font = Enum.Font.GothamBlack,
-	TextSize = 16,
+	TextSize = 14,
 	TextColor3 = COLORS.white,
 	TextXAlignment = Enum.TextXAlignment.Right,
 	Text = "0%",
 }, progressPanel)
 
 local progressBarBg = new("Frame", {
-	Position = UDim2.new(0, 16, 0, 31),
-	Size = UDim2.new(1, -32, 0, 10),
+	Position = UDim2.new(0, 16, 0, 25),
+	Size = UDim2.new(1, -32, 0, 8),
 	BackgroundColor3 = Color3.fromRGB(12, 12, 20),
 	BackgroundTransparency = 0.15,
 	BorderSizePixel = 0,
 	ClipsDescendants = true,
 }, progressPanel)
-addCorner(progressBarBg, 5)
+addCorner(progressBarBg, 4)
 local progressBarFill = new("Frame", {
 	Size = UDim2.new(0, 0, 1, 0),
 	BackgroundColor3 = COLORS.gold,
 	BorderSizePixel = 0,
 }, progressBarBg)
-addCorner(progressBarFill, 5)
+addCorner(progressBarFill, 4)
 new("UIGradient", {
 	Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 150, 60)),
@@ -656,31 +656,31 @@ new("UIGradient", {
 local blocksLeftLabel = new("TextLabel", {
 	Name = "BlocksLeft",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 16, 0, 47),
-	Size = UDim2.new(1, -146, 0, 16),
+	Position = UDim2.new(0, 16, 0, 37),
+	Size = UDim2.new(1, -126, 0, 14),
 	Font = Enum.Font.Gotham,
-	TextSize = 11,
+	TextSize = 10,
 	TextScaled = true,
 	TextColor3 = COLORS.muted,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "4,000 blocks left",
 }, progressPanel)
-addTextConstraint(blocksLeftLabel, 11, 8)
+addTextConstraint(blocksLeftLabel, 10, 8)
 
 local heartLabel = new("TextLabel", {
 	Name = "Heart",
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -16, 0, 47),
-	Size = UDim2.new(0, 104, 0, 16),
+	Position = UDim2.new(1, -16, 0, 37),
+	Size = UDim2.new(0, 96, 0, 14),
 	Font = Enum.Font.GothamBold,
-	TextSize = 11,
+	TextSize = 10,
 	TextScaled = true,
 	TextColor3 = COLORS.pink,
 	TextXAlignment = Enum.TextXAlignment.Right,
 	Text = "Heart: hidden",
 }, progressPanel)
-addTextConstraint(heartLabel, 11, 8)
+addTextConstraint(heartLabel, 10, 8)
 
 -- Top-centre: run timer / lobby status pill.
 local timerPill = new("Frame", {
@@ -837,118 +837,33 @@ do
 		TextSize = 10,
 		TextScaled = true,
 		TextColor3 = COLORS.purple,
-		Text = "MINER PASS",
+		Text = "MINERS PASS",
 	}, hud)
 	addCorner(minerPassButton, 19)
 	addStroke(minerPassButton, COLORS.purple, 1.5, 0.4)
 	addPressFeedback(minerPassButton)
 	addTextConstraint(minerPassButton, 11, 8)
 
-	local passMini = new("TextButton", {
-		Name = "PassMini",
-		Position = UDim2.new(0, 14, 0, 152),
-		Size = UDim2.new(0, 300, 0, 46),
-		BackgroundColor3 = COLORS.panel,
-		BackgroundTransparency = 0.08,
-		BorderSizePixel = 0,
-		AutoButtonColor = false,
-		Text = "",
-	}, hud)
-	addCorner(passMini, 14)
-	addStroke(passMini, COLORS.purple, 1.4, 0.45)
-	addPanelGradient(passMini, 14)
-	addPressFeedback(passMini, 1.03)
-
-	local miniDot = new("Frame", {
-		Name = "PassMiniDot",
-		Position = UDim2.new(0, 12, 0, 8),
-		Size = UDim2.new(0, 8, 0, 8),
-		BackgroundColor3 = COLORS.purple,
-		BorderSizePixel = 0,
-	}, passMini)
-	addCorner(miniDot, 4)
-
-	new("TextLabel", {
-		Name = "PassMiniTitle",
-		BackgroundTransparency = 1,
-		Position = UDim2.new(0, 26, 0, 5),
-		Size = UDim2.new(0, 110, 0, 14),
-		Font = Enum.Font.GothamBold,
-		TextSize = 10,
-		TextColor3 = COLORS.purple,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = "MINER PASS",
-	}, passMini)
-
-	local miniTier = new("TextLabel", {
-		Name = "PassMiniTier",
-		BackgroundTransparency = 1,
+	-- A red "!" on the corner of the button whenever there is something ready
+	-- to claim (the daily reward, Miner Pass tiers or finished contracts).
+	local miniBadge = new("TextLabel", {
+		Name = "PassBadge",
+		BackgroundColor3 = COLORS.red,
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 4),
-		Size = UDim2.new(0, 150, 0, 16),
+		Position = UDim2.new(1, 2, 0, -6),
+		Size = UDim2.new(0, 16, 0, 16),
 		Font = Enum.Font.GothamBlack,
 		TextSize = 12,
-		TextColor3 = COLORS.gold,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Text = "TIER 0 / 24",
-	}, passMini)
-
-	local miniXp = new("TextLabel", {
-		Name = "PassMiniXp",
-		BackgroundTransparency = 1,
-		Position = UDim2.new(0, 12, 0, 21),
-		Size = UDim2.new(0, 100, 0, 12),
-		Font = Enum.Font.Gotham,
-		TextSize = 10,
-		TextColor3 = COLORS.muted,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = "0 / 36 XP",
-	}, passMini)
-
-	local miniBadge = new("TextLabel", {
-		Name = "PassMiniBadge",
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 21),
-		Size = UDim2.new(0, 130, 0, 13),
-		Font = Enum.Font.GothamBold,
-		TextSize = 10,
-		TextColor3 = COLORS.gold,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Text = "DAILY READY!",
-	}, passMini)
-
-	local miniBarBg = new("Frame", {
-		Name = "PassMiniBar",
-		Position = UDim2.new(0, 12, 0, 37),
-		Size = UDim2.new(1, -24, 0, 5),
-		BackgroundColor3 = Color3.fromRGB(12, 12, 20),
-		BackgroundTransparency = 0.15,
-		BorderSizePixel = 0,
-		ClipsDescendants = true,
-	}, passMini)
-	addCorner(miniBarBg, 3)
-
-	local miniFill = new("Frame", {
-		Name = "PassMiniFill",
-		Size = UDim2.new(0, 0, 1, 0),
-		BackgroundColor3 = COLORS.purple,
-		BorderSizePixel = 0,
-	}, miniBarBg)
-	addCorner(miniFill, 3)
-	new("UIGradient", {
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(140, 96, 255)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 150, 210)),
-		}),
-	}, miniFill)
+		TextColor3 = COLORS.white,
+		Text = "!",
+		Visible = false,
+		ZIndex = 6,
+	}, minerPassButton)
+	addCorner(miniBadge, 8)
+	addStroke(miniBadge, Color3.fromRGB(10, 8, 16), 1.5, 0.2)
 
 	passMiniUI.openButton = minerPassButton
-	passMiniUI.root = passMini
-	passMiniUI.tier = miniTier
-	passMiniUI.xp = miniXp
 	passMiniUI.badge = miniBadge
-	passMiniUI.fill = miniFill
 end
 
 -- ===========================================================================
@@ -3327,40 +3242,14 @@ do
 			end
 		end
 
-		local key = table.concat({ tier, xp, xpNext, claimable, dailyReady and 1 or 0, questReady }, "|")
+		local key = table.concat({ tostring(claimable), dailyReady and "1" or "0", tostring(questReady) }, "|")
 		if not force and key == passMiniKey then
 			return
 		end
 		passMiniKey = key
 
-		local maxTier = Shared.Pass.TierCount
-		if tier >= maxTier then
-			passMiniUI.tier.Text = string.format("TIER %d / %d MAX", tier, maxTier)
-			passMiniUI.xp.Text = "MAX TIER!"
-			tweenBar(passMiniUI.fill, "miniPass", UDim2.new(1, 0, 1, 0), 0.3)
-		else
-			local prev = Shared.passXpForTier(tier)
-			local nextAt = xpNext > 0 and xpNext or Shared.passXpForTier(tier + 1)
-			local need = math.max(1, nextAt - prev)
-			local into = math.clamp(xp - prev, 0, need)
-			passMiniUI.tier.Text = string.format("TIER %d / %d", tier, maxTier)
-			passMiniUI.xp.Text = string.format("%s / %s XP", formatNumber(into), formatNumber(need))
-			tweenBar(passMiniUI.fill, "miniPass", UDim2.new(into / need, 0, 1, 0), 0.3)
-		end
-
-		if dailyReady then
-			passMiniUI.badge.Text = "DAILY READY!"
-			passMiniUI.badge.TextColor3 = COLORS.gold
-		elseif claimable > 0 then
-			passMiniUI.badge.Text = string.format("%d CLAIM%s!", claimable, claimable == 1 and "" or "S")
-			passMiniUI.badge.TextColor3 = COLORS.purple
-		elseif questReady > 0 then
-			passMiniUI.badge.Text = string.format("%d CONTRACT%s!", questReady, questReady == 1 and "" or "S")
-			passMiniUI.badge.TextColor3 = COLORS.cyan
-		else
-			passMiniUI.badge.Text = "KEEP DIGGING"
-			passMiniUI.badge.TextColor3 = COLORS.muted
-		end
+		-- Red "!" on the MINERS PASS button whenever anything is ready to claim.
+		passMiniUI.badge.Visible = claimable > 0 or dailyReady or questReady > 0
 	end
 
 	refreshPassUI = function(force)
@@ -3561,7 +3450,6 @@ do
 	end)
 
 	passMiniUI.openButton.Activated:Connect(togglePassMenu)
-	passMiniUI.root.Activated:Connect(togglePassMenu)
 	passCloseButton.Activated:Connect(function()
 		passOverlay.Visible = false
 	end)
@@ -4047,8 +3935,8 @@ local function updateLayout()
 	walletPanel.Size = UDim2.new(0, walletW, 0, 92)
 	crystalWallet.Size = UDim2.new(0, vp.X >= 760 and walletW or math.min(walletW, 180), 0, 42)
 
-	local progressW = math.clamp(math.floor(vp.X * 0.38), 240, 356)
-	progressPanel.Size = UDim2.new(0, progressW, 0, 72)
+	local progressW = math.clamp(math.floor(vp.X * 0.34), 210, 300)
+	progressPanel.Size = UDim2.new(0, progressW, 0, 60)
 	helpButton.Position = UDim2.new(1, -14, 0, 94)
 
 	-- Timer pill sits between the two top panels on wide screens and drops
@@ -4089,13 +3977,6 @@ local function updateLayout()
 	pickMenuCard.Size = UDim2.new(0, math.min(640, vp.X - 28), 0, math.min(600, vp.Y - 24))
 	passCard.Size = UDim2.new(0, math.min(740, vp.X - 28), 0, math.min(640, vp.Y - 24))
 	skillsCard.Size = UDim2.new(0, math.min(760, vp.X - 28), 0, math.min(640, vp.Y - 24))
-	-- Below 760px the timer pill drops to y=94 in the center; keep the mini
-	-- pass card narrow enough to clear it on small phones.
-	local miniW = walletW
-	if not wideTop then
-		miniW = math.min(walletW, math.max(180, math.floor(vp.X / 2) - 97))
-	end
-	passMiniUI.root.Size = UDim2.new(0, miniW, 0, 46)
 end
 
 local function bindLayoutCamera()
