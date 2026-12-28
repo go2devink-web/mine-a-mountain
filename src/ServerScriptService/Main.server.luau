@@ -2667,6 +2667,41 @@ local function generateMountain(seed)
 	mountain.Name = "Mountain"
 	mountain.Parent = worldFolder
 
+	-- TEMPORARY TEST: while Shared.Config.SkipMountain is true, build only a
+	-- tiny 4-block pile instead of the full mountain. Everything else (lobby,
+	-- camp, rigs, HUD) runs unchanged, so this isolates whether the mountain
+	-- itself is the slow part. Flip the flag back to false to restore it.
+	if Config.SkipMountain then
+		blocksTotal = 4
+		blocksRemaining = 4
+		for ix = -1, 0 do
+			for iz = -1, 0 do
+				local block = Instance.new("Part")
+				block.Name = "Block_Stone"
+				block.Anchored = true
+				block.CanCollide = true
+				block.CanTouch = false
+				block.CastShadow = false
+				block.TopSurface = Enum.SurfaceType.Smooth
+				block.BottomSurface = Enum.SurfaceType.Smooth
+				block.Material = Enum.Material.Slate
+				block.Color = Color3.fromRGB(126, 132, 142)
+				block.Size = Vector3.new(B, B, B)
+				block.CFrame = CFrame.new(CX + ix * B, B * 0.5, CZ + iz * B)
+				block:SetAttribute("Mineable", true)
+				block:SetAttribute("Ore", "Stone")
+				block:SetAttribute("Hp", 4)
+				block:SetAttribute("MaxHp", 4)
+				block.Parent = mountain
+				blockInfo[block] = { Ore = "Stone", Hp = 4, MaxHp = 4, Ix = ix, Iz = iz, K = 0 }
+				blockGrid[ix .. ":" .. iz .. ":0"] = block
+			end
+		end
+		ReplicatedStorage:SetAttribute("BuildProgress", 100)
+		updateMountainAttributes()
+		return
+	end
+
 	local mdef = activeMountain
 	local rng = Random.new(seed)
 	local visRng = Random.new(seed + 9173) -- cosmetic jitter only; never touches ore rolls

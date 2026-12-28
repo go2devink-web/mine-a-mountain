@@ -9,6 +9,10 @@
 local Shared = {}
 
 Shared.Config = {
+	-- TEMPORARY TEST TOGGLE: while true the world builds a tiny 4-block pile
+	-- instead of the full ~13,000-block mountain, so the rest of the game can
+	-- be tested without the long build. Flip back to false to restore it.
+	SkipMountain = true,
 	BlockSize = 5,
 	GridRadius = 18, -- columns span -18..18 (a 37 x 37 footprint, clipped to a circle)
 	PeakHeight = 32, -- blocks tall; 32 * 5 = 160 studs above the valley floor
