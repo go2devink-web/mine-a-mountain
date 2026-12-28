@@ -678,3 +678,13 @@ Script 'Players.<player>.PlayerScripts.Client', Line 4566
 - Kiosk sign shows only painted text + a small "Press E" hint; no hovering billboard, consistent with the v13.3 no-hover-cards rule.
 
 **Next:** Reload `MineAMountain.rbxlx` in Studio, press F5, walk up to the "How to play" board right of the big lobby board and press E (or press E in the open lobby / click the top-right "How to play" button). If anything errors, send the red Output line.
+
+### Later same day - ForgeGUI project folder filled with the real game
+
+The user pointed at `C:\Users\USER\Documents\ForgeGUI Projects\dig a mountain\build\dig-a-mountain.rbxlx`; Studio logs showed they had opened that file and pressed Play. It turned out ForgeGUI had created that folder on 12/24 as an empty Rojo starter (Hello-world scripts + Baseplate, 2.8 KB place). Fix:
+
+- Copied the latest built `MineAMountain.rbxlx` (521 KB) over `build/dig-a-mountain.rbxlx`, so opening it in Studio runs the real game.
+- Replaced the three Hello-world scripts in that folder with the real sources: `src/shared/init.luau` (= Shared.luau), `src/server/init.server.luau` (= Main.server.luau), `src/client/init.client.luau` (= Client.client.luau); deleted `Hello.luau`.
+- Replaced `default.project.json` with a scripts-only Rojo map (no Baseplate / Lighting / SoundService starter blocks, which would have added a gray floor and Voxel lighting).
+- Rewrote that folder's `README.md` with play/update notes. Rojo is not installed on this machine, so the place file there is the copied build from `build/build_rbxlx.py`.
+- No game-code changes in the public repo; the ForgeGUI folder is a local convenience copy of the files in this repo.
