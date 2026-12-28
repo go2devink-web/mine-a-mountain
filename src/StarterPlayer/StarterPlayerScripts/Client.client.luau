@@ -3483,7 +3483,9 @@ end
 local CRYSTAL_BLUE = Color3.fromRGB(106, 176, 255)
 local CRYSTAL_LIGHT = Color3.fromRGB(160, 232, 255)
 
-local skillsOverlay = new("Frame", {
+-- No `local` here: openPassMenu/togglePassMenu above run before this line is
+-- reached at load time and would otherwise read a nil global.
+skillsOverlay = new("Frame", {
 	Name = "SkillsOverlay",
 	Size = UDim2.new(1, 0, 1, 0),
 	BackgroundColor3 = Color3.fromRGB(0, 0, 0),
