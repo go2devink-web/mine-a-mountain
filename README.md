@@ -4,11 +4,11 @@ A complete, self-contained Roblox mining game: **meet in the lobby, roll the Mys
 
 On top of every run you earn **Pass XP** for a 24-tier **Miner Pass**, claim a **daily login reward** that builds a 7-day streak, and complete **three daily contracts** for bonus Cash and Pass XP - tuned so the main progression takes about 30-60 minutes and maxing everything spans a couple of days.
 
-Since v7 you can hop into the **drivable Excavator** parked in its bay beside camp and push its bucket into the mountain; since v8 a **Giant Drill truck** is parked right next to it - drive it at the rock while **holding left click** and a huge chunk of stone breaks in the direction you're driving; since v9 rare blue **Crystals** hide inside the mountain, fly to your wallet when found, and buy permanent upgrades on the **Crystal Skill Tree** in the lobby; and since v11 there are **four progressively bigger, taller, tougher and richer mountains** - each with its own look, new ores and a hidden **Relic**, with new tools and gear earned from their Mountain Hearts. Since v12 the workshop also sells a **Rock Blaster** (a slow, heavy 5x5 blast launcher that one-shots anything) and a drivable **Mole Tank** that ploughs its own trench through the mountain.
+Since v7 you can hop into the **drivable Excavator** parked in its bay beside camp and push its bucket into the mountain; since v8 a **Giant Drill truck** is parked right next to it - drive it at the rock while **holding left click** and a huge chunk of stone breaks in the direction you're driving; since v9 rare blue **Crystals** hide inside the mountain, fly to your wallet when found, and buy permanent upgrades on the **Crystal Skill Tree** in the lobby; and since v11 there are **four progressively bigger, taller, tougher and richer mountains** - each with its own look, new ores and a hidden **Relic**, with new tools and gear earned from their Mountain Hearts. Since v12 the workshop also sells a **Rock Blaster** (a slow, heavy 5x5 blast launcher that one-shots anything) and a drivable **Mole Tank** that ploughs its own trench through the mountain; and since v13 **random events** fire every 1-2 minutes during a run (Gold Rush, Ore Frenzy, Swift Swing, Deep Charge, Crystal Shower), each with a countdown shown in a small pill right under the run timer.
 
 Zero external assets. Every block, tree, cloud, building, lobby crate, pickaxe, particle and pixel of HUD is built from Luau code at run time.
 
-![status](https://img.shields.io/badge/status-playable%20v12-ffbe50)
+![status](https://img.shields.io/badge/status-playable%20v13-ffbe50)
 ![engine](https://img.shields.io/badge/engine-Roblox-6ee1ff)
 ![players](https://img.shields.io/badge/players-1%2B%20co--op-78eb96)
 
@@ -674,6 +674,24 @@ Two new ways to dig:
 
 ---
 
+## Random run events (v13)
+
+Every **1-2 minutes while a run is going**, the server rolls one of five random events that lasts 25-30 seconds. A small pill right under the run timer (deliberately smaller than the timer text) counts down `NEXT EVENT IN 1:12`, then flips to the live event's name, remaining time and colour. Events apply to every mining tool and vehicle at the same time, and one event is never active at once:
+
+| Event | Colour | What it does while active |
+|---|---|---|
+| **Gold Rush** | Gold | Every block you break has a 35% chance to also drop a bonus **Gold Ore** into your backpack (a `BONUS Gold Ore` float pops where it drops). |
+| **Ore Frenzy** (2x ores) | Green | Every broken block drops **2 ores instead of 1**, so the backpack fills twice as fast. |
+| **Swift Swing** | Cyan | Your swing cooldown is halved - pickaxes, power tools and rig bites all swing twice as fast. |
+| **Deep Charge** | Red-orange | All mining damage is **doubled** - hand tools and all three drivable rigs break blocks in half the hits. |
+| **Crystal Shower** | Blue | Every block you break has an 8% chance to add a bonus **Crystal** straight to your wallet. |
+
+- The event pick is a fair random roll each time (`Shared.RandomEventOrder`); the gap between events is a random 60-120 seconds (`Shared.EventIntervalMin` / `EventIntervalMax`).
+- Event start and end are announced with banners, and everything is read from `Shared.RandomEvents` so the names, durations, colours and odds are one-table tweaks.
+- Events end with the run; the countdown pill hides outside Running (nothing is saved - events are per-run fun, not progression).
+
+---
+
 ## Visual pass (v5)
 
 No gameplay numbers changed in v5 - this pass was lighting, atmosphere, models, effects and HUD polish:
@@ -728,12 +746,11 @@ Roblox Studio was not opened while building these updates, so verification used 
 
 ## Status & next steps
 
-**Status:** playable v12 (2026-12-28). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools, height/depth hardness, 4-hit Wooden Stone, smelting smoke, full visual/HUD/FX pass, the retention layer (24-tier Miner Pass, 7-day daily streak, three daily contracts, tier-up banners and confetti), the drivable tracked Excavator, the half-manual Giant Drill truck, the crystal currency with the 10-skill Crystal Skill Tree (I-V roman levels, different costs, cancel/upgrade confirm bar), the v10 vibrant pass (black text outlines, black-outlined wallet icons, brighter palette and world grade), the v11 Mountains & Progression Expansion (Verdant Peak, Crimson Mesa, Frostspire, Emberforge with their own environments, ore tables, new Copper/Silver/Obsidian ores, Relics, Quake Hammer, Frost Laser, Ember Core, Mountain Stones and earned-tool Workshop cards), and the v12 tools & vehicles (the Rock Blaster 5x5 blast launcher and the drivable Mole Tank trench plough) are complete; not yet published to Roblox or visually playtested in Studio.
+**Status:** playable v12 (2026-12-28). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools, height/depth hardness, 4-hit Wooden Stone, smelting smoke, full visual/HUD/FX pass, the retention layer (24-tier Miner Pass, 7-day daily streak, three daily contracts, tier-up banners and confetti), the drivable tracked Excavator, the half-manual Giant Drill truck, the crystal currency with the 10-skill Crystal Skill Tree (I-V roman levels, different costs, cancel/upgrade confirm bar), the v10 vibrant pass (black text outlines, black-outlined wallet icons, brighter palette and world grade), the v11 Mountains & Progression Expansion (Verdant Peak, Crimson Mesa, Frostspire, Emberforge with their own environments, ore tables, new Copper/Silver/Obsidian ores, Relics, Quake Hammer, Frost Laser, Ember Core, Mountain Stones and earned-tool Workshop cards), and the v12 tools & vehicles (the Rock Blaster 5x5 blast launcher and the drivable Mole Tank trench plough), plus the v13 random run events (Gold Rush, Ore Frenzy, Swift Swing, Deep Charge, Crystal Shower with the small countdown pill under the run timer) are complete; not yet published to Roblox or visually playtested in Studio.
 
 **Suggested next steps:**
-1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5, and check the three rig bays side by side at camp (Excavator 40, Giant Drill 60, Mole Tank 80 - all z 88): drive the Mole Tank into the mountain and watch it plough its own trench, then hop out with E / EXIT MOLE TANK / gamepad B.
-2. Buy the Rock Blaster in the Workshop after a few runs, check its model and that one swing blasts a 5x5 area (one-shots the Mountain Heart), and that it appears in the hotbar and saves across rejoins.
-3. Do the earlier v11 mountain pass: Crimson Mesa (Copper, Sunstone Relic, Quake Hammer), Frostspire (Silver, Aurora Shard, Frost Laser) and Emberforge (Obsidian, Ember Sigil, Ember Core) with the Mountain Stones and Results bonus lines.
-4. Check that old saves load cleanly (everything kept) and that the Crystal Skill Tree still works on every mountain.
-5. Tune the new numbers in `Shared.luau` once you have driven them for real: `RockBlaster` Damage/Cooldown/Cost and `MoleTank` speeds, DigDamage, DigMaxBlocks and bite zone.
-6. Publish the place to Roblox and record the live URL here.
+1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5 and start a run: watch the small pill under the timer count down to the first event (about 1-2 minutes in), then confirm the event banner, the pill flipping to the event's colour and the effect working (for example Gold Rush bonus Gold Ore floats, or Deep Charge breaking blocks in half the hits).
+2. Check the pill on desktop and a narrow phone viewport (it should sit right under the timer and never overlap the top panels), and that it hides in the lobby and at Results.
+3. Do the v12 pass: drive the Mole Tank trench, buy the Rock Blaster and blast a 5x5 area, then the v11 mountain pass (Crimson Mesa / Frostspire / Emberforge relics and rewards).
+4. Tune the events in `Shared.luau` (`Shared.RandomEvents` durations/odds and the 60-120s interval) once you have seen a few in a real run.
+5. Publish the place to Roblox and record the live URL here.

@@ -494,3 +494,34 @@
 3. Do the v11 mountain pass (Crimson Mesa / Frostspire / Emberforge relics, tools and the Ember Core Results line) plus one old-save rejoin.
 4. Tune `RockBlaster` and `MoleTank` numbers in `Shared.luau` once they have been driven for real.
 5. Publish the place to Roblox and record the live link.
+
+## 2026-12-28 (v13) - Random run events: Gold Rush, 2x ores and three more, with a small countdown pill under the run timer
+
+**Asked:** add events such as a gold rush and 2x ores (plus 2-3 more), and a timer near the mountain timer showing how long until the next random event - small, with text a bit smaller than the mountain timer's text.
+
+**Built (v13):**
+
+- `Shared.luau`:
+  - `Shared.RandomEvents`: five events with name, colour, duration and blurb - **Gold Rush** (35% chance of a bonus Gold Ore per block broken, 30s, gold), **Ore Frenzy** (2x ores: every broken block drops 2 instead of 1, 30s, green), **Swift Swing** (swing cooldown halved, 25s, cyan), **Deep Charge** (all mining damage doubled, 25s, red-orange), **Crystal Shower** (8% chance of a bonus Crystal per block broken, 30s, blue).
+  - `Shared.RandomEventOrder` (fair random pick each time) and `Shared.EventIntervalMin` / `EventIntervalMax` (60-120 seconds between events).
+- `Main.server.luau`:
+  - Event state as script globals (`activeEventKey`, `activeEventEndsAt`, `nextEventAt`) plus `updateEventAttributes` (feeds `EventName` / `EventColor` / `EventLeft` / `NextEventIn` ReplicatedStorage attributes), `startRandomEvent`, `endRandomEvent`, `clearRandomEvent`.
+  - `beginRunning` schedules the first event 60-120 seconds into the run; the 0.2s heartbeat fires/ends events during Running and refreshes the attributes; `endRun` clears any live event.
+  - Effects at the two break-time choke points so every tool and rig benefits: `breakBlock` (Ore Frenzy doubles the bag add, Gold Rush can pop a bonus Gold Ore with an `EventDrop` FX, Crystal Shower can add a wallet Crystal with a CrystalBurst), `onMine` (Deep Charge doubles hand-tool damage, Swift Swing halves the cooldown) and `updateRig` (same two effects for the Excavator, Giant Drill and Mole Tank).
+  - Event start/end announce through the existing banner system (new `event` theme; ends use `info`).
+- `Client.client.luau`:
+  - A small **event pill** directly under the top-center run timer (150x24, text 13px max vs the timer's 24px - deliberately smaller). Between events it reads `NEXT EVENT IN 1:12` in a muted colour; during an event it shows the event's name and remaining time in the server-provided colour. It follows the timer pill's responsive position (drops below the top panels under 760px), shows only in Starting/Running and updates every frame from the attributes.
+  - `refreshEventPill` joins the RenderStepped refresh loop; `BANNER_STYLES` gains the `event` theme; `handleFX` gains an `EventDrop` branch (a small burst + "BONUS Gold Ore" float + coin sound).
+  - The client chunk hit Luau's 200-local limit with the new UI locals; the pill's elements and `refreshEventPill` are script globals with a comment, matching the server's existing workaround.
+- Docs + place: README v13 section (event table, interval, pill behaviour, tuning pointers), updated status/next steps; regenerated `MineAMountain.rbxlx` (487.5 KB) verified by the build script.
+
+**Verified:** `stylua` clean and `luau-compile` exit 0 for Shared, server and client; API dump check OK; `python build/build_rbxlx.py` verified embedded scripts byte-identical; offline Shared smoke test extended to **462 checks, 0 failures** (all v11/v12 checks plus the five event defs - names, colours, sane durations, blurbs, unique keys - and the 60-120s interval range). The event scheduling, attribute feed and break-time effects have not been run through a mock or Roblox Studio yet; the pill's exact look and the event banner cadence in-engine remain unverified.
+
+**Published:** https://github.com/go2devink-web/mine-a-mountain (v13 push to `main`).
+
+**Next:**
+
+1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5 and start a run: watch the small pill under the timer count down to the first event, then check each event's banner, pill colour and effect (Gold Rush bonus floats, 2x bag fills, faster swings, double damage, bonus crystals).
+2. Check the pill on desktop and a narrow phone viewport, and that it hides in the lobby and at Results.
+3. Tune `Shared.RandomEvents` durations/odds and the 60-120s interval once you have seen a few events in a real run.
+4. Do the v12 (Mole Tank, Rock Blaster) and v11 (mountains, relics) playtests, then publish the place to Roblox and record the live link.

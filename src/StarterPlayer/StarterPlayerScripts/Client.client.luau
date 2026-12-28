@@ -100,6 +100,7 @@ local BANNER_STYLES = {
 	daily = { color = COLORS.gold, pitch = 1.06 },
 	relic = { color = COLORS.amber, pitch = 0.86 },
 	tool = { color = COLORS.green, pitch = 1.14 },
+	event = { color = COLORS.gold, pitch = 1.1 },
 }
 
 local function new(className, props, parent)
@@ -731,6 +732,37 @@ local timerSub = new("TextLabel", {
 	Text = "Pick a difficulty pad",
 }, timerPill)
 addTextConstraint(timerSub, 9, 7)
+
+-- v13: a small pill right under the run timer. It counts down to the next
+-- random event, then shows the live event's name and remaining time in its
+-- own colour. Deliberately smaller than the mountain timer above it.
+-- (Script globals, not locals: the client chunk is already at Luau's 200-local
+-- limit, and a script global costs none.)
+eventPill = new("Frame", {
+	Name = "EventPill",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 76),
+	Size = UDim2.new(0, 150, 0, 24),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.12,
+	BorderSizePixel = 0,
+	Visible = false,
+}, hud)
+addCorner(eventPill, 12)
+eventPillStroke = addStroke(eventPill, COLORS.muted, 1, 0.55)
+eventPillLabel = new("TextLabel", {
+	Name = "EventLabel",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 8, 0, 0),
+	Size = UDim2.new(1, -16, 1, 0),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextScaled = true,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Center,
+	Text = "NEXT EVENT 1:30",
+}, eventPill)
+addTextConstraint(eventPillLabel, 13, 10)
 
 local pickMenuButton = new("TextButton", {
 	Name = "PickaxesButton",
@@ -4023,6 +4055,7 @@ local function updateLayout()
 	-- below them on narrow phones so nothing overlaps.
 	local wideTop = vp.X >= 760
 	timerPill.Position = wideTop and UDim2.new(0.5, 0, 0, 14) or UDim2.new(0.5, 0, 0, 94)
+	eventPill.Position = wideTop and UDim2.new(0.5, 0, 0, 76) or UDim2.new(0.5, 0, 0, 156)
 
 	toastWidth = math.clamp(vp.X - 32, 280, 460)
 	toastContainer.Size = UDim2.new(0, toastWidth, 0, 10)
@@ -4502,6 +4535,15 @@ local function handleFX(data)
 			floatingText(position + Vector3.new(0, 3.4, 0), "RELIC! " .. (data.Name or ""), COLORS.gold, 24, 7.5)
 		end
 		playSound(SOUND_UPGRADE, 0.5, 0.92)
+	elseif kind == "EventDrop" then
+		-- v13 Gold Rush: a bonus Gold Ore pops into the backpack.
+		local position = data.Position
+		if typeof(position) == "Vector3" then
+			local color = typeof(data.Color) == "Color3" and data.Color or COLORS.gold
+			floatingText(position, "BONUS " .. (data.Name or ""), color, 17, 5)
+			burst(position, color, 10, 6, 12, 0.34, 0.35, 0.7)
+		end
+		playSound(SOUND_COIN, 0.3, 1.15)
 	elseif kind == "Celebrate" then
 		local color = typeof(data.Color) == "Color3" and data.Color or COLORS.gold
 		local position = data.Position
@@ -5141,6 +5183,41 @@ local function refreshTimerPill()
 	timerSub.Text = sub
 end
 
+-- v13: the small pill under the run timer - "NEXT EVENT IN 1:12" between
+-- events, then the live event's name and remaining time in its colour.
+eventPillKey = ""
+
+function refreshEventPill()
+	local phase = ReplicatedStorage:GetAttribute("Phase") or "Lobby"
+	local eventName = ReplicatedStorage:GetAttribute("EventName")
+	local eventColor = ReplicatedStorage:GetAttribute("EventColor")
+	local eventLeft = ReplicatedStorage:GetAttribute("EventLeft") or 0
+	local nextIn = ReplicatedStorage:GetAttribute("NextEventIn") or 0
+
+	local text = ""
+	local color = COLORS.muted
+	local visible = false
+	if phase == "Running" or phase == "Starting" then
+		if type(eventName) == "string" and eventName ~= "" then
+			visible = true
+			text = string.upper(eventName) .. "  " .. formatTime(math.max(0, tonumber(eventLeft) or 0))
+			color = typeof(eventColor) == "Color3" and eventColor or COLORS.gold
+		elseif (tonumber(nextIn) or 0) > 0 then
+			visible = true
+			text = "NEXT EVENT IN " .. formatTime(math.max(0, tonumber(nextIn) or 0))
+			color = COLORS.muted
+		end
+	end
+
+	eventPill.Visible = visible
+	if text ~= eventPillKey then
+		eventPillKey = text
+		eventPillLabel.Text = text
+		eventPillLabel.TextColor3 = color
+		eventPillStroke.Color = color
+	end
+end
+
 local function refreshCaseUI()
 	local cash = getWallet()
 	local charms = player:GetAttribute("Charms") or 0
@@ -5504,6 +5581,7 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	refreshTopHud()
 	refreshPassMini(false)
 	refreshTimerPill()
+	refreshEventPill()
 	if caseOverlay.Visible then
 		refreshCaseUI()
 	end

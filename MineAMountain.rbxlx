@@ -1204,6 +1204,54 @@ Shared.MoleTank = {
 	MaxZ = 110,
 }
 
+-- ===========================================================================
+-- Random run events (v13)
+--
+-- Every so often while a run is going, the server picks one of these for a
+-- short burst. Effects are all checked at block-break time, so they apply to
+-- pickaxes, power tools, the Excavator, the Giant Drill and the Mole Tank
+-- alike. The client shows the countdown to the next event right under the run
+-- timer.
+-- ===========================================================================
+Shared.RandomEvents = {
+	GoldRush = {
+		Name = "Gold Rush",
+		Color = Color3.fromRGB(255, 206, 84),
+		Duration = 30,
+		Blurb = "Every block you break can drop a bonus Gold Ore into your backpack!",
+	},
+	OreFrenzy = {
+		Name = "Ore Frenzy",
+		Color = Color3.fromRGB(120, 235, 150),
+		Duration = 30,
+		Blurb = "Every block you break drops 2 ores instead of 1 - fill that bag twice as fast!",
+	},
+	SwiftSwing = {
+		Name = "Swift Swing",
+		Color = Color3.fromRGB(98, 242, 255),
+		Duration = 25,
+		Blurb = "Your swings are twice as fast!",
+	},
+	DeepCharge = {
+		Name = "Deep Charge",
+		Color = Color3.fromRGB(255, 120, 84),
+		Duration = 25,
+		Blurb = "All mining damage is doubled - blocks break in half the hits!",
+	},
+	CrystalShower = {
+		Name = "Crystal Shower",
+		Color = Color3.fromRGB(106, 176, 255),
+		Duration = 30,
+		Blurb = "Blocks can drop bonus Crystals straight to your wallet!",
+	},
+}
+
+Shared.RandomEventOrder = { "GoldRush", "OreFrenzy", "SwiftSwing", "DeepCharge", "CrystalShower" }
+
+-- Seconds between events while a run is going (the server rolls one per gap).
+Shared.EventIntervalMin = 60
+Shared.EventIntervalMax = 120
+
 Shared.Backpacks = {
 	{ Name = "Canvas Backpack", Capacity = 30, Cost = 0 },
 	{ Name = "Leather Pack", Capacity = 50, Cost = 100 },
@@ -1801,6 +1849,12 @@ local smelterFx = nil
 local excavator = nil -- drivable camp Excavator rig (built in buildWorld)
 local drillRig = nil -- drivable Giant Drill truck (built in buildWorld)
 local moleTank = nil -- drivable Mole Tank trench tank (built in buildWorld)
+
+-- v13 random run events (script globals, like the other v11+ top-level state:
+-- the server chunk sits at Luau's 200-local limit).
+activeEventKey = nil -- Shared.RandomEvents key while one event is live, nil between events
+activeEventEndsAt = 0
+nextEventAt = 0
 
 local store = nil
 local currentRun = 1
@@ -4612,8 +4666,38 @@ local function breakBlock(block, info, player, profile)
 		)
 		notify(player, string.format("%s! +%d Coins, +%d Crystals.", def.Name, coins, crystals), "relic")
 	else
-		profile.Bag[oreKey] = (profile.Bag[oreKey] or 0) + 1
-		profile.BagCount += 1
+		-- v13 random events can change what lands in the backpack.
+		local add = 1
+		if activeEventKey == "OreFrenzy" then
+			add = 2 -- 2x ores: every broken block drops two instead of one
+		end
+		local free = bagCapacity(profile) - profile.BagCount
+		if free > 0 then
+			local n = math.min(add, free)
+			profile.Bag[oreKey] = (profile.Bag[oreKey] or 0) + n
+			profile.BagCount += n
+		end
+		if
+			activeEventKey == "GoldRush"
+			and oreKey ~= "Gold"
+			and math.random() < 0.35
+			and profile.BagCount < bagCapacity(profile)
+		then
+			-- Gold Rush: a bonus Gold Ore pops into the backpack.
+			profile.Bag["Gold"] = (profile.Bag["Gold"] or 0) + 1
+			profile.BagCount += 1
+			FXEvent:FireAllClients({
+				Kind = "EventDrop",
+				Position = block.Position + Vector3.new(0, 2.5, 0),
+				Name = "Gold Ore",
+				Color = Shared.Blocks.Gold.Accent,
+			})
+		end
+		if activeEventKey == "CrystalShower" and math.random() < 0.08 then
+			-- Crystal Shower: a bonus Crystal straight to the wallet.
+			profile.Crystals = (profile.Crystals or 0) + 1
+			FXEvent:FireAllClients({ Kind = "CrystalBurst", Position = block.Position, Amount = 1 })
+		end
 	end
 	profile.OresMined += 1
 	profile.BlocksMined += 1
@@ -4716,6 +4800,14 @@ local function onMine(player, target, hitPos)
 		damage, cooldown = toolDef.Damage, toolDef.Cooldown
 	else
 		return
+	end
+
+	-- v13 random events: Deep Charge doubles damage, Swift Swing halves the
+	-- swing cooldown. (The drivable rigs read the same events in updateRig.)
+	if activeEventKey == "DeepCharge" then
+		damage = damage * 2
+	elseif activeEventKey == "SwiftSwing" then
+		cooldown = cooldown * 0.5
 	end
 
 	local now = os.clock()
@@ -4824,6 +4916,10 @@ endRun = function(reason)
 	-- Anyone still in a rig cab hops out (and the rigs return to their bays).
 	ejectExcavator()
 	ejectDrillRig()
+	ejectMoleTank()
+
+	-- Any live random event ends with the run.
+	clearRandomEvent()
 
 	local diff = selectedDifficulty or Shared.Difficulties.Easy
 	local mdef = activeMountain
@@ -5086,12 +5182,71 @@ beginRunning = function()
 	ReplicatedStorage:SetAttribute("TimeLeft", math.ceil(runDuration))
 	updateLobbyBoard(true)
 
+	-- v13: the first random event of the run arrives 1-2 minutes in.
+	activeEventKey = nil
+	activeEventEndsAt = 0
+	nextEventAt = os.clock() + math.random(Shared.EventIntervalMin, Shared.EventIntervalMax)
+	updateEventAttributes()
+
 	local diff = selectedDifficulty or Shared.Difficulties.Easy
 	announce(
 		"RUN STARTED!",
 		string.format("%s run - %s on the clock. Mine, sell, upgrade!", diff.Name, formatTime(runDuration)),
 		"start"
 	)
+end
+
+-- ===========================================================================
+-- Random run events (v13): a short bonus burst fires every 1-2 minutes while
+-- a run is going. One event at a time; the effects are read in breakBlock,
+-- onMine and updateRig, so every tool and vehicle benefits. (Script globals,
+-- like the other v11+ top-level state.)
+-- ===========================================================================
+
+-- Keeps the ReplicatedStorage attributes the client timer pill reads fresh.
+function updateEventAttributes()
+	if activeEventKey then
+		local def = Shared.RandomEvents[activeEventKey]
+		ReplicatedStorage:SetAttribute("EventName", def and def.Name or "")
+		ReplicatedStorage:SetAttribute("EventColor", def and def.Color or nil)
+		ReplicatedStorage:SetAttribute("EventLeft", math.max(0, math.ceil(activeEventEndsAt - os.clock())))
+		ReplicatedStorage:SetAttribute("NextEventIn", 0)
+	else
+		ReplicatedStorage:SetAttribute("EventName", "")
+		ReplicatedStorage:SetAttribute("EventColor", nil)
+		ReplicatedStorage:SetAttribute("EventLeft", 0)
+		ReplicatedStorage:SetAttribute(
+			"NextEventIn",
+			nextEventAt > 0 and math.max(0, math.ceil(nextEventAt - os.clock())) or 0
+		)
+	end
+end
+
+function startRandomEvent()
+	local key = Shared.RandomEventOrder[math.random(1, #Shared.RandomEventOrder)]
+	local def = Shared.RandomEvents[key]
+	activeEventKey = key
+	activeEventEndsAt = os.clock() + def.Duration
+	announce(def.Name:upper() .. "!", def.Blurb, "event")
+	updateEventAttributes()
+end
+
+function endRandomEvent()
+	local def = activeEventKey and Shared.RandomEvents[activeEventKey]
+	activeEventKey = nil
+	activeEventEndsAt = 0
+	nextEventAt = os.clock() + math.random(Shared.EventIntervalMin, Shared.EventIntervalMax)
+	if def then
+		announce("EVENT OVER", def.Name .. " is over - the next random event is on its way!", "info")
+	end
+	updateEventAttributes()
+end
+
+function clearRandomEvent()
+	activeEventKey = nil
+	activeEventEndsAt = 0
+	nextEventAt = 0
+	updateEventAttributes()
 end
 
 local function claimSummit(player, profile)
@@ -9157,6 +9312,10 @@ local function updateRig(deltaTime, rig, def, biteMode)
 	if biteMode == "held" then
 		drillDamage = def.DigDamage * (1 + math.max(0, titan - 1) * Shared.skill("TitanDrill").Effect)
 	end
+	-- v13 random events boost every rig the same way they boost hand tools.
+	if activeEventKey == "DeepCharge" then
+		drillDamage = drillDamage * 2
+	end
 
 	local cf = rig.cf
 	local finalCF = cf
@@ -9202,7 +9361,7 @@ local function updateRig(deltaTime, rig, def, biteMode)
 	end
 	if wantBite and rig.biteCooldown <= 0 then
 		if rigBite(driverPlayer, profile, finalCF, def, drillDamage) then
-			rig.biteCooldown = def.DigCooldown
+			rig.biteCooldown = def.DigCooldown * (activeEventKey == "SwiftSwing" and 0.5 or 1)
 		end
 	end
 end
@@ -9853,6 +10012,14 @@ task.spawn(function()
 			ReplicatedStorage:SetAttribute("TimeLeft", math.ceil(left))
 			if left <= 0 then
 				endRun("time")
+			else
+				-- v13 random events: fire the next one when its countdown ends.
+				if activeEventKey and now >= activeEventEndsAt then
+					endRandomEvent()
+				elseif not activeEventKey and nextEventAt > 0 and now >= nextEventAt then
+					startRandomEvent()
+				end
+				updateEventAttributes()
 			end
 		elseif phase == "Results" then
 			if now >= resultsEndsAt or allReturned() then
@@ -10060,6 +10227,7 @@ local BANNER_STYLES = {
 	daily = { color = COLORS.gold, pitch = 1.06 },
 	relic = { color = COLORS.amber, pitch = 0.86 },
 	tool = { color = COLORS.green, pitch = 1.14 },
+	event = { color = COLORS.gold, pitch = 1.1 },
 }
 
 local function new(className, props, parent)
@@ -10691,6 +10859,37 @@ local timerSub = new("TextLabel", {
 	Text = "Pick a difficulty pad",
 }, timerPill)
 addTextConstraint(timerSub, 9, 7)
+
+-- v13: a small pill right under the run timer. It counts down to the next
+-- random event, then shows the live event's name and remaining time in its
+-- own colour. Deliberately smaller than the mountain timer above it.
+-- (Script globals, not locals: the client chunk is already at Luau's 200-local
+-- limit, and a script global costs none.)
+eventPill = new("Frame", {
+	Name = "EventPill",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 76),
+	Size = UDim2.new(0, 150, 0, 24),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.12,
+	BorderSizePixel = 0,
+	Visible = false,
+}, hud)
+addCorner(eventPill, 12)
+eventPillStroke = addStroke(eventPill, COLORS.muted, 1, 0.55)
+eventPillLabel = new("TextLabel", {
+	Name = "EventLabel",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 8, 0, 0),
+	Size = UDim2.new(1, -16, 1, 0),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextScaled = true,
+	TextColor3 = COLORS.muted,
+	TextXAlignment = Enum.TextXAlignment.Center,
+	Text = "NEXT EVENT 1:30",
+}, eventPill)
+addTextConstraint(eventPillLabel, 13, 10)
 
 local pickMenuButton = new("TextButton", {
 	Name = "PickaxesButton",
@@ -13983,6 +14182,7 @@ local function updateLayout()
 	-- below them on narrow phones so nothing overlaps.
 	local wideTop = vp.X >= 760
 	timerPill.Position = wideTop and UDim2.new(0.5, 0, 0, 14) or UDim2.new(0.5, 0, 0, 94)
+	eventPill.Position = wideTop and UDim2.new(0.5, 0, 0, 76) or UDim2.new(0.5, 0, 0, 156)
 
 	toastWidth = math.clamp(vp.X - 32, 280, 460)
 	toastContainer.Size = UDim2.new(0, toastWidth, 0, 10)
@@ -14462,6 +14662,15 @@ local function handleFX(data)
 			floatingText(position + Vector3.new(0, 3.4, 0), "RELIC! " .. (data.Name or ""), COLORS.gold, 24, 7.5)
 		end
 		playSound(SOUND_UPGRADE, 0.5, 0.92)
+	elseif kind == "EventDrop" then
+		-- v13 Gold Rush: a bonus Gold Ore pops into the backpack.
+		local position = data.Position
+		if typeof(position) == "Vector3" then
+			local color = typeof(data.Color) == "Color3" and data.Color or COLORS.gold
+			floatingText(position, "BONUS " .. (data.Name or ""), color, 17, 5)
+			burst(position, color, 10, 6, 12, 0.34, 0.35, 0.7)
+		end
+		playSound(SOUND_COIN, 0.3, 1.15)
 	elseif kind == "Celebrate" then
 		local color = typeof(data.Color) == "Color3" and data.Color or COLORS.gold
 		local position = data.Position
@@ -15101,6 +15310,41 @@ local function refreshTimerPill()
 	timerSub.Text = sub
 end
 
+-- v13: the small pill under the run timer - "NEXT EVENT IN 1:12" between
+-- events, then the live event's name and remaining time in its colour.
+eventPillKey = ""
+
+function refreshEventPill()
+	local phase = ReplicatedStorage:GetAttribute("Phase") or "Lobby"
+	local eventName = ReplicatedStorage:GetAttribute("EventName")
+	local eventColor = ReplicatedStorage:GetAttribute("EventColor")
+	local eventLeft = ReplicatedStorage:GetAttribute("EventLeft") or 0
+	local nextIn = ReplicatedStorage:GetAttribute("NextEventIn") or 0
+
+	local text = ""
+	local color = COLORS.muted
+	local visible = false
+	if phase == "Running" or phase == "Starting" then
+		if type(eventName) == "string" and eventName ~= "" then
+			visible = true
+			text = string.upper(eventName) .. "  " .. formatTime(math.max(0, tonumber(eventLeft) or 0))
+			color = typeof(eventColor) == "Color3" and eventColor or COLORS.gold
+		elseif (tonumber(nextIn) or 0) > 0 then
+			visible = true
+			text = "NEXT EVENT IN " .. formatTime(math.max(0, tonumber(nextIn) or 0))
+			color = COLORS.muted
+		end
+	end
+
+	eventPill.Visible = visible
+	if text ~= eventPillKey then
+		eventPillKey = text
+		eventPillLabel.Text = text
+		eventPillLabel.TextColor3 = color
+		eventPillStroke.Color = color
+	end
+end
+
 local function refreshCaseUI()
 	local cash = getWallet()
 	local charms = player:GetAttribute("Charms") or 0
@@ -15464,6 +15708,7 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	refreshTopHud()
 	refreshPassMini(false)
 	refreshTimerPill()
+	refreshEventPill()
 	if caseOverlay.Visible then
 		refreshCaseUI()
 	end

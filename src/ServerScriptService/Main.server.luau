@@ -182,6 +182,12 @@ local excavator = nil -- drivable camp Excavator rig (built in buildWorld)
 local drillRig = nil -- drivable Giant Drill truck (built in buildWorld)
 local moleTank = nil -- drivable Mole Tank trench tank (built in buildWorld)
 
+-- v13 random run events (script globals, like the other v11+ top-level state:
+-- the server chunk sits at Luau's 200-local limit).
+activeEventKey = nil -- Shared.RandomEvents key while one event is live, nil between events
+activeEventEndsAt = 0
+nextEventAt = 0
+
 local store = nil
 local currentRun = 1
 local heartFound = false
@@ -2992,8 +2998,38 @@ local function breakBlock(block, info, player, profile)
 		)
 		notify(player, string.format("%s! +%d Coins, +%d Crystals.", def.Name, coins, crystals), "relic")
 	else
-		profile.Bag[oreKey] = (profile.Bag[oreKey] or 0) + 1
-		profile.BagCount += 1
+		-- v13 random events can change what lands in the backpack.
+		local add = 1
+		if activeEventKey == "OreFrenzy" then
+			add = 2 -- 2x ores: every broken block drops two instead of one
+		end
+		local free = bagCapacity(profile) - profile.BagCount
+		if free > 0 then
+			local n = math.min(add, free)
+			profile.Bag[oreKey] = (profile.Bag[oreKey] or 0) + n
+			profile.BagCount += n
+		end
+		if
+			activeEventKey == "GoldRush"
+			and oreKey ~= "Gold"
+			and math.random() < 0.35
+			and profile.BagCount < bagCapacity(profile)
+		then
+			-- Gold Rush: a bonus Gold Ore pops into the backpack.
+			profile.Bag["Gold"] = (profile.Bag["Gold"] or 0) + 1
+			profile.BagCount += 1
+			FXEvent:FireAllClients({
+				Kind = "EventDrop",
+				Position = block.Position + Vector3.new(0, 2.5, 0),
+				Name = "Gold Ore",
+				Color = Shared.Blocks.Gold.Accent,
+			})
+		end
+		if activeEventKey == "CrystalShower" and math.random() < 0.08 then
+			-- Crystal Shower: a bonus Crystal straight to the wallet.
+			profile.Crystals = (profile.Crystals or 0) + 1
+			FXEvent:FireAllClients({ Kind = "CrystalBurst", Position = block.Position, Amount = 1 })
+		end
 	end
 	profile.OresMined += 1
 	profile.BlocksMined += 1
@@ -3096,6 +3132,14 @@ local function onMine(player, target, hitPos)
 		damage, cooldown = toolDef.Damage, toolDef.Cooldown
 	else
 		return
+	end
+
+	-- v13 random events: Deep Charge doubles damage, Swift Swing halves the
+	-- swing cooldown. (The drivable rigs read the same events in updateRig.)
+	if activeEventKey == "DeepCharge" then
+		damage = damage * 2
+	elseif activeEventKey == "SwiftSwing" then
+		cooldown = cooldown * 0.5
 	end
 
 	local now = os.clock()
@@ -3204,6 +3248,10 @@ endRun = function(reason)
 	-- Anyone still in a rig cab hops out (and the rigs return to their bays).
 	ejectExcavator()
 	ejectDrillRig()
+	ejectMoleTank()
+
+	-- Any live random event ends with the run.
+	clearRandomEvent()
 
 	local diff = selectedDifficulty or Shared.Difficulties.Easy
 	local mdef = activeMountain
@@ -3466,12 +3514,71 @@ beginRunning = function()
 	ReplicatedStorage:SetAttribute("TimeLeft", math.ceil(runDuration))
 	updateLobbyBoard(true)
 
+	-- v13: the first random event of the run arrives 1-2 minutes in.
+	activeEventKey = nil
+	activeEventEndsAt = 0
+	nextEventAt = os.clock() + math.random(Shared.EventIntervalMin, Shared.EventIntervalMax)
+	updateEventAttributes()
+
 	local diff = selectedDifficulty or Shared.Difficulties.Easy
 	announce(
 		"RUN STARTED!",
 		string.format("%s run - %s on the clock. Mine, sell, upgrade!", diff.Name, formatTime(runDuration)),
 		"start"
 	)
+end
+
+-- ===========================================================================
+-- Random run events (v13): a short bonus burst fires every 1-2 minutes while
+-- a run is going. One event at a time; the effects are read in breakBlock,
+-- onMine and updateRig, so every tool and vehicle benefits. (Script globals,
+-- like the other v11+ top-level state.)
+-- ===========================================================================
+
+-- Keeps the ReplicatedStorage attributes the client timer pill reads fresh.
+function updateEventAttributes()
+	if activeEventKey then
+		local def = Shared.RandomEvents[activeEventKey]
+		ReplicatedStorage:SetAttribute("EventName", def and def.Name or "")
+		ReplicatedStorage:SetAttribute("EventColor", def and def.Color or nil)
+		ReplicatedStorage:SetAttribute("EventLeft", math.max(0, math.ceil(activeEventEndsAt - os.clock())))
+		ReplicatedStorage:SetAttribute("NextEventIn", 0)
+	else
+		ReplicatedStorage:SetAttribute("EventName", "")
+		ReplicatedStorage:SetAttribute("EventColor", nil)
+		ReplicatedStorage:SetAttribute("EventLeft", 0)
+		ReplicatedStorage:SetAttribute(
+			"NextEventIn",
+			nextEventAt > 0 and math.max(0, math.ceil(nextEventAt - os.clock())) or 0
+		)
+	end
+end
+
+function startRandomEvent()
+	local key = Shared.RandomEventOrder[math.random(1, #Shared.RandomEventOrder)]
+	local def = Shared.RandomEvents[key]
+	activeEventKey = key
+	activeEventEndsAt = os.clock() + def.Duration
+	announce(def.Name:upper() .. "!", def.Blurb, "event")
+	updateEventAttributes()
+end
+
+function endRandomEvent()
+	local def = activeEventKey and Shared.RandomEvents[activeEventKey]
+	activeEventKey = nil
+	activeEventEndsAt = 0
+	nextEventAt = os.clock() + math.random(Shared.EventIntervalMin, Shared.EventIntervalMax)
+	if def then
+		announce("EVENT OVER", def.Name .. " is over - the next random event is on its way!", "info")
+	end
+	updateEventAttributes()
+end
+
+function clearRandomEvent()
+	activeEventKey = nil
+	activeEventEndsAt = 0
+	nextEventAt = 0
+	updateEventAttributes()
 end
 
 local function claimSummit(player, profile)
@@ -7537,6 +7644,10 @@ local function updateRig(deltaTime, rig, def, biteMode)
 	if biteMode == "held" then
 		drillDamage = def.DigDamage * (1 + math.max(0, titan - 1) * Shared.skill("TitanDrill").Effect)
 	end
+	-- v13 random events boost every rig the same way they boost hand tools.
+	if activeEventKey == "DeepCharge" then
+		drillDamage = drillDamage * 2
+	end
 
 	local cf = rig.cf
 	local finalCF = cf
@@ -7582,7 +7693,7 @@ local function updateRig(deltaTime, rig, def, biteMode)
 	end
 	if wantBite and rig.biteCooldown <= 0 then
 		if rigBite(driverPlayer, profile, finalCF, def, drillDamage) then
-			rig.biteCooldown = def.DigCooldown
+			rig.biteCooldown = def.DigCooldown * (activeEventKey == "SwiftSwing" and 0.5 or 1)
 		end
 	end
 end
@@ -8233,6 +8344,14 @@ task.spawn(function()
 			ReplicatedStorage:SetAttribute("TimeLeft", math.ceil(left))
 			if left <= 0 then
 				endRun("time")
+			else
+				-- v13 random events: fire the next one when its countdown ends.
+				if activeEventKey and now >= activeEventEndsAt then
+					endRandomEvent()
+				elseif not activeEventKey and nextEventAt > 0 and now >= nextEventAt then
+					startRandomEvent()
+				end
+				updateEventAttributes()
 			end
 		elseif phase == "Results" then
 			if now >= resultsEndsAt or allReturned() then

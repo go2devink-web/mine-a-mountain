@@ -1184,6 +1184,54 @@ Shared.MoleTank = {
 	MaxZ = 110,
 }
 
+-- ===========================================================================
+-- Random run events (v13)
+--
+-- Every so often while a run is going, the server picks one of these for a
+-- short burst. Effects are all checked at block-break time, so they apply to
+-- pickaxes, power tools, the Excavator, the Giant Drill and the Mole Tank
+-- alike. The client shows the countdown to the next event right under the run
+-- timer.
+-- ===========================================================================
+Shared.RandomEvents = {
+	GoldRush = {
+		Name = "Gold Rush",
+		Color = Color3.fromRGB(255, 206, 84),
+		Duration = 30,
+		Blurb = "Every block you break can drop a bonus Gold Ore into your backpack!",
+	},
+	OreFrenzy = {
+		Name = "Ore Frenzy",
+		Color = Color3.fromRGB(120, 235, 150),
+		Duration = 30,
+		Blurb = "Every block you break drops 2 ores instead of 1 - fill that bag twice as fast!",
+	},
+	SwiftSwing = {
+		Name = "Swift Swing",
+		Color = Color3.fromRGB(98, 242, 255),
+		Duration = 25,
+		Blurb = "Your swings are twice as fast!",
+	},
+	DeepCharge = {
+		Name = "Deep Charge",
+		Color = Color3.fromRGB(255, 120, 84),
+		Duration = 25,
+		Blurb = "All mining damage is doubled - blocks break in half the hits!",
+	},
+	CrystalShower = {
+		Name = "Crystal Shower",
+		Color = Color3.fromRGB(106, 176, 255),
+		Duration = 30,
+		Blurb = "Blocks can drop bonus Crystals straight to your wallet!",
+	},
+}
+
+Shared.RandomEventOrder = { "GoldRush", "OreFrenzy", "SwiftSwing", "DeepCharge", "CrystalShower" }
+
+-- Seconds between events while a run is going (the server rolls one per gap).
+Shared.EventIntervalMin = 60
+Shared.EventIntervalMax = 120
+
 Shared.Backpacks = {
 	{ Name = "Canvas Backpack", Capacity = 30, Cost = 0 },
 	{ Name = "Leather Pack", Capacity = 50, Cost = 100 },
