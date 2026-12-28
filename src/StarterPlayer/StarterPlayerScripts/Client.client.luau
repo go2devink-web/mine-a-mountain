@@ -5478,15 +5478,21 @@ local lastDrillSentAt = 0
 
 RunService.RenderStepped:Connect(function(deltaTime)
 	bindLayoutCamera()
-	-- v13.2: the BUILDING label stays until the server's world folder exists.
-	local worldReady = workspace:FindFirstChild("MineAMountainWorld") ~= nil
-	if buildingLabel.Visible == worldReady then
-		buildingLabel.Visible = not worldReady
+	-- v13.2: the BUILDING label stays until the server finishes building the
+	-- world (WorldBuilding flag) and the world folder exists.
+	local pct = ReplicatedStorage:GetAttribute("BuildProgress")
+	local serverBuilding = ReplicatedStorage:GetAttribute("WorldBuilding")
+	if type(serverBuilding) ~= "boolean" then
+		serverBuilding = true
+	end
+	local worldMissing = workspace:FindFirstChild("MineAMountainWorld") == nil
+	local showBuilding = serverBuilding or worldMissing
+	if buildingLabel.Visible ~= showBuilding then
+		buildingLabel.Visible = showBuilding
 	end
 	if buildingLabel.Visible then
-		local pct = ReplicatedStorage:GetAttribute("BuildProgress")
 		local stage
-		if type(pct) == "number" and pct >= 0 and pct < 100 then
+		if type(pct) == "number" and pct >= 0 then
 			stage = "BUILDING THE MOUNTAIN... " .. tostring(math.floor(pct)) .. "%"
 		elseif pct == -1 then
 			stage = "GETTING READY..."

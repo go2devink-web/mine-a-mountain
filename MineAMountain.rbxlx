@@ -29,10 +29,9 @@
 local Shared = {}
 
 Shared.Config = {
-	-- TEMPORARY TEST TOGGLE: while true the world builds a tiny 4-block pile
-	-- instead of the full ~13,000-block mountain, so the rest of the game can
-	-- be tested without the long build. Flip back to false to restore it.
-	SkipMountain = true,
+	-- Debug toggle: when true the world builds a tiny 4-block pile instead of
+	-- the full mountain. Keep false for the real game.
+	SkipMountain = false,
 	BlockSize = 5,
 	GridRadius = 18, -- columns span -18..18 (a 37 x 37 footprint, clipped to a circle)
 	PeakHeight = 32, -- blocks tall; 32 * 5 = 160 studs above the valley floor
@@ -1829,6 +1828,7 @@ OpenSkillMenuEvent.Parent = remotes
 -- the remotes exist, before the (potentially slow) world build starts. The
 -- client's BUILDING label reads this to show "GETTING READY..." vs a real %.
 ReplicatedStorage:SetAttribute("BuildProgress", -1)
+ReplicatedStorage:SetAttribute("WorldBuilding", true)
 
 -- ===========================================================================
 -- State
@@ -5541,7 +5541,6 @@ local function buildLighting()
 	Lighting.GlobalShadows = true
 	Lighting.ExposureCompensation = theme.Exposure
 	Lighting.AmbientOcclusionIntensity = 1
-	Lighting.PrioritizeLightingQuality = false
 
 	local atmosphere = Instance.new("Atmosphere")
 	atmosphere.Name = "MountainAtmosphere"
@@ -9114,6 +9113,7 @@ local function buildWorld()
 	buildSpawn(camp)
 	ReplicatedStorage:SetAttribute("BuildProgress", -2)
 	print("[Mine a Mountain] Valley, lighting and spawn built")
+	task.wait() -- let the client show the stage before the next one starts
 
 	stationPrompts.Smelter = buildSmelter(camp)
 	stationPrompts.Forge = buildForge(camp)
@@ -9125,6 +9125,7 @@ local function buildWorld()
 	buildScenery(scenery)
 	ReplicatedStorage:SetAttribute("BuildProgress", -3)
 	print("[Mine a Mountain] Camp and scenery built")
+	task.wait()
 
 	buildLobby(lobby)
 	skillShrinePrompt = buildSkillShrine(lobby)
@@ -9134,6 +9135,7 @@ local function buildWorld()
 	moleTank = buildMoleTank(camp)
 	ReplicatedStorage:SetAttribute("BuildProgress", -4)
 	print("[Mine a Mountain] Lobby, summit and rigs built")
+	task.wait()
 
 	return root
 end
@@ -9147,7 +9149,9 @@ rebuildWorldFor = function(key)
 	mountainPedestals = {}
 	lobbyWorkshopPrompt = nil
 	skillShrinePrompt = nil
-	ReplicatedStorage:SetAttribute("BuildProgress", 0)
+	ReplicatedStorage:SetAttribute("WorldBuilding", true)
+	ReplicatedStorage:SetAttribute("BuildProgress", -1)
+	task.wait() -- one frame so the client can show "GETTING READY..."
 	worldFolder = buildWorld()
 	builtMountainKey = activeMountainKey
 	heartFound = false
@@ -9159,6 +9163,7 @@ rebuildWorldFor = function(key)
 	refreshMountainPedestals()
 	updatePhaseAttributes()
 	updateLobbyBoard(true)
+	ReplicatedStorage:SetAttribute("WorldBuilding", false)
 end
 
 -- ===========================================================================
@@ -15692,15 +15697,21 @@ local lastDrillSentAt = 0
 
 RunService.RenderStepped:Connect(function(deltaTime)
 	bindLayoutCamera()
-	-- v13.2: the BUILDING label stays until the server's world folder exists.
-	local worldReady = workspace:FindFirstChild("MineAMountainWorld") ~= nil
-	if buildingLabel.Visible == worldReady then
-		buildingLabel.Visible = not worldReady
+	-- v13.2: the BUILDING label stays until the server finishes building the
+	-- world (WorldBuilding flag) and the world folder exists.
+	local pct = ReplicatedStorage:GetAttribute("BuildProgress")
+	local serverBuilding = ReplicatedStorage:GetAttribute("WorldBuilding")
+	if type(serverBuilding) ~= "boolean" then
+		serverBuilding = true
+	end
+	local worldMissing = workspace:FindFirstChild("MineAMountainWorld") == nil
+	local showBuilding = serverBuilding or worldMissing
+	if buildingLabel.Visible ~= showBuilding then
+		buildingLabel.Visible = showBuilding
 	end
 	if buildingLabel.Visible then
-		local pct = ReplicatedStorage:GetAttribute("BuildProgress")
 		local stage
-		if type(pct) == "number" and pct >= 0 and pct < 100 then
+		if type(pct) == "number" and pct >= 0 then
 			stage = "BUILDING THE MOUNTAIN... " .. tostring(math.floor(pct)) .. "%"
 		elseif pct == -1 then
 			stage = "GETTING READY..."

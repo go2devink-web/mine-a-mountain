@@ -157,6 +157,7 @@ OpenSkillMenuEvent.Parent = remotes
 -- the remotes exist, before the (potentially slow) world build starts. The
 -- client's BUILDING label reads this to show "GETTING READY..." vs a real %.
 ReplicatedStorage:SetAttribute("BuildProgress", -1)
+ReplicatedStorage:SetAttribute("WorldBuilding", true)
 
 -- ===========================================================================
 -- State
@@ -3869,7 +3870,6 @@ local function buildLighting()
 	Lighting.GlobalShadows = true
 	Lighting.ExposureCompensation = theme.Exposure
 	Lighting.AmbientOcclusionIntensity = 1
-	Lighting.PrioritizeLightingQuality = false
 
 	local atmosphere = Instance.new("Atmosphere")
 	atmosphere.Name = "MountainAtmosphere"
@@ -7442,6 +7442,7 @@ local function buildWorld()
 	buildSpawn(camp)
 	ReplicatedStorage:SetAttribute("BuildProgress", -2)
 	print("[Mine a Mountain] Valley, lighting and spawn built")
+	task.wait() -- let the client show the stage before the next one starts
 
 	stationPrompts.Smelter = buildSmelter(camp)
 	stationPrompts.Forge = buildForge(camp)
@@ -7453,6 +7454,7 @@ local function buildWorld()
 	buildScenery(scenery)
 	ReplicatedStorage:SetAttribute("BuildProgress", -3)
 	print("[Mine a Mountain] Camp and scenery built")
+	task.wait()
 
 	buildLobby(lobby)
 	skillShrinePrompt = buildSkillShrine(lobby)
@@ -7462,6 +7464,7 @@ local function buildWorld()
 	moleTank = buildMoleTank(camp)
 	ReplicatedStorage:SetAttribute("BuildProgress", -4)
 	print("[Mine a Mountain] Lobby, summit and rigs built")
+	task.wait()
 
 	return root
 end
@@ -7475,7 +7478,9 @@ rebuildWorldFor = function(key)
 	mountainPedestals = {}
 	lobbyWorkshopPrompt = nil
 	skillShrinePrompt = nil
-	ReplicatedStorage:SetAttribute("BuildProgress", 0)
+	ReplicatedStorage:SetAttribute("WorldBuilding", true)
+	ReplicatedStorage:SetAttribute("BuildProgress", -1)
+	task.wait() -- one frame so the client can show "GETTING READY..."
 	worldFolder = buildWorld()
 	builtMountainKey = activeMountainKey
 	heartFound = false
@@ -7487,6 +7492,7 @@ rebuildWorldFor = function(key)
 	refreshMountainPedestals()
 	updatePhaseAttributes()
 	updateLobbyBoard(true)
+	ReplicatedStorage:SetAttribute("WorldBuilding", false)
 end
 
 -- ===========================================================================
