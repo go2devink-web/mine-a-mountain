@@ -764,6 +764,25 @@ eventPillLabel = new("TextLabel", {
 }, eventPill)
 addTextConstraint(eventPillLabel, 13, 10)
 
+-- v13.2: shown while the server is still building the world, so the first
+-- load never looks like a broken empty place. (Script globals - local limit.)
+buildingLabel = new("TextLabel", {
+	Name = "BuildingLabel",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.42, 0),
+	Size = UDim2.new(0, 440, 0, 40),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 18,
+	TextScaled = true,
+	TextColor3 = COLORS.gold,
+	Text = "BUILDING THE MOUNTAIN...",
+	Visible = true,
+	ZIndex = 70,
+}, hud)
+addTextConstraint(buildingLabel, 18, 12)
+
 local pickMenuButton = new("TextButton", {
 	Name = "PickaxesButton",
 	AnchorPoint = Vector2.new(1, 0),
@@ -5459,6 +5478,11 @@ local lastDrillSentAt = 0
 
 RunService.RenderStepped:Connect(function(deltaTime)
 	bindLayoutCamera()
+	-- v13.2: the BUILDING label stays until the server's world folder exists.
+	local worldReady = workspace:FindFirstChild("MineAMountainWorld") ~= nil
+	if buildingLabel.Visible == worldReady then
+		buildingLabel.Visible = not worldReady
+	end
 	refreshTopHud()
 	refreshPassMini(false)
 	refreshTimerPill()
@@ -5585,3 +5609,6 @@ RunService.RenderStepped:Connect(function(deltaTime)
 		mineCooldown = cooldown
 	end
 end)
+
+-- v13.2: confirms in the Output window that the HUD built without errors.
+print("[Mine a Mountain] HUD ready")

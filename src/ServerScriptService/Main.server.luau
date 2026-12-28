@@ -7425,7 +7425,21 @@ end
 -- ===========================================================================
 
 currentRun = 1
-rebuildWorldFor("Verdant")
+do
+	-- The world and first mountain are built in one go. Time it and make sure
+	-- any error lands in the Output window instead of silently leaving an
+	-- empty place.
+	local t0 = os.clock()
+	print("[Mine a Mountain] Building the world and the first mountain...")
+	local ok, err = pcall(function()
+		rebuildWorldFor("Verdant")
+	end)
+	if not ok then
+		warn("[Mine a Mountain] WORLD BUILD FAILED: " .. tostring(err))
+	else
+		print(string.format("[Mine a Mountain] World ready in %.1f seconds", os.clock() - t0))
+	end
+end
 
 -- ===========================================================================
 -- Drivable camp rigs (Excavator + Giant Drill): driving, digging, hopping in and out
