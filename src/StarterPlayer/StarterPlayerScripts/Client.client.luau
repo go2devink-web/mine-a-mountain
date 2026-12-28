@@ -5487,6 +5487,8 @@ RunService.RenderStepped:Connect(function(deltaTime)
 		local pct = ReplicatedStorage:GetAttribute("BuildProgress")
 		if type(pct) == "number" and pct >= 0 and pct < 100 then
 			buildingLabel.Text = "BUILDING THE MOUNTAIN... " .. tostring(math.floor(pct)) .. "%"
+		elseif pct == -1 then
+			buildingLabel.Text = "GETTING READY..."
 		else
 			buildingLabel.Text = "BUILDING THE MOUNTAIN..."
 		end

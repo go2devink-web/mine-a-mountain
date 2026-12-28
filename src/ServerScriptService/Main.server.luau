@@ -153,6 +153,11 @@ local OpenSkillMenuEvent = Instance.new("RemoteEvent")
 OpenSkillMenuEvent.Name = "OpenSkillMenu"
 OpenSkillMenuEvent.Parent = remotes
 
+-- Early marker for the client: proves the server chunk is alive right after
+-- the remotes exist, before the (potentially slow) world build starts. The
+-- client's BUILDING label reads this to show "GETTING READY..." vs a real %.
+ReplicatedStorage:SetAttribute("BuildProgress", -1)
+
 -- ===========================================================================
 -- State
 -- ===========================================================================
