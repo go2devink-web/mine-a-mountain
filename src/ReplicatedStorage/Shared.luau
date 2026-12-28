@@ -627,7 +627,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(46, 48, 56),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Slate,
-		Nuggets = 2,
+		Nuggets = 1,
 		Shard = false,
 	},
 	Iron = {
@@ -639,7 +639,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(242, 162, 96),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Metal,
-		Nuggets = 2,
+		Nuggets = 1,
 		Shard = false,
 	},
 	Gold = {
@@ -651,7 +651,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(255, 216, 64),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Metal,
-		Nuggets = 2,
+		Nuggets = 1,
 		Shard = false,
 	},
 	Amethyst = {
@@ -663,7 +663,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(206, 112, 255),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Neon,
-		Nuggets = 2,
+		Nuggets = 1,
 		Shard = true,
 	},
 	Diamond = {
@@ -675,7 +675,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(126, 246, 255),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Neon,
-		Nuggets = 2,
+		Nuggets = 1,
 		Shard = true,
 	},
 	Crystal = {
@@ -687,7 +687,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(106, 176, 255),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Neon,
-		Nuggets = 3,
+		Nuggets = 2,
 		Shard = true,
 		Glow = true,
 	},
@@ -714,7 +714,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(255, 138, 72),
 		Material = Enum.Material.Sandstone,
 		AccentMaterial = Enum.Material.Metal,
-		Nuggets = 3,
+		Nuggets = 1,
 		Shard = false,
 	},
 	Silver = {
@@ -726,7 +726,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(214, 236, 255),
 		Material = Enum.Material.Ice,
 		AccentMaterial = Enum.Material.Metal,
-		Nuggets = 3,
+		Nuggets = 1,
 		Shard = false,
 	},
 	Obsidian = {
@@ -738,7 +738,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(196, 112, 255),
 		Material = Enum.Material.Glass,
 		AccentMaterial = Enum.Material.Neon,
-		Nuggets = 3,
+		Nuggets = 1,
 		Shard = true,
 	},
 	-- Relics (v11): one hidden discovery per new mountain. Never sold in the

@@ -2673,6 +2673,7 @@ local function generateMountain(seed)
 
 	-- Pass 1: work out how tall every column is.
 	local heights = {} -- [ix + R] = { [iz + R] = height or false }
+	local estTotal = 0
 	for ix = -R, R do
 		heights[ix + R] = {}
 		for iz = -R, R do
@@ -2688,7 +2689,9 @@ local function generateMountain(seed)
 				if d < 0.12 then
 					h = Peak -- flat 3 x 3 plateau for the summit flag
 				end
-				heights[ix + R][iz + R] = math.clamp(h, 1, Peak)
+				h = math.clamp(h, 1, Peak)
+				heights[ix + R][iz + R] = h
+				estTotal += h
 			else
 				heights[ix + R][iz + R] = false
 			end
@@ -2698,6 +2701,7 @@ local function generateMountain(seed)
 	-- Pass 2: roll the blocks, spread veins, and build the Parts.
 	local placed = {} -- [ix + R][iz + R][layer] = ore key
 	local total = 0
+	local lastPct = 0
 
 	for ix = -R, R do
 		placed[ix + R] = {}
@@ -2843,6 +2847,19 @@ local function generateMountain(seed)
 					blockGrid[ix .. ":" .. iz .. ":" .. k] = block
 					total += 1
 
+					-- Yield every 400 blocks so Studio never freezes during the
+					-- build and the client can show real progress ("42%") instead
+					-- of a stuck screen.
+					if total % 400 == 0 then
+						local pct = math.floor(total / math.max(1, estTotal) * 100 + 0.5)
+						ReplicatedStorage:SetAttribute("BuildProgress", pct)
+						if pct >= lastPct + 10 then
+							lastPct = pct
+							print(string.format("[Mine a Mountain] Mountain %d%% built...", pct))
+						end
+						task.wait()
+					end
+
 					-- Which faces of this block touch open air right now?
 					local exposed = {}
 					for _, face in ipairs(SIDE_FACES) do
@@ -2877,6 +2894,7 @@ local function generateMountain(seed)
 
 	blocksTotal = total
 	blocksRemaining = total
+	ReplicatedStorage:SetAttribute("BuildProgress", 100)
 	updateMountainAttributes()
 end
 

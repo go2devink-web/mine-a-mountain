@@ -5483,6 +5483,14 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	if buildingLabel.Visible == worldReady then
 		buildingLabel.Visible = not worldReady
 	end
+	if buildingLabel.Visible then
+		local pct = ReplicatedStorage:GetAttribute("BuildProgress")
+		if type(pct) == "number" and pct >= 0 and pct < 100 then
+			buildingLabel.Text = "BUILDING THE MOUNTAIN... " .. tostring(math.floor(pct)) .. "%"
+		else
+			buildingLabel.Text = "BUILDING THE MOUNTAIN..."
+		end
+	end
 	refreshTopHud()
 	refreshPassMini(false)
 	refreshTimerPill()

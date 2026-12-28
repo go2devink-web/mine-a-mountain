@@ -647,7 +647,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(46, 48, 56),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Slate,
-		Nuggets = 2,
+		Nuggets = 1,
 		Shard = false,
 	},
 	Iron = {
@@ -659,7 +659,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(242, 162, 96),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Metal,
-		Nuggets = 2,
+		Nuggets = 1,
 		Shard = false,
 	},
 	Gold = {
@@ -671,7 +671,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(255, 216, 64),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Metal,
-		Nuggets = 2,
+		Nuggets = 1,
 		Shard = false,
 	},
 	Amethyst = {
@@ -683,7 +683,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(206, 112, 255),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Neon,
-		Nuggets = 2,
+		Nuggets = 1,
 		Shard = true,
 	},
 	Diamond = {
@@ -695,7 +695,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(126, 246, 255),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Neon,
-		Nuggets = 2,
+		Nuggets = 1,
 		Shard = true,
 	},
 	Crystal = {
@@ -707,7 +707,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(106, 176, 255),
 		Material = Enum.Material.Slate,
 		AccentMaterial = Enum.Material.Neon,
-		Nuggets = 3,
+		Nuggets = 2,
 		Shard = true,
 		Glow = true,
 	},
@@ -734,7 +734,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(255, 138, 72),
 		Material = Enum.Material.Sandstone,
 		AccentMaterial = Enum.Material.Metal,
-		Nuggets = 3,
+		Nuggets = 1,
 		Shard = false,
 	},
 	Silver = {
@@ -746,7 +746,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(214, 236, 255),
 		Material = Enum.Material.Ice,
 		AccentMaterial = Enum.Material.Metal,
-		Nuggets = 3,
+		Nuggets = 1,
 		Shard = false,
 	},
 	Obsidian = {
@@ -758,7 +758,7 @@ Shared.Blocks = {
 		IconColor = Color3.fromRGB(196, 112, 255),
 		Material = Enum.Material.Glass,
 		AccentMaterial = Enum.Material.Neon,
-		Nuggets = 3,
+		Nuggets = 1,
 		Shard = true,
 	},
 	-- Relics (v11): one hidden discovery per new mountain. Never sold in the
@@ -4341,6 +4341,7 @@ local function generateMountain(seed)
 
 	-- Pass 1: work out how tall every column is.
 	local heights = {} -- [ix + R] = { [iz + R] = height or false }
+	local estTotal = 0
 	for ix = -R, R do
 		heights[ix + R] = {}
 		for iz = -R, R do
@@ -4356,7 +4357,9 @@ local function generateMountain(seed)
 				if d < 0.12 then
 					h = Peak -- flat 3 x 3 plateau for the summit flag
 				end
-				heights[ix + R][iz + R] = math.clamp(h, 1, Peak)
+				h = math.clamp(h, 1, Peak)
+				heights[ix + R][iz + R] = h
+				estTotal += h
 			else
 				heights[ix + R][iz + R] = false
 			end
@@ -4366,6 +4369,7 @@ local function generateMountain(seed)
 	-- Pass 2: roll the blocks, spread veins, and build the Parts.
 	local placed = {} -- [ix + R][iz + R][layer] = ore key
 	local total = 0
+	local lastPct = 0
 
 	for ix = -R, R do
 		placed[ix + R] = {}
@@ -4511,6 +4515,19 @@ local function generateMountain(seed)
 					blockGrid[ix .. ":" .. iz .. ":" .. k] = block
 					total += 1
 
+					-- Yield every 400 blocks so Studio never freezes during the
+					-- build and the client can show real progress ("42%") instead
+					-- of a stuck screen.
+					if total % 400 == 0 then
+						local pct = math.floor(total / math.max(1, estTotal) * 100 + 0.5)
+						ReplicatedStorage:SetAttribute("BuildProgress", pct)
+						if pct >= lastPct + 10 then
+							lastPct = pct
+							print(string.format("[Mine a Mountain] Mountain %d%% built...", pct))
+						end
+						task.wait()
+					end
+
 					-- Which faces of this block touch open air right now?
 					local exposed = {}
 					for _, face in ipairs(SIDE_FACES) do
@@ -4545,6 +4562,7 @@ local function generateMountain(seed)
 
 	blocksTotal = total
 	blocksRemaining = total
+	ReplicatedStorage:SetAttribute("BuildProgress", 100)
 	updateMountainAttributes()
 end
 
@@ -15623,6 +15641,14 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	local worldReady = workspace:FindFirstChild("MineAMountainWorld") ~= nil
 	if buildingLabel.Visible == worldReady then
 		buildingLabel.Visible = not worldReady
+	end
+	if buildingLabel.Visible then
+		local pct = ReplicatedStorage:GetAttribute("BuildProgress")
+		if type(pct) == "number" and pct >= 0 and pct < 100 then
+			buildingLabel.Text = "BUILDING THE MOUNTAIN... " .. tostring(math.floor(pct)) .. "%"
+		else
+			buildingLabel.Text = "BUILDING THE MOUNTAIN..."
+		end
 	end
 	refreshTopHud()
 	refreshPassMini(false)
