@@ -29,6 +29,9 @@ local Peak = Config.PeakHeight
 local CX = Config.CenterX
 local CZ = Config.CenterZ
 
+-- First line of the script that runs: proves the server chunk loaded at all.
+print("[Mine a Mountain] Server script loaded")
+
 -- v11 mountains. R, Peak and CZ above follow whichever mountain is being
 -- built: `activeMountain` is the one currently in the workspace, and
 -- `selectedMountainKey` is the lobby choice that the next run will use.
@@ -7397,6 +7400,7 @@ local function buildWorld()
 	buildLighting()
 	buildEnvironment(environment)
 	buildSpawn(camp)
+	print("[Mine a Mountain] Valley, lighting and spawn built")
 
 	stationPrompts.Smelter = buildSmelter(camp)
 	stationPrompts.Forge = buildForge(camp)
@@ -7406,12 +7410,15 @@ local function buildWorld()
 	buildCampfire(camp)
 	buildTrail(camp)
 	buildScenery(scenery)
+	print("[Mine a Mountain] Camp and scenery built")
+
 	buildLobby(lobby)
 	skillShrinePrompt = buildSkillShrine(lobby)
 	buildSummit(summit)
 	excavator = buildExcavator(camp)
 	drillRig = buildDrillRig(camp)
 	moleTank = buildMoleTank(camp)
+	print("[Mine a Mountain] Lobby, summit and rigs built")
 
 	return root
 end
@@ -7425,6 +7432,7 @@ rebuildWorldFor = function(key)
 	mountainPedestals = {}
 	lobbyWorkshopPrompt = nil
 	skillShrinePrompt = nil
+	ReplicatedStorage:SetAttribute("BuildProgress", 0)
 	worldFolder = buildWorld()
 	builtMountainKey = activeMountainKey
 	heartFound = false
