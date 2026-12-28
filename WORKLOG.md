@@ -463,3 +463,34 @@
 3. Repeat on Frostspire (Silver, Aurora Shard, Frost Laser) and Emberforge (Obsidian, Ember Sigil, Ember Core bonus line on Results, lava veins and volcano lighting), plus one old save rejoin to confirm nothing was reset.
 4. Tune `HardnessMultiplier`, `PayoutMultiplier`, ore weights and Summit/Heart/Clear rewards in `Shared.Mountains` once the later mountains have been played for real.
 5. Publish the place to Roblox and record the live link.
+
+## 2026-12-28 (v12) - More mining tools & vehicles: Rock Blaster weapon + drivable Mole Tank
+
+**Asked:** "can you add more vehicles / weapons to use to mine the mountain"
+
+**Built (v12):**
+
+- `Shared.luau`:
+  - `PowerTools.RockBlaster`: a buyable weapon (Cost $35,000 Cash, no mountain gate) - Damage 200 (one-shots any block, Mountain Hearts included), Cooldown 1.5s, AreaRadius 2 (5x5 blast, up to 25 blocks per shot). Added to `PowerToolOrder` so the Workshop, hotbar and ownership all pick it up automatically.
+  - `Shared.MoleTank`: the third drivable rig - bay at (80, 0, 88) right of the Giant Drill, forward 15 studs/s, reverse 9, turn 75 deg/s, trench bite 45 damage every 0.25s, up to 6 blocks across 2 layers (a 10-stud-tall corridor), bite box, footprint, exit offsets and arena limits. Like the other rigs it is free to drive during a run - the Workshop purchases remain the hotbar tools.
+- `Main.server.luau`:
+  - `buildMoleTank(folder)`: MOLE TANK bay (slab, gold guide lines, signpost billboard "push the plough into the mountain to plough a trench") and the rig Model `MoleTank` - yellow tracked chassis with road wheels, orange front plough with a glowing neon edge, open cab (glass, roof, posts, beacon + PointLight) and a real VehicleSeat `DriveSeat` with a `makePrompt` "Drive Mole Tank" prompt. Parked with `Model:PivotTo`.
+  - The Mole Tank plugs into the existing generic rig runtime unchanged: `updateRig` with biteMode "auto" (bites whenever it pushes forward, no trigger to hold), `rigBlocked` / `rigBite` (ore, Pass XP, contracts and bag-full stop all go through `breakBlock`), `tryEnterRig` / `ejectRig` / `resetRig`, the `DrivingMoleTank` player attribute via `rigSetDriverAttr`, and arena bounds on every mountain (`applyMountainLayout` now also resizes `Shared.MoleTank`).
+  - New remote `MoleTankAction` ("exit"); `bindWorldEvents` connects the Mole Tank prompt; `startRun` / `endRun` / `finishResults` park it back in its bay; the heartbeat runs `updateMoleTank`.
+  - `makePowerTool` gains the RockBlaster branch: shoulder tank, wide blast barrel, glowing fuse, hazard stripes and a fuse trail.
+  - Rock Blaster ownership round-trips the save (`ownsRockBlaster` in `profileFromSave` / `savePayload`, `OwnsRockBlaster` in `defaultProfile` / `updateStats`), so buying it is permanent.
+- `Client.client.luau`:
+  - Waits for the new `MoleTankAction` remote; the shared exit button now also reads **EXIT MOLE TANK** and fires "exit"; gamepad B hops out of the Mole Tank cab; the driving flag includes `DrivingMoleTank` so target highlight and hold-to-mine stay off while driving.
+- Docs + place: README v12 section (tools & vehicles table, rig rules, Workshop card behaviour), updated status/next steps; regenerated `MineAMountain.rbxlx` (478.6 KB) verified by the build script.
+
+**Verified:** `stylua` clean and `luau-compile` exit 0 for Shared, server and client; API dump check OK; `python build/build_rbxlx.py` verified embedded scripts byte-identical; offline Shared smoke test extended to **429 checks, 0 failures** (all v11 checks plus the Rock Blaster definition - buyable, 200 damage, 5x5 radius, 1.5s cooldown, not mountain-gated - and the Mole Tank definition - bay placement, trench bite, speeds, arena limits). The v6 offline mock suites (814 checks) and the v7-v10 extracted rig harness (60 checks) were not re-run (temp workspace gone); the Mole Tank reuses the same already-tested generic rig functions, but the new rig has never been driven in Roblox Studio.
+
+**Published:** https://github.com/go2devink-web/mine-a-mountain (v12 push to `main`).
+
+**Next:**
+
+1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5, and check the three bays side by side at camp (40/60/80, z 88): drive the Mole Tank into the mountain and watch it plough its own trench, then hop out with E / EXIT MOLE TANK / gamepad B.
+2. Buy the Rock Blaster in the Workshop after a few runs: check its model, the 5x5 one-shot blast (Mountain Heart included), hotbar handoff and that ownership survives a rejoin.
+3. Do the v11 mountain pass (Crimson Mesa / Frostspire / Emberforge relics, tools and the Ember Core Results line) plus one old-save rejoin.
+4. Tune `RockBlaster` and `MoleTank` numbers in `Shared.luau` once they have been driven for real.
+5. Publish the place to Roblox and record the live link.

@@ -41,6 +41,7 @@ local ProgressionEvent = remotes:WaitForChild("Progression")
 local ProgressionActionEvent = remotes:WaitForChild("ProgressionAction")
 local ExcavatorActionEvent = remotes:WaitForChild("ExcavatorAction")
 local DrillRigActionEvent = remotes:WaitForChild("DrillRigAction")
+local MoleTankActionEvent = remotes:WaitForChild("MoleTankAction")
 local SkillActionEvent = remotes:WaitForChild("SkillAction")
 local OpenSkillMenuEvent = remotes:WaitForChild("OpenSkillMenu")
 
@@ -4548,6 +4549,9 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	elseif input.KeyCode == Enum.KeyCode.ButtonB and player:GetAttribute("DrivingDrill") == true then
 		-- Gamepad B hops out of the Giant Drill cab.
 		DrillRigActionEvent:FireServer("exit")
+	elseif input.KeyCode == Enum.KeyCode.ButtonB and player:GetAttribute("DrivingMoleTank") == true then
+		-- Gamepad B hops out of the Mole Tank cab.
+		MoleTankActionEvent:FireServer("exit")
 	end
 end)
 
@@ -4602,6 +4606,8 @@ exitRigButton.Activated:Connect(function()
 		ExcavatorActionEvent:FireServer("exit")
 	elseif player:GetAttribute("DrivingDrill") == true then
 		DrillRigActionEvent:FireServer("exit")
+	elseif player:GetAttribute("DrivingMoleTank") == true then
+		MoleTankActionEvent:FireServer("exit")
 	end
 end)
 
@@ -5531,8 +5537,12 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	-- The server flips these attributes while we sit in a rig's drive seat.
 	local drivingExcavator = player:GetAttribute("DrivingExcavator") == true
 	local drivingDrill = player:GetAttribute("DrivingDrill") == true
-	local driving = drivingExcavator or drivingDrill
-	local rigText = drivingExcavator and "EXIT EXCAVATOR" or (drivingDrill and "EXIT DRILL" or "")
+	local drivingMoleTank = player:GetAttribute("DrivingMoleTank") == true
+	local driving = drivingExcavator or drivingDrill or drivingMoleTank
+	local rigText = drivingExcavator and "EXIT EXCAVATOR"
+		or (drivingDrill and "EXIT DRILL")
+		or (drivingMoleTank and "EXIT MOLE TANK")
+		or ""
 	if rigText ~= "" and exitRigButton.Text ~= rigText then
 		exitRigButton.Text = rigText
 	end

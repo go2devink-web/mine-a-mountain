@@ -1006,9 +1006,24 @@ Shared.PowerTools = {
 		RequiredMountain = "Frostspire",
 		RequiredRelic = "AuroraShard",
 	},
+	-- v12 buyable weapon: a slow, heavy explosive that blasts a 5x5 area around
+	-- the target and one-shots any block, Mountain Hearts included. Expensive
+	-- Cash sink for late-game miners who already own the Excavator and Drill.
+	RockBlaster = {
+		Key = "RockBlaster",
+		Name = "Rock Blaster",
+		Cost = 35000,
+		Damage = 200,
+		Cooldown = 1.5,
+		AreaRadius = 2, -- 5x5 blast (up to 25 blocks per shot)
+		Color = Color3.fromRGB(196, 84, 70),
+		Accent = Color3.fromRGB(255, 146, 86),
+		StatsLine = "Damage 200  |  Swing 1.50s  |  5x5 blast (up to 25 blocks)",
+		Blurb = "Places a heavy charge that blasts everything in a 5x5 area. One-shots any block.",
+	},
 }
 
-Shared.PowerToolOrder = { "Excavator", "Drill", "QuakeHammer", "FrostLaser" }
+Shared.PowerToolOrder = { "Excavator", "Drill", "QuakeHammer", "FrostLaser", "RockBlaster" }
 
 -- v11 passive equipment. Not a hotbar tool - once earned it quietly boosts
 -- every run from then on.
@@ -1115,6 +1130,52 @@ Shared.DrillRig = {
 	-- Where the driver hops out (rig-local offsets) when leaving the cab.
 	ExitX = 5.6,
 	ExitZ = 1.0,
+	ExitLift = 3.4,
+	-- Arena limits for the rig centre.
+	MinX = -94,
+	MaxX = 94,
+	MinZ = -150,
+	MaxZ = 110,
+}
+
+-- ===========================================================================
+-- Drivable Mole Tank (v12)
+--
+-- A small tracked tank parked in its own bay right of the Giant Drill. Like
+-- the other rigs it uses VehicleSeat controls (W/S drive, A/D steer) and it
+-- bites automatically whenever it pushes forward into unbroken mountain
+-- blocks - no trigger to hold. Its bite is a wide shallow trench (up to 6
+-- blocks per bite, 2 layers tall), so it chews a corridor ahead as you drive
+-- straight into the rock. Bought with Cash in the Pickaxe Workshop.
+-- ===========================================================================
+Shared.MoleTank = {
+	ParkX = 80,
+	ParkZ = 88,
+	ParkYaw = 0, -- degrees; 0 faces the mountain (-Z)
+	ParkY = 0, -- the rig's ground plane (valley floor top is y = 0)
+	ForwardSpeed = 15, -- studs per second at full throttle
+	ReverseSpeed = 9, -- studs per second at full reverse
+	TurnSpeed = 75, -- degrees per second at full steer (tracked tank turn)
+	DigCooldown = 0.25, -- seconds between trench bites
+	DigDamage = 45, -- breaks most surface blocks in one bite
+	DigMaxBlocks = 6, -- up to 6 blocks per trench bite
+	Layers = 2, -- the plough reaches block layers 0-1 (a 10-stud-tall trench)
+	-- Trench bite zone in the rig's local space (+X right, +Y up, -Z forward).
+	BiteMinX = -3.6,
+	BiteMaxX = 3.6,
+	BiteMinY = 0,
+	BiteMaxY = 8.5,
+	BiteMinZ = -12.0,
+	BiteMaxZ = -6.0,
+	-- Solid body used to block against unbroken mountain blocks and camp stations.
+	FootHalfWidth = 3.5,
+	FootMinY = 0.3,
+	FootMaxY = 8.4,
+	FootFront = -8.8,
+	FootBack = 4.8,
+	-- Where the driver hops out (rig-local offsets) when leaving the cab.
+	ExitX = 6.4,
+	ExitZ = 0.8,
 	ExitLift = 3.4,
 	-- Arena limits for the rig centre.
 	MinX = -94,

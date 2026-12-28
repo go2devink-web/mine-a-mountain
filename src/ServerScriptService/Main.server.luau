@@ -50,7 +50,7 @@ function applyMountainLayout(key)
 	-- Keep the drivable rigs inside the valley walls for every mountain size.
 	local halfSpan = R * B + 4
 	local northLimit = CZ - R * B - 20
-	for _, rigDef in ipairs({ Shared.Excavator, Shared.DrillRig }) do
+	for _, rigDef in ipairs({ Shared.Excavator, Shared.DrillRig, Shared.MoleTank }) do
 		rigDef.MinX = -halfSpan
 		rigDef.MaxX = halfSpan
 		rigDef.MinZ = northLimit
@@ -138,6 +138,10 @@ local DrillRigActionEvent = Instance.new("RemoteEvent")
 DrillRigActionEvent.Name = "DrillRigAction"
 DrillRigActionEvent.Parent = remotes
 
+local MoleTankActionEvent = Instance.new("RemoteEvent")
+MoleTankActionEvent.Name = "MoleTankAction"
+MoleTankActionEvent.Parent = remotes
+
 local SkillActionEvent = Instance.new("RemoteEvent")
 SkillActionEvent.Name = "SkillAction"
 SkillActionEvent.Parent = remotes
@@ -176,6 +180,7 @@ local caseLidIsOpen = false
 local smelterFx = nil
 local excavator = nil -- drivable camp Excavator rig (built in buildWorld)
 local drillRig = nil -- drivable Giant Drill truck (built in buildWorld)
+local moleTank = nil -- drivable Mole Tank trench tank (built in buildWorld)
 
 local store = nil
 local currentRun = 1
@@ -263,6 +268,7 @@ local function defaultProfile()
 		OwnsQuakeHammer = false, -- v11: awarded by breaking the Crimson Mesa Heart
 		OwnsFrostLaser = false, -- v11: awarded by breaking the Frostspire Heart
 		OwnsEmberCore = false, -- v11: passive +12% Coins, awarded by breaking the Emberforge Heart
+		OwnsRockBlaster = false, -- v12: 5x5 blast launcher, bought with lobby Cash
 		Mountains = {}, -- [mountainKey] = { Summit, Heart, Cleared, Best, Relics } (v11 progression)
 		SelectedMountain = "Verdant", -- lobby mountain choice remembered between visits
 		BagTier = 1,
@@ -361,6 +367,7 @@ local function profileFromSave(data)
 	profile.OwnsQuakeHammer = data.ownsQuakeHammer == true
 	profile.OwnsFrostLaser = data.ownsFrostLaser == true
 	profile.OwnsEmberCore = data.ownsEmberCore == true
+	profile.OwnsRockBlaster = data.ownsRockBlaster == true
 	profile.Mountains = {}
 	if type(data.mountains) == "table" then
 		for _, mkey in ipairs(Shared.MountainOrder) do
@@ -439,6 +446,7 @@ local function savePayload(profile)
 		ownsQuakeHammer = profile.OwnsQuakeHammer == true,
 		ownsFrostLaser = profile.OwnsFrostLaser == true,
 		ownsEmberCore = profile.OwnsEmberCore == true,
+		ownsRockBlaster = profile.OwnsRockBlaster == true,
 		mountains = profile.Mountains or {},
 		selectedMountain = profile.SelectedMountain or "Verdant",
 		bagTier = profile.BagTier,
@@ -528,6 +536,7 @@ local function updateStats(player, profile)
 	player:SetAttribute("OwnsQuakeHammer", profile.OwnsQuakeHammer == true)
 	player:SetAttribute("OwnsFrostLaser", profile.OwnsFrostLaser == true)
 	player:SetAttribute("OwnsEmberCore", profile.OwnsEmberCore == true)
+	player:SetAttribute("OwnsRockBlaster", profile.OwnsRockBlaster == true)
 	for _, mkey in ipairs(Shared.MountainOrder) do
 		local rec = profile.Mountains and profile.Mountains[mkey]
 		local mdef = Shared.Mountains[mkey]
@@ -1501,6 +1510,72 @@ local function makePowerTool(key)
 		local body = tool:FindFirstChild("FrostBody")
 		if muzzle and body then
 			addToolTrail(tool, muzzle, Vector3.new(0, 0, 0), body, Vector3.new(0, 0.2, 0), def.Accent, 0.09)
+		end
+	elseif key == "RockBlaster" then
+		-- v12: a heavy shoulder-mounted blaster with a glowing fuse and a wide
+		-- blast barrel, for clearing a 5x5 area in one slow shot.
+		attachPickaxePart(
+			tool,
+			handle,
+			"BlastGrip",
+			Vector3.new(0.58, 0.36, 0.58),
+			nil,
+			Enum.Material.Metal,
+			Color3.fromRGB(58, 66, 84),
+			CFrame.new(0, -0.55, 0)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"BlastTank",
+			Vector3.new(1.3, 1.4, 1.6),
+			nil,
+			Enum.Material.Metal,
+			def.Color,
+			CFrame.new(0, 1.4, 0)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"BlastBarrel",
+			Vector3.new(0.9, 2.2, 0.9),
+			Enum.PartType.Cylinder,
+			Enum.Material.Metal,
+			Color3.fromRGB(72, 78, 94),
+			CFrame.new(0, 2.1, -1.5) * CFrame.Angles(0, math.rad(90), 0)
+		)
+		local fuse = attachPickaxePart(
+			tool,
+			handle,
+			"BlastFuse",
+			Vector3.new(0.26, 0.9, 0.26),
+			Enum.PartType.Cylinder,
+			Enum.Material.Neon,
+			def.Accent,
+			CFrame.new(0, 3.3, -1.5) * CFrame.Angles(0, math.rad(90), 0)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"BlastStripeLeft",
+			Vector3.new(0.08, 0.4, 1.4),
+			nil,
+			Enum.Material.Neon,
+			def.Accent,
+			CFrame.new(-0.67, 2.1, 0)
+		)
+		attachPickaxePart(
+			tool,
+			handle,
+			"BlastStripeRight",
+			Vector3.new(0.08, 0.4, 1.4),
+			nil,
+			Enum.Material.Neon,
+			def.Accent,
+			CFrame.new(0.67, 2.1, 0)
+		)
+		if fuse then
+			addToolTrail(tool, fuse, Vector3.new(0, 0, 0), fuse, Vector3.new(0, 0.4, 0), def.Color, 0.14)
 		end
 	end
 
@@ -3238,6 +3313,7 @@ endRun = function(reason)
 
 	resetExcavator()
 	resetDrillRig()
+	resetMoleTank()
 	updatePhaseAttributes()
 	updateLobbyBoard(true)
 
@@ -3269,6 +3345,7 @@ finishResults = function()
 	closeAllCases()
 	resetExcavator()
 	resetDrillRig()
+	resetMoleTank()
 
 	local snapshot = {}
 	for player, profile in pairs(profiles) do
@@ -3345,6 +3422,7 @@ startRun = function(player, difficultyKey)
 	end
 	resetExcavator() -- both rigs are always waiting in their bays at the start of a run
 	resetDrillRig()
+	resetMoleTank()
 
 	local snapshot = {}
 	for p, prof in pairs(profiles) do
@@ -6947,6 +7025,220 @@ local function buildDrillRig(folder)
 	}
 end
 
+local function buildMoleTank(folder)
+	-- v12: a small tracked trench tank parked in its own bay right of the Giant
+	-- Drill. It drives like the other rigs and ploughs a shallow trench through
+	-- any unbroken mountain blocks it is driven into.
+	local def = Shared.MoleTank
+	local yellow = Color3.fromRGB(255, 166, 48)
+	local yellowDark = Color3.fromRGB(214, 126, 28)
+	local steel = Color3.fromRGB(72, 78, 94)
+	local steelLight = Color3.fromRGB(150, 156, 172)
+	local dark = Color3.fromRGB(40, 44, 56)
+	local glass = Color3.fromRGB(110, 225, 255)
+	local neonAmber = Color3.fromRGB(255, 214, 90)
+	local ploughOrange = Color3.fromRGB(240, 150, 40)
+	local metal = Enum.Material.Metal
+	local smooth = Enum.Material.SmoothPlastic
+
+	-- Painted bay slab + guide lines, right of the Giant Drill bay.
+	newPart(folder, {
+		Name = "MoleTankBay",
+		Size = Vector3.new(15, 0.12, 22),
+		CFrame = CFrame.new(def.ParkX, 0.03, def.ParkZ),
+		Color = Color3.fromRGB(74, 78, 92),
+		Material = Enum.Material.Slate,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+	for _, side in ipairs({ -1, 1 }) do
+		newPart(folder, {
+			Name = "MoleTankBayLine",
+			Size = Vector3.new(0.35, 0.06, 21),
+			CFrame = CFrame.new(def.ParkX + side * 6.9, 0.11, def.ParkZ),
+			Color = neonAmber,
+			Material = Enum.Material.Neon,
+			Transparency = 0.35,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			CastShadow = false,
+		})
+	end
+	newPart(folder, {
+		Name = "MoleTankBayFront",
+		Size = Vector3.new(14.2, 0.06, 0.35),
+		CFrame = CFrame.new(def.ParkX, 0.11, def.ParkZ - 10.6),
+		Color = neonAmber,
+		Material = Enum.Material.Neon,
+		Transparency = 0.35,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+	})
+
+	-- Signpost beside the bay.
+	local spX, spZ = def.ParkX + 9.4, def.ParkZ + 17
+	newPart(folder, {
+		Name = "MoleTankSignPost",
+		Size = Vector3.new(0.45, 6.4, 0.45),
+		CFrame = CFrame.new(spX, 3.2, spZ),
+		Color = Color3.fromRGB(92, 64, 42),
+		Material = Enum.Material.Wood,
+	})
+	local tankBayAnchor = makeAnchor(folder, Vector3.new(spX, 7.0, spZ), "MoleTankBayAnchor")
+	addBillboard(
+		tankBayAnchor,
+		"MOLE TANK",
+		"Press E at the cab to drive  |  W/S drive, A/D steer, push the plough into the mountain to plough a trench",
+		280,
+		yellow,
+		130
+	)
+
+	local model = Instance.new("Model")
+	model.Name = "MoleTank"
+	model.Parent = folder
+
+	local root = newPart(model, {
+		Name = "Root",
+		Size = Vector3.new(1, 1, 1),
+		CFrame = CFrame.new(0, 0, 0),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+		Material = smooth,
+	})
+	model.PrimaryPart = root
+
+	-- Chassis: low tracked tank body.
+	newPart(model, {
+		Name = "Chassis",
+		Size = Vector3.new(5.0, 1.0, 7.0),
+		CFrame = CFrame.new(0, 1.4, 0.2),
+		Color = yellowDark,
+		Material = metal,
+	})
+	-- Tracks with road wheels, either side.
+	for _, side in ipairs({ -1, 1 }) do
+		newPart(model, {
+			Name = "Track" .. (side < 0 and "L" or "R"),
+			Size = Vector3.new(0.55, 1.0, 6.6),
+			CFrame = CFrame.new(side * 2.8, 1.3, 0.2),
+			Color = dark,
+			Material = Enum.Material.Slate,
+		})
+		for _, wz in ipairs({ -2.2, 2.4 }) do
+			cylinder(model, Vector3.new(side * 2.95, 1.1, wz), 0.45, 1.7, steel, metal)
+		end
+	end
+	-- Front plough that pushes into blocks and digs the trench.
+	newPart(model, {
+		Name = "Plough",
+		Size = Vector3.new(5.4, 0.9, 0.5),
+		CFrame = CFrame.new(0, 1.25, -3.0),
+		Color = ploughOrange,
+		Material = metal,
+	})
+	newPart(model, {
+		Name = "PloughEdge",
+		Size = Vector3.new(5.6, 0.3, 0.28),
+		CFrame = CFrame.new(0, 0.88, -3.28),
+		Color = Color3.fromRGB(255, 214, 90),
+		Material = Enum.Material.Neon,
+	})
+	-- Cab behind the plough: open sides, glass, roof, beacon.
+	newPart(model, {
+		Name = "CabFloor",
+		Size = Vector3.new(4.2, 0.35, 2.9),
+		CFrame = CFrame.new(0, 2.4, 1.9),
+		Color = steel,
+		Material = metal,
+	})
+	for _, side in ipairs({ -1, 1 }) do
+		newPart(model, {
+			Name = "CabPost" .. (side < 0 and "L" or "R"),
+			Size = Vector3.new(0.28, 1.2, 0.28),
+			CFrame = CFrame.new(side * 2.0, 2.95, 1.9),
+			Color = steel,
+			Material = metal,
+		})
+	end
+	newPart(model, {
+		Name = "CabRoof",
+		Size = Vector3.new(4.6, 0.3, 3.2),
+		CFrame = CFrame.new(0, 3.55, 1.9),
+		Color = Color3.fromRGB(48, 52, 64),
+		Material = metal,
+	})
+	local glassPart = newPart(model, {
+		Name = "CabGlass",
+		Size = Vector3.new(3.4, 0.9, 2.4),
+		CFrame = CFrame.new(0, 3.0, 1.9),
+		Color = glass,
+		Material = Enum.Material.Neon,
+		Transparency = 0.35,
+	})
+	local beacon = newPart(model, {
+		Name = "Beacon",
+		Size = Vector3.new(0.4, 0.4, 0.4),
+		CFrame = CFrame.new(0, 3.9, 1.9),
+		Color = neonAmber,
+		Material = Enum.Material.Neon,
+	})
+	local pointLight = Instance.new("PointLight")
+	pointLight.Color = neonAmber
+	pointLight.Range = 10
+	pointLight.Brightness = 2
+	pointLight.Shadows = false
+	pointLight.Parent = beacon
+
+	-- Drive seat in the cab (a real VehicleSeat, like the other rigs).
+	local seat = Instance.new("VehicleSeat")
+	seat.Name = "DriveSeat"
+	seat.Anchored = true
+	seat.Size = Vector3.new(2.4, 0.5, 1.7)
+	seat.CFrame = CFrame.new(0, 2.72, 1.9)
+	seat.Color = Color3.fromRGB(48, 52, 68)
+	seat.Material = Enum.Material.SmoothPlastic
+	seat.TopSurface = Enum.SurfaceType.Smooth
+	seat.BottomSurface = Enum.SurfaceType.Smooth
+	seat.HeadsUpDisplay = false
+	seat.CanCollide = true
+	seat.Parent = model
+
+	-- ProximityPrompt on the seat: "E  Drive Mole Tank" on desktop, tap on phones.
+	local prompt = makePrompt(seat, "Mole Tank", "Drive", 13)
+	prompt.RequiresLineOfSight = false
+
+	local parkCF = CFrame.new(def.ParkX, def.ParkY or 0, def.ParkZ) * CFrame.Angles(0, math.rad(def.ParkYaw or 0), 0)
+
+	model:PivotTo(parkCF)
+
+	local rig = {
+		model = model,
+		root = root,
+		seat = seat,
+		prompt = prompt,
+		def = def,
+		cf = parkCF,
+		parkCF = parkCF,
+		machineName = "Mole Tank",
+		enterHint = "You are driving the Mole Tank! Push the front plough into the mountain to plough a trench.",
+		attrName = "DrivingMoleTank",
+		biteCooldown = 0,
+		drillHeld = false,
+		driverPlayer = nil,
+	}
+	moleTank = rig
+	return rig
+end
+
 local function buildWorld()
 	local old = Workspace:FindFirstChild("MineAMountainWorld")
 	if old then
@@ -6994,6 +7286,7 @@ local function buildWorld()
 	buildSummit(summit)
 	excavator = buildExcavator(camp)
 	drillRig = buildDrillRig(camp)
+	moleTank = buildMoleTank(camp)
 
 	return root
 end
@@ -7306,6 +7599,12 @@ local function updateDrillRig(deltaTime)
 	end
 end
 
+local function updateMoleTank(deltaTime)
+	if moleTank then
+		updateRig(deltaTime, moleTank, Shared.MoleTank, "auto")
+	end
+end
+
 -- Hops the current driver out beside the rig (used when a run ends and when
 -- the driver presses EXIT / the prompt again).
 local function ejectRig(rig)
@@ -7356,6 +7655,14 @@ resetDrillRig = function()
 	resetRig(drillRig)
 end
 
+ejectMoleTank = function()
+	ejectRig(moleTank)
+end
+
+resetMoleTank = function()
+	resetRig(moleTank)
+end
+
 local function tryEnterRig(player, rig)
 	local profile = profiles[player]
 	if not rig or not profile then
@@ -7398,9 +7705,14 @@ local function tryEnterDrillRig(player)
 	tryEnterRig(player, drillRig)
 end
 
+local function tryEnterMoleTank(player)
+	tryEnterRig(player, moleTank)
+end
+
 RunService.Heartbeat:Connect(function(deltaTime)
 	updateExcavator(deltaTime)
 	updateDrillRig(deltaTime)
+	updateMoleTank(deltaTime)
 end)
 
 -- ===========================================================================
@@ -7419,6 +7731,11 @@ bindWorldEvents = function()
 	if drillRig and drillRig.prompt then
 		drillRig.prompt.Triggered:Connect(function(player)
 			tryEnterDrillRig(player)
+		end)
+	end
+	if moleTank and moleTank.prompt then
+		moleTank.prompt.Triggered:Connect(function(player)
+			tryEnterMoleTank(player)
 		end)
 	end
 
@@ -7638,6 +7955,21 @@ DrillRigActionEvent.OnServerEvent:Connect(function(player, action, held)
 		end
 		rig.drillHeld = held == true
 		rig.drillHeldAt = os.clock()
+	end
+end)
+
+MoleTankActionEvent.OnServerEvent:Connect(function(player, action)
+	if action ~= "exit" then
+		return
+	end
+	local rig = moleTank
+	if not rig then
+		return
+	end
+	local humanoid = rig.seat.Occupant
+	local character = player.Character
+	if humanoid and character and humanoid.Parent == character then
+		ejectMoleTank()
 	end
 end)
 

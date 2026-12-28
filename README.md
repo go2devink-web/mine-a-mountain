@@ -4,11 +4,11 @@ A complete, self-contained Roblox mining game: **meet in the lobby, roll the Mys
 
 On top of every run you earn **Pass XP** for a 24-tier **Miner Pass**, claim a **daily login reward** that builds a 7-day streak, and complete **three daily contracts** for bonus Cash and Pass XP - tuned so the main progression takes about 30-60 minutes and maxing everything spans a couple of days.
 
-Since v7 you can hop into the **drivable Excavator** parked in its bay beside camp and push its bucket into the mountain; since v8 a **Giant Drill truck** is parked right next to it - drive it at the rock while **holding left click** and a huge chunk of stone breaks in the direction you're driving; since v9 rare blue **Crystals** hide inside the mountain, fly to your wallet when found, and buy permanent upgrades on the **Crystal Skill Tree** in the lobby; and since v11 there are **four progressively bigger, taller, tougher and richer mountains** - each with its own look, new ores and a hidden **Relic**, with new tools and gear earned from their Mountain Hearts.
+Since v7 you can hop into the **drivable Excavator** parked in its bay beside camp and push its bucket into the mountain; since v8 a **Giant Drill truck** is parked right next to it - drive it at the rock while **holding left click** and a huge chunk of stone breaks in the direction you're driving; since v9 rare blue **Crystals** hide inside the mountain, fly to your wallet when found, and buy permanent upgrades on the **Crystal Skill Tree** in the lobby; and since v11 there are **four progressively bigger, taller, tougher and richer mountains** - each with its own look, new ores and a hidden **Relic**, with new tools and gear earned from their Mountain Hearts. Since v12 the workshop also sells a **Rock Blaster** (a slow, heavy 5x5 blast launcher that one-shots anything) and a drivable **Mole Tank** that ploughs its own trench through the mountain.
 
 Zero external assets. Every block, tree, cloud, building, lobby crate, pickaxe, particle and pixel of HUD is built from Luau code at run time.
 
-![status](https://img.shields.io/badge/status-playable%20v11-ffbe50)
+![status](https://img.shields.io/badge/status-playable%20v12-ffbe50)
 ![engine](https://img.shields.io/badge/engine-Roblox-6ee1ff)
 ![players](https://img.shields.io/badge/players-1%2B%20co--op-78eb96)
 
@@ -23,7 +23,7 @@ Zero external assets. Every block, tree, cloud, building, lobby crate, pickaxe, 
 You start in the lobby with **Cash**. Two stations flank the path from the spawn pad to the difficulty pads:
 
 - **Right:** the glowing purple **Mystery Case** circle - step in to roll with Cash.
-- **Left:** the **Pickaxe Workshop** anvil - use its prompt (or the **PICKAXES** HUD button) to spend Cash on permanent pickaxe grades and the endgame **Excavator** and **Drill** power tools.
+- **Left:** the **Pickaxe Workshop** anvil - use its prompt (or the **PICKAXES** HUD button) to spend Cash on permanent pickaxe grades and the endgame **Excavator**, **Drill** and **Rock Blaster**. The earned **Quake Hammer**, **Frost Laser** and **Ember Core** also show up there once unlocked.
 - **Straight ahead:** the three colored difficulty pads that start a run.
 - **Four Mountain Stones:** one pedestal per mountain (around the spawn pad and the shrine). Use a stone's prompt to choose which mountain the whole server digs next; the chosen stone glows and the others explain what unlocks them.
 
@@ -519,7 +519,7 @@ Progress is saved with Roblox **DataStoreService** (`MineAMountain_v1`):
 
 - **Cash** (the persistent lobby wallet)
 - **Permanent pickaxe grades** for all six tiers (each 1 Regular, 2 Reinforced, 3 Military Grade)
-- **Owned Power Tools** (Excavator and Drill - each a yes/no purchase)
+- **Owned Power Tools** (Excavator, Drill and Rock Blaster - each a yes/no purchase)
 - **Earned tools and gear** (Quake Hammer, Frost Laser, Ember Core - awarded by Mountain Hearts)
 - **Mountain records** - for each of the four mountains: summit claimed, Mountain Heart broken, cleared, best blocks broken and which Relics were found - plus the lobby's currently selected mountain
 - Backpack tier and Boots tier
@@ -576,7 +576,7 @@ Most tuning lives in [`src/ReplicatedStorage/Shared.luau`](src/ReplicatedStorage
 - `Difficulties`: minutes and Coins multiplier per difficulty
 - `Pickaxes`: per-tier Forge tier cost (Coins), ReinforceCost / MilitaryCost (Cash), base Damage and Cooldown
 - `PickaxeGrades`: damage/cooldown multipliers per grade
-- `PowerTools`: Excavator and Drill (Cash prices) plus the earned Quake Hammer and Frost Laser - Damage, Cooldown, AreaRadius (1 = 3x3, 2 = 5x5, 0 = single target), colours and descriptions; `Equipment`: Ember Core passive bonus
+- `PowerTools`: Excavator and Drill (Cash prices) plus the earned Quake Hammer and Frost Laser and the bought Rock Blaster - Damage, Cooldown, AreaRadius (1 = 3x3, 2 = 5x5, 0 = single target), colours and descriptions; `Equipment`: Ember Core passive bonus; `MoleTank`: the third drivable rig's parking spot, speeds, bite zone and trench numbers
 - `Case`: roll cost and reward weights/amounts
 - `Backpacks`, `Boots`: Coin costs, capacity, speed, jump
 - `Blocks`: sell value, base HP, visuals, scaling flag
@@ -659,6 +659,21 @@ No existing currency, inventory, upgrade, skill, Miner Pass, daily, contract or 
 
 ---
 
+## More mining tools & vehicles (v12)
+
+Two new ways to dig:
+
+| Addition | How you get it | What it does |
+|---|---|---:|
+| **Rock Blaster** (hotbar weapon) | $35,000 Cash in the Pickaxe Workshop, owned forever | A slow, heavy blast launcher. Each swing (1.50s) blasts a **5x5 area** around the target with **200 damage** - one shot breaks any block, Mountain Hearts included. Best for clearing big squares fast; bad for chasing ore pockets because of the slow swing. |
+| **Mole Tank** (drivable vehicle) | Free to drive, like the Excavator and Giant Drill rigs | A small tracked tank parked in its own bay right of the Giant Drill (80, 0, 88). Drives with the same W/S + A/D VehicleSeat controls and **ploughs a trench on its own whenever you push forward** - no trigger to hold. Each bite clears up to 6 blocks across 2 layers (a 10-stud-tall corridor), at 45 damage per bite. |
+
+- The Mole Tank reuses the rig rules every vehicle follows: it stops against unbroken rock and camp stations, clamps inside the valley walls on every mountain, kicks the driver out when a run ends, resets to its bay at the start of each run, and its **EXIT MOLE TANK** button / gamepad B work like the other two rigs.
+- Workshop cards show the Rock Blaster's stats line (`Damage 200 | Swing 1.50s | 5x5 blast`) and treat it exactly like the Excavator/Drill purchases (affordability checks, OWNED state, hotbar handoff).
+- Rock Blaster ownership is saved like the other tools, and the tool has its own model: shoulder tank, wide blast barrel, glowing fuse and hazard stripes.
+
+---
+
 ## Visual pass (v5)
 
 No gameplay numbers changed in v5 - this pass was lighting, atmosphere, models, effects and HUD polish:
@@ -713,19 +728,12 @@ Roblox Studio was not opened while building these updates, so verification used 
 
 ## Status & next steps
 
-**Status:** playable v11 (2026-12-25). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools, height/depth hardness, 4-hit Wooden Stone, smelting smoke, full visual/HUD/FX pass, the retention layer (24-tier Miner Pass, 7-day daily streak, three daily contracts, tier-up banners and confetti), the drivable tracked Excavator, the half-manual Giant Drill truck, the crystal currency with the 10-skill Crystal Skill Tree (I-V roman levels, different costs, cancel/upgrade confirm bar), the v10 vibrant pass (black text outlines, black-outlined wallet icons, brighter palette and world grade), and the v11 Mountains & Progression Expansion (Verdant Peak, Crimson Mesa, Frostspire, Emberforge with their own environments, ore tables, new Copper/Silver/Obsidian ores, Relics, Quake Hammer, Frost Laser, Ember Core, Mountain Stones and earned-tool Workshop cards) are complete; not yet published to Roblox or visually playtested in Studio.
+**Status:** playable v12 (2026-12-28). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools, height/depth hardness, 4-hit Wooden Stone, smelting smoke, full visual/HUD/FX pass, the retention layer (24-tier Miner Pass, 7-day daily streak, three daily contracts, tier-up banners and confetti), the drivable tracked Excavator, the half-manual Giant Drill truck, the crystal currency with the 10-skill Crystal Skill Tree (I-V roman levels, different costs, cancel/upgrade confirm bar), the v10 vibrant pass (black text outlines, black-outlined wallet icons, brighter palette and world grade), the v11 Mountains & Progression Expansion (Verdant Peak, Crimson Mesa, Frostspire, Emberforge with their own environments, ore tables, new Copper/Silver/Obsidian ores, Relics, Quake Hammer, Frost Laser, Ember Core, Mountain Stones and earned-tool Workshop cards), and the v12 tools & vehicles (the Rock Blaster 5x5 blast launcher and the drivable Mole Tank trench plough) are complete; not yet published to Roblox or visually playtested in Studio.
 
 **Suggested next steps:**
-1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5, and check the lobby: four Mountain Stones around the spawn and shrine (step up to each prompt), pick Crimson Mesa, confirm the valley rebuilds with red sandstone, sunset lighting and warm ground, then start a run on it.
-2. On Crimson Mesa, mine Copper Ore, dig out the glowing Sunstone Relic (off-centre, deep), reach the summit (+250 Coins) and break the Mountain Heart (2,250 Coins) - confirm the Quake Hammer is awarded, appears in the hotbar and the Workshop shows it as OWNED, and that Frostspire now shows as unlocked on its stone.
-3. Repeat on Frostspire (Silver Ore, Aurora Shard, +400 summit, 3,000 Heart, Frost Laser) and Emberforge (Obsidian, Ember Sigil, +600 summit, 4,125 Heart, Ember Core +12% Coins, lava veins and volcano lighting). Check the Results screen shows the mountain name and the Ember Core bonus line.
-4. Check that old saves load cleanly (everything kept, only Verdant open), that locked mountains refuse selection with the unlock hint, and that a second player in the lobby sees the selected mountain rebuild for them too.
-5. Check the Crystal Skill Tree still works on every mountain (UPGRADE now red/disabled when short) and tune `HardnessMultiplier` / `PayoutMultiplier` / ore `Base` weights in `Shared.Mountains` once you have played the later mountains.
-6. Open the earlier loop again: mine with Wooden, sell for Coins, buy temporary Stone at the Forge, see Results bank leftover Coins as Cash, then upgrade Wooden/Stone at the lobby Workshop and replay.
-2. Hunt a few **Crystals**: dig below the mountain surface and watch the blue blocks fly to the wallet top-left; check the wallet icons (green $ for Cash in the lobby, two stacked gold coins for Coins in a run) and that there is no Coins wallet in the lobby.
-3. Open the **Crystal Skill Tree** (SKILLS button or the shrine at (-6, 1, 197)): press a node, check the bottom-middle description with the red CANCEL and green UPGRADE, buy Swift Boots I and feel the speed; then try Titan Drill I and confirm the drill bores without holding the trigger.
-4. Take both **drivable rigs** for a spin: drive the Excavator bucket into the rock, and the Giant Drill with and without the trigger.
-5. Check the pacing: crystal income per run (aim ~3-5) vs `Skills` costs in `Shared.luau`, and the retention overlay + pass pacing; adjust `Skills`, `Blocks.Crystal` odds in `rollOre`, or `Excavator` / `DrillRig` if needed.
-6. Watch performance on first spawn, after Results regenerates the ~22,000-part mountain, while scrolling the Miner Pass and while the skill tree is open; lower `GridRadius` (18 -> 16) or `PeakHeight` (32 -> 28) if phones struggle.
-7. Publish the place to Roblox and record the live URL here.
-8. Future ideas: more reward types, cosmetic pickaxe skins, power tool upgrades/tiers, case-opening multi-roll, cave biome inside the mountain.
+1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5, and check the three rig bays side by side at camp (Excavator 40, Giant Drill 60, Mole Tank 80 - all z 88): drive the Mole Tank into the mountain and watch it plough its own trench, then hop out with E / EXIT MOLE TANK / gamepad B.
+2. Buy the Rock Blaster in the Workshop after a few runs, check its model and that one swing blasts a 5x5 area (one-shots the Mountain Heart), and that it appears in the hotbar and saves across rejoins.
+3. Do the earlier v11 mountain pass: Crimson Mesa (Copper, Sunstone Relic, Quake Hammer), Frostspire (Silver, Aurora Shard, Frost Laser) and Emberforge (Obsidian, Ember Sigil, Ember Core) with the Mountain Stones and Results bonus lines.
+4. Check that old saves load cleanly (everything kept) and that the Crystal Skill Tree still works on every mountain.
+5. Tune the new numbers in `Shared.luau` once you have driven them for real: `RockBlaster` Damage/Cooldown/Cost and `MoleTank` speeds, DigDamage, DigMaxBlocks and bite zone.
+6. Publish the place to Roblox and record the live URL here.
