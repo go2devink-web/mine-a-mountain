@@ -153,6 +153,20 @@ local OpenSkillMenuEvent = Instance.new("RemoteEvent")
 OpenSkillMenuEvent.Name = "OpenSkillMenu"
 OpenSkillMenuEvent.Parent = remotes
 
+-- v13.3 shop + menu remotes. Globals on purpose: the server chunk is already at
+-- Luau's 200-local limit, so new top-level state must not add `local`s.
+OpenVehicleMenuEvent = Instance.new("RemoteEvent")
+OpenVehicleMenuEvent.Name = "OpenVehicleMenu"
+OpenVehicleMenuEvent.Parent = remotes
+
+VehicleActionEvent = Instance.new("RemoteEvent")
+VehicleActionEvent.Name = "VehicleAction"
+VehicleActionEvent.Parent = remotes
+
+MountainActionEvent = Instance.new("RemoteEvent")
+MountainActionEvent.Name = "MountainAction"
+MountainActionEvent.Parent = remotes
+
 -- Early marker for the client: proves the server chunk is alive right after
 -- the remotes exist, before the (potentially slow) world build starts. The
 -- client's BUILDING label reads this to show "GETTING READY..." vs a real %.
@@ -174,7 +188,7 @@ local blockGrid = {} -- ["ix:iz:k"] = BasePart (for Excavator 3x3 digs)
 local worldFolder
 local stationPrompts = {}
 local difficultyPrompts = {}
-mountainPedestals = {} -- [mountainKey] = { prompt, title, subtitle, orb, ... } (v11 global)
+mountainPedestals = {} -- [mountainKey] = { prompt, orb, light, def } (v11/v13.3 global; no floating labels)
 lobbyWorkshopPrompt = nil
 skillShrinePrompt = nil
 lobbyBoardSubtitle = nil
@@ -190,6 +204,7 @@ local smelterFx = nil
 local excavator = nil -- drivable camp Excavator rig (built in buildWorld)
 local drillRig = nil -- drivable Giant Drill truck (built in buildWorld)
 local moleTank = nil -- drivable Mole Tank trench tank (built in buildWorld)
+rigsByKey = {} -- [vehicleKey] = rig (global; refilled by buildWorld on every rebuild)
 
 -- v13 random run events (script globals, like the other v11+ top-level state:
 -- the server chunk sits at Luau's 200-local limit).
@@ -284,6 +299,7 @@ local function defaultProfile()
 		OwnsFrostLaser = false, -- v11: awarded by breaking the Frostspire Heart
 		OwnsEmberCore = false, -- v11: passive +12% Coins, awarded by breaking the Emberforge Heart
 		OwnsRockBlaster = false, -- v12: 5x5 blast launcher, bought with lobby Cash
+		Vehicles = {}, -- v13.3: [vehicleKey] = true for owned drivable camp rigs (bought at the rig with lobby Cash)
 		Mountains = {}, -- [mountainKey] = { Summit, Heart, Cleared, Best, Relics } (v11 progression)
 		SelectedMountain = "Verdant", -- lobby mountain choice remembered between visits
 		BagTier = 1,
@@ -383,6 +399,14 @@ local function profileFromSave(data)
 	profile.OwnsFrostLaser = data.ownsFrostLaser == true
 	profile.OwnsEmberCore = data.ownsEmberCore == true
 	profile.OwnsRockBlaster = data.ownsRockBlaster == true
+	profile.Vehicles = {}
+	if type(data.vehicles) == "table" then
+		for _, vkey in ipairs(Shared.VehicleOrder) do
+			if data.vehicles[vkey] == true then
+				profile.Vehicles[vkey] = true
+			end
+		end
+	end
 	profile.Mountains = {}
 	if type(data.mountains) == "table" then
 		for _, mkey in ipairs(Shared.MountainOrder) do
@@ -462,6 +486,7 @@ local function savePayload(profile)
 		ownsFrostLaser = profile.OwnsFrostLaser == true,
 		ownsEmberCore = profile.OwnsEmberCore == true,
 		ownsRockBlaster = profile.OwnsRockBlaster == true,
+		vehicles = table.clone(profile.Vehicles or {}),
 		mountains = profile.Mountains or {},
 		selectedMountain = profile.SelectedMountain or "Verdant",
 		bagTier = profile.BagTier,
@@ -552,6 +577,9 @@ local function updateStats(player, profile)
 	player:SetAttribute("OwnsFrostLaser", profile.OwnsFrostLaser == true)
 	player:SetAttribute("OwnsEmberCore", profile.OwnsEmberCore == true)
 	player:SetAttribute("OwnsRockBlaster", profile.OwnsRockBlaster == true)
+	for _, vkey in ipairs(Shared.VehicleOrder) do
+		player:SetAttribute("OwnsVehicle_" .. vkey, profile.Vehicles ~= nil and profile.Vehicles[vkey] == true)
+	end
 	for _, mkey in ipairs(Shared.MountainOrder) do
 		local rec = profile.Mountains and profile.Mountains[mkey]
 		local mdef = Shared.Mountains[mkey]
@@ -3787,59 +3815,69 @@ local function makePrompt(parentPart, objectText, actionText, maxDistance)
 	return prompt
 end
 
-local function addBillboard(adornee, title, subtitle, width, accent, maxDistance)
+-- v13.3: the old hovering info-card billboards are gone for now - they kept a
+-- fixed pixel size while the sign shrank into the distance, so they looked
+-- huge and annoying the farther you walked away. This replacement is a plain
+-- name-only label: no card, no description, no subtitle. It is used only on
+-- the Boots Stand and the three drivable camp vehicles; every detail lives in
+-- the menus instead.
+local function addTitleBillboard(adornee, title, color, maxDistance, textSize, glow)
 	local gui = Instance.new("BillboardGui")
-	gui.Name = "Billboard"
+	gui.Name = "TitleBillboard"
 	gui.Adornee = adornee
-	gui.Size = UDim2.new(0, width or 240, 0, 62)
+	gui.Size = UDim2.new(0, 240, 0, 40)
 	gui.AlwaysOnTop = false
-	gui.MaxDistance = maxDistance or 140
+	gui.MaxDistance = maxDistance or 110
 	gui.LightInfluence = 0
 	gui.Parent = adornee
 
-	local frame = Instance.new("Frame")
-	frame.Name = "Card"
-	frame.Size = UDim2.new(1, 0, 1, 0)
-	frame.BackgroundColor3 = Color3.fromRGB(20, 18, 28)
-	frame.BackgroundTransparency = 0.16
-	frame.BorderSizePixel = 0
-	frame.Parent = gui
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 12)
-	corner.Parent = frame
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = accent or Color3.fromRGB(255, 190, 80)
-	stroke.Thickness = 1.5
-	stroke.Transparency = 0.35
-	stroke.Parent = frame
+	local label = Instance.new("TextLabel")
+	label.Name = "Title"
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.new(1, 0, 1, 0)
+	label.Font = Enum.Font.GothamBlack
+	label.TextSize = textSize or 22
+	label.TextColor3 = color or Color3.fromRGB(255, 190, 80)
+	label.TextStrokeColor3 = Color3.fromRGB(10, 8, 16)
+	label.TextStrokeTransparency = 0.15
+	label.Text = title
+	label.Parent = gui
 
-	local titleLabel = Instance.new("TextLabel")
-	titleLabel.Name = "Title"
-	titleLabel.BackgroundTransparency = 1
-	titleLabel.Position = UDim2.new(0, 8, 0, 7)
-	titleLabel.Size = UDim2.new(1, -16, 0, 26)
-	titleLabel.Font = Enum.Font.GothamBlack
-	titleLabel.TextSize = 18
-	titleLabel.TextColor3 = accent or Color3.fromRGB(255, 190, 80)
-	titleLabel.TextStrokeColor3 = Color3.fromRGB(10, 8, 16)
-	titleLabel.TextStrokeTransparency = 0.2
-	titleLabel.Text = title
-	titleLabel.Parent = frame
-
-	local subLabel = Instance.new("TextLabel")
-	subLabel.Name = "Subtitle"
-	subLabel.BackgroundTransparency = 1
-	subLabel.Position = UDim2.new(0, 8, 0, 32)
-	subLabel.Size = UDim2.new(1, -16, 0, 22)
-	subLabel.Font = Enum.Font.GothamBold
-	subLabel.TextSize = 11
-	subLabel.TextColor3 = Color3.fromRGB(232, 234, 244)
-	subLabel.TextStrokeColor3 = Color3.fromRGB(10, 8, 16)
-	subLabel.TextStrokeTransparency = 0.3
-	subLabel.Text = subtitle
-	subLabel.Parent = frame
+	if glow then
+		-- Coloured outline around the letters = the soft glow effect.
+		local outline = Instance.new("UIStroke")
+		outline.Color = color or Color3.fromRGB(255, 190, 80)
+		outline.Thickness = 2.5
+		outline.Transparency = 0.2
+		outline.Parent = label
+	end
 
 	return gui
+end
+
+-- Paints text straight onto a physical part face (SurfaceGui), so the letters
+-- shrink with the board as you walk away instead of hovering above it.
+local function addSurfaceText(part, face, text, color, textSize)
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "PaintedText"
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.LightInfluence = 0
+	gui.Parent = part
+
+	local label = Instance.new("TextLabel")
+	label.Name = "Label"
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.new(1, 0, 1, 0)
+	label.Font = Enum.Font.GothamBlack
+	label.TextScaled = true
+	label.TextColor3 = color or Color3.fromRGB(255, 214, 140)
+	label.TextStrokeColor3 = Color3.fromRGB(10, 8, 16)
+	label.TextStrokeTransparency = 0.25
+	label.Text = text
+	label.Parent = gui
+	return label
 end
 
 -- ===========================================================================
@@ -4481,8 +4519,6 @@ local function buildSmelter(folder)
 		Color3.fromRGB(186, 100, 255),
 		Enum.Material.Neon
 	)
-	local signAnchor = makeAnchor(folder, Vector3.new(x, 16.4, z), "SmelterSignAnchor")
-	addBillboard(signAnchor, "ORE SMELTER", "Walk up close to sell your ore", 250, accent, 150)
 	local promptAnchor = makeAnchor(folder, Vector3.new(x, 3.2, z + 4.3), "SmelterPromptAnchor")
 	return makePrompt(promptAnchor, "Ore Smelter", "Sell Ore", 13)
 end
@@ -4686,8 +4722,6 @@ local function buildForge(folder)
 	forgeSparks.Color = ColorSequence.new(Color3.fromRGB(255, 190, 90))
 	forgeSparks.LightEmission = 1
 	forgeSparks.Parent = coals
-	local signAnchor = makeAnchor(folder, Vector3.new(x, 10.2, z), "ForgeSignAnchor")
-	addBillboard(signAnchor, "PICKAXE FORGE", "Temporary tiers with Coins - resets after each run", 310, accent, 150)
 	local promptAnchor = makeAnchor(folder, Vector3.new(x, 3.2, z + 3.9), "ForgePromptAnchor")
 	return makePrompt(promptAnchor, "Pickaxe Forge", "Upgrade Tier (Coins)", 12)
 end
@@ -4877,8 +4911,6 @@ local function buildTent(folder)
 		Material = Enum.Material.Fabric,
 		CanCollide = false,
 	})
-	local signAnchor = makeAnchor(folder, Vector3.new(x, 10.5, z), "TentSignAnchor")
-	addBillboard(signAnchor, "BACKPACK TENT", "Carry more ore before selling", 250, accent, 150)
 	local promptAnchor = makeAnchor(folder, Vector3.new(x, 3.0, z + 5.4), "TentPromptAnchor")
 	return makePrompt(promptAnchor, "Backpack Tent", "Upgrade Backpack", 12)
 end
@@ -5035,8 +5067,9 @@ local function buildBootsStand(folder)
 		Enum.Material.Wood,
 		UPRIGHT
 	)
+	-- Boots Stand: just its name glowing in green on top - no card, no description.
 	local signAnchor = makeAnchor(folder, Vector3.new(x, 9.5, z), "BootsSignAnchor")
-	addBillboard(signAnchor, "BOOTS STAND", "Run faster - jump higher", 240, accent, 150)
+	addTitleBillboard(signAnchor, "Boots Stand", accent, 110, 24, true)
 	local promptAnchor = makeAnchor(folder, Vector3.new(x, 3.0, z + 3.9), "BootsPromptAnchor")
 	return makePrompt(promptAnchor, "Boots Stand", "Upgrade Boots", 12)
 end
@@ -5218,22 +5251,17 @@ local function buildTrail(folder)
 		Color = Color3.fromRGB(96, 68, 46),
 		Material = Enum.Material.Wood,
 	})
-	newPart(folder, {
+	local trailBoard = newPart(folder, {
 		Name = "TrailSignBoard",
 		Size = Vector3.new(0.35, 2.3, 4.6),
 		CFrame = CFrame.new(signX, 4.2, signZ),
 		Color = Color3.fromRGB(128, 96, 64),
 		Material = Enum.Material.WoodPlanks,
 	})
-	local signAnchor = makeAnchor(folder, Vector3.new(signX, 4.35, signZ), "TrailSignAnchor")
-	addBillboard(
-		signAnchor,
-		"THE MOUNTAIN",
-		"Dig anywhere - summit flag is up top",
-		250,
-		Color3.fromRGB(255, 190, 80),
-		110
-	)
+	-- Text is painted on the wooden board itself, so nothing hovers above it.
+	for _, face in ipairs({ Enum.NormalId.Left, Enum.NormalId.Right }) do
+		addSurfaceText(trailBoard, face, "THE MOUNTAIN", Color3.fromRGB(255, 214, 140))
+	end
 
 	-- Split-rail fences either side of the trail, kerb stones and grass tufts.
 	local trailRng = Random.new(31337)
@@ -5658,9 +5686,6 @@ local function buildLobby(folder)
 	glowLight.Shadows = false
 	glowLight.Parent = glow
 
-	local caseSignAnchor = makeAnchor(folder, Vector3.new(caseX, 8.4, caseZ), "CaseSignAnchor")
-	addBillboard(caseSignAnchor, "MYSTERY CASE", "Step into the circle - $150 per roll", 290, purple, 150)
-
 	-- Pickaxe Workshop: a permanent-grade workbench using lobby Cash, mirrored
 	-- on the left side of the lobby so it is off the spawn-to-pads path too.
 	local wx, wz = lobby.Workshop.X, lobby.Workshop.Z
@@ -5721,15 +5746,6 @@ local function buildLobby(folder)
 		cylinder(folder, Vector3.new(rx, 5.5, wz - 1.74), 1.8, 0.3, headColor, Enum.Material.Metal)
 	end
 
-	local workshopSignAnchor = makeAnchor(folder, Vector3.new(wx, 8.2, wz), "WorkshopSignAnchor")
-	addBillboard(
-		workshopSignAnchor,
-		"PICKAXE WORKSHOP",
-		"Permanent grades + Excavator & Drill with Cash",
-		340,
-		gold,
-		140
-	)
 	local workshopPromptAnchor = makeAnchor(folder, Vector3.new(wx, 3.2, wz + 2.3), "WorkshopPromptAnchor")
 	lobbyWorkshopPrompt = makePrompt(workshopPromptAnchor, "Pickaxe Workshop", "Open Pickaxe Menu", 9)
 
@@ -5755,8 +5771,6 @@ local function buildLobby(folder)
 		)
 		local promptAnchor = makeAnchor(folder, Vector3.new(pad.X, 3.2, pad.Z), diff.Name .. "PadPromptAnchor")
 		difficultyPrompts[key] = makePrompt(promptAnchor, key .. " Run (" .. diff.Minutes .. ":00)", "Start Run", 9)
-		local signAnchor = makeAnchor(folder, Vector3.new(pad.X, 6.4, pad.Z), diff.Name .. "PadSignAnchor")
-		addBillboard(signAnchor, diff.Name .. " - " .. diff.Minutes .. ":00", diff.Blurb, 230, diff.Color, 110)
 	end
 
 	-- Big lobby board with a live status line.
@@ -5770,7 +5784,7 @@ local function buildLobby(folder)
 			Material = Enum.Material.Wood,
 		})
 	end
-	newPart(folder, {
+	local lobbyBoard = newPart(folder, {
 		Name = "LobbyBoard",
 		Size = Vector3.new(15.4, 5.2, 0.5),
 		CFrame = CFrame.new(cx, 7.4, boardZ),
@@ -5787,11 +5801,42 @@ local function buildLobby(folder)
 			CastShadow = false,
 		})
 	end
-	local boardAnchor = makeAnchor(folder, Vector3.new(cx, 7.4, boardZ + 1.2), "LobbyBoardSignAnchor")
-	local boardGui =
-		addBillboard(boardAnchor, "MINE A MOUNTAIN", "Pick a difficulty pad to start a run", 430, gold, 220)
-	local boardCard = boardGui:FindFirstChild("Card")
-	lobbyBoardSubtitle = boardCard and boardCard:FindFirstChild("Subtitle") or nil
+	-- The board's title and live status are painted straight onto its front
+	-- face (facing +Z, toward the spawn pad), so they shrink with the board as
+	-- you walk away instead of hovering above the sign as an oversized card.
+	local boardGui = Instance.new("SurfaceGui")
+	boardGui.Name = "LobbyBoardGui"
+	boardGui.Face = Enum.NormalId.Back
+	boardGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	boardGui.PixelsPerStud = 40
+	boardGui.LightInfluence = 0
+	boardGui.Parent = lobbyBoard
+	local boardTitle = Instance.new("TextLabel")
+	boardTitle.Name = "BoardTitle"
+	boardTitle.BackgroundTransparency = 1
+	boardTitle.Position = UDim2.new(0, 0, 0.04, 0)
+	boardTitle.Size = UDim2.new(1, 0, 0.42, 0)
+	boardTitle.Font = Enum.Font.GothamBlack
+	boardTitle.TextScaled = true
+	boardTitle.TextColor3 = gold
+	boardTitle.TextStrokeColor3 = Color3.fromRGB(10, 8, 16)
+	boardTitle.TextStrokeTransparency = 0.2
+	boardTitle.Text = "MINE A MOUNTAIN"
+	boardTitle.Parent = boardGui
+	local boardStatus = Instance.new("TextLabel")
+	boardStatus.Name = "BoardStatus"
+	boardStatus.BackgroundTransparency = 1
+	boardStatus.Position = UDim2.new(0.03, 0, 0.5, 0)
+	boardStatus.Size = UDim2.new(0.94, 0, 0.42, 0)
+	boardStatus.Font = Enum.Font.GothamBold
+	boardStatus.TextScaled = true
+	boardStatus.TextWrapped = true
+	boardStatus.TextColor3 = Color3.fromRGB(240, 242, 250)
+	boardStatus.TextStrokeColor3 = Color3.fromRGB(10, 8, 16)
+	boardStatus.TextStrokeTransparency = 0.2
+	boardStatus.Text = "Pick a difficulty pad to start a run"
+	boardStatus.Parent = boardGui
+	lobbyBoardSubtitle = boardStatus
 
 	-- Spawn pad and the only SpawnLocation (players are teleported to the arena
 	-- camp when a run starts and back here when it ends).
@@ -6282,16 +6327,12 @@ local function buildLobby(folder)
 		orbLight.Shadows = false
 		orbLight.Parent = orb
 
-		local signAnchor = makeAnchor(folder, Vector3.new(sx, 10.6, sz), key .. "StoneSignAnchor")
-		local gui = addBillboard(signAnchor, def.Name, def.Tagline, 250, def.Accent, 130)
-		local card = gui:FindFirstChild("Card")
-		local titleLabel = card and card:FindFirstChild("Title") or nil
-		local subLabel = card and card:FindFirstChild("Subtitle") or nil
+		-- v13.3: no floating text above the stones, ever - the orb glow marks
+		-- the chosen one and the lobby-only Mountains side menu carries all the
+		-- mountain info and selection buttons.
 		local prompt = makePrompt(plinth, def.Name .. " Mountain Stone", "Select Mountain", 9)
 		mountainPedestals[key] = {
 			prompt = prompt,
-			title = titleLabel,
-			subtitle = subLabel,
 			orb = orb,
 			light = orbLight,
 			def = def,
@@ -6300,17 +6341,11 @@ local function buildLobby(folder)
 	refreshMountainPedestals()
 end
 
--- Repaints the four Mountain Stone billboards whenever the lobby selection
--- changes: the chosen stone glows brighter and says so.
+-- Repaints the four Mountain Stone orbs whenever the lobby selection changes:
+-- the chosen stone glows brighter. The stones themselves never show text.
 refreshMountainPedestals = function()
 	for key, ped in pairs(mountainPedestals) do
 		local selected = key == selectedMountainKey
-		if ped.title then
-			ped.title.Text = selected and (ped.def.Name .. "  [SELECTED]") or ped.def.Name
-		end
-		if ped.subtitle then
-			ped.subtitle.Text = selected and "Chosen - pick a difficulty pad to dig!" or (ped.def.LockText or "")
-		end
 		if ped.orb then
 			ped.orb.Size = selected and Vector3.new(1.5, 1.5, 1.5) or Vector3.new(1.1, 1.1, 1.1)
 			ped.orb.Transparency = selected and 0 or 0.25
@@ -6331,7 +6366,7 @@ setSelectedMountain = function(player, key)
 		return
 	end
 	if not playerInLobby(player) then
-		notify(player, "Pick a mountain at the Mountain Stones in the lobby.", "warn")
+		notify(player, "Pick a mountain from the Mountains menu in the lobby (left side, or press M).", "warn")
 		return
 	end
 	if not Shared.isMountainUnlocked(profile, key) then
@@ -6424,15 +6459,6 @@ local function buildSkillShrine(folder)
 	shrineLight.Shadows = false
 	shrineLight.Parent = pillar
 
-	local shrineAnchor = makeAnchor(folder, Vector3.new(sx, 8.2, sz), "SkillShrineAnchor")
-	addBillboard(
-		shrineAnchor,
-		"CRYSTAL SKILL TREE",
-		"Spend Crystals on permanent upgrades - walk up and open it",
-		270,
-		blue,
-		110
-	)
 	return makePrompt(pillar, "Crystal Shrine", "Open Skill Tree", 11)
 end
 
@@ -6569,15 +6595,8 @@ local function buildSummit(folder)
 		brazierLight.Parent = bowl
 	end
 
-	local signAnchor = makeAnchor(folder, Vector3.new(sx, topY + 21.5, sz), "SummitSignAnchor")
-	addBillboard(
-		signAnchor,
-		"SUMMIT",
-		string.format("+$%d for every miner who reaches the flag", mdef.SummitReward),
-		290,
-		accent,
-		500
-	)
+	-- v13.3: no floating SUMMIT billboard above the flag - the flag and pennant
+	-- mark the summit, and the summit reward is announced when a miner reaches it.
 end
 
 -- ===========================================================================
@@ -6649,15 +6668,10 @@ local function buildExcavator(folder)
 		Color = Color3.fromRGB(92, 64, 42),
 		Material = Enum.Material.Wood,
 	})
+	-- Just the vehicle's name on top - price, description and Buy live in the
+	-- menu that opens when you press E at the rig.
 	local bayAnchor = makeAnchor(folder, Vector3.new(spX, 7.0, spZ), "ExcavatorBayAnchor")
-	addBillboard(
-		bayAnchor,
-		"EXCAVATOR BAY",
-		"Press E at the cab to drive  |  W/S drive, A/D steer, push the bucket into the mountain",
-		280,
-		yellow,
-		130
-	)
+	addTitleBillboard(bayAnchor, def.Name, yellow, 110, 24)
 
 	local model = Instance.new("Model")
 	model.Name = "ExcavatorRig"
@@ -6898,8 +6912,9 @@ local function buildExcavator(folder)
 		})
 	end
 
-	-- ProximityPrompt on the seat: "E  Drive Excavator" on desktop, tap on phones.
-	local prompt = makePrompt(seat, "Excavator", "Drive", 13)
+	-- ProximityPrompt on the seat: opens the Excavator menu (price, description,
+	-- Buy / Drive) on desktop E, tap on phones or X on gamepad.
+	local prompt = makePrompt(seat, def.Name, "Open Menu", 13)
 	prompt.RequiresLineOfSight = false
 
 	local parkCF = CFrame.new(def.ParkX, def.ParkY or 0, def.ParkZ) * CFrame.Angles(0, math.rad(def.ParkYaw or 0), 0)
@@ -6913,8 +6928,9 @@ local function buildExcavator(folder)
 		parkCF = parkCF,
 		cf = parkCF,
 		def = def,
+		vehicleKey = def.Key,
 		attrName = "DrivingExcavator",
-		machineName = "Excavator",
+		machineName = def.Name,
 		enterHint = "You are driving the Excavator! Push the bucket into the mountain to dig.",
 		biteCooldown = 0,
 		drillHeld = false,
@@ -6993,14 +7009,7 @@ local function buildDrillRig(folder)
 		Material = Enum.Material.Wood,
 	})
 	local drillBayAnchor = makeAnchor(folder, Vector3.new(spX, 7.0, spZ), "DrillBayAnchor")
-	addBillboard(
-		drillBayAnchor,
-		"GIANT DRILL",
-		"Press E at the cab to drive  |  W/S drive, A/D steer, HOLD left click (MINE) to drill",
-		280,
-		yellow,
-		130
-	)
+	addTitleBillboard(drillBayAnchor, def.Name, yellow, 110, 24)
 
 	local model = Instance.new("Model")
 	model.Name = "DrillRig"
@@ -7169,8 +7178,8 @@ local function buildDrillRig(folder)
 		end
 	end
 
-	-- ProximityPrompt on the seat: "E  Drive Giant Drill" on desktop, tap on phones.
-	local prompt = makePrompt(seat, "Giant Drill", "Drive", 13)
+	-- ProximityPrompt on the seat: opens the Giant Drill menu.
+	local prompt = makePrompt(seat, def.Name, "Open Menu", 13)
 	prompt.RequiresLineOfSight = false
 
 	local parkCF = CFrame.new(def.ParkX, def.ParkY or 0, def.ParkZ) * CFrame.Angles(0, math.rad(def.ParkYaw or 0), 0)
@@ -7184,8 +7193,9 @@ local function buildDrillRig(folder)
 		parkCF = parkCF,
 		cf = parkCF,
 		def = def,
+		vehicleKey = def.Key,
 		attrName = "DrivingDrill",
-		machineName = "Giant Drill",
+		machineName = def.Name,
 		enterHint = "You are driving the Giant Drill! HOLD left click (MINE on touch, X on gamepad) to make the drill bore.",
 		biteCooldown = 0,
 		drillHeld = false,
@@ -7258,14 +7268,7 @@ local function buildMoleTank(folder)
 		Material = Enum.Material.Wood,
 	})
 	local tankBayAnchor = makeAnchor(folder, Vector3.new(spX, 7.0, spZ), "MoleTankBayAnchor")
-	addBillboard(
-		tankBayAnchor,
-		"MOLE TANK",
-		"Press E at the cab to drive  |  W/S drive, A/D steer, push the plough into the mountain to plough a trench",
-		280,
-		yellow,
-		130
-	)
+	addTitleBillboard(tankBayAnchor, def.Name, yellow, 110, 24)
 
 	local model = Instance.new("Model")
 	model.Name = "MoleTank"
@@ -7380,8 +7383,8 @@ local function buildMoleTank(folder)
 	seat.CanCollide = true
 	seat.Parent = model
 
-	-- ProximityPrompt on the seat: "E  Drive Mole Tank" on desktop, tap on phones.
-	local prompt = makePrompt(seat, "Mole Tank", "Drive", 13)
+	-- ProximityPrompt on the seat: opens the Mole Tank menu.
+	local prompt = makePrompt(seat, def.Name, "Open Menu", 13)
 	prompt.RequiresLineOfSight = false
 
 	local parkCF = CFrame.new(def.ParkX, def.ParkY or 0, def.ParkZ) * CFrame.Angles(0, math.rad(def.ParkYaw or 0), 0)
@@ -7396,7 +7399,8 @@ local function buildMoleTank(folder)
 		def = def,
 		cf = parkCF,
 		parkCF = parkCF,
-		machineName = "Mole Tank",
+		vehicleKey = def.Key,
+		machineName = def.Name,
 		enterHint = "You are driving the Mole Tank! Push the front plough into the mountain to plough a trench.",
 		attrName = "DrivingMoleTank",
 		biteCooldown = 0,
@@ -7462,6 +7466,7 @@ local function buildWorld()
 	excavator = buildExcavator(camp)
 	drillRig = buildDrillRig(camp)
 	moleTank = buildMoleTank(camp)
+	rigsByKey = { Excavator = excavator, DrillRig = drillRig, MoleTank = moleTank }
 	ReplicatedStorage:SetAttribute("BuildProgress", -4)
 	print("[Mine a Mountain] Lobby, summit and rigs built")
 	task.wait()
@@ -7875,6 +7880,12 @@ local function tryEnterRig(player, rig)
 	if not profile.InRun then
 		return
 	end
+	-- v13.3: every camp vehicle must be bought first (from the menu that opens
+	-- when you press E at the rig).
+	if not profile.Vehicles or profile.Vehicles[rig.vehicleKey] ~= true then
+		notify(player, "The " .. rig.machineName .. " isn't yours yet - press E at it to see its price.", "warn")
+		return
+	end
 	local seat = rig.seat
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -7883,7 +7894,7 @@ local function tryEnterRig(player, rig)
 	end
 	local occupant = seat.Occupant
 	if occupant == humanoid then
-		-- Already in the cab: the prompt hops you back out.
+		-- Already in the cab: pressing E again hops you back out.
 		ejectRig(rig)
 		return
 	end
@@ -7897,16 +7908,84 @@ local function tryEnterRig(player, rig)
 	notify(player, rig.enterHint, "info")
 end
 
-local function tryEnterExcavator(player)
-	tryEnterRig(player, excavator)
+-- v13.3: pressing E at a camp rig opens its menu (name, price, description,
+-- Buy / Drive) instead of jumping straight into the cab. Globals on purpose:
+-- the server chunk is at Luau's 200-local limit.
+function openVehicleMenuFor(player, key)
+	local profile = profiles[player]
+	local rig = rigsByKey[key]
+	if not profile or not rig then
+		return
+	end
+	-- The menu can be opened any time you walk up to the bay, so the price and
+	-- description are always readable. Driving still only works during a run.
+	local humanoid = rig.seat.Occupant
+	local character = player.Character
+	local myHumanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid and myHumanoid and humanoid == myHumanoid then
+		-- Already sitting in this rig: E again hops out, like before.
+		ejectRig(rig)
+		return
+	end
+	OpenVehicleMenuEvent:FireClient(player, key)
 end
 
-local function tryEnterDrillRig(player)
-	tryEnterRig(player, drillRig)
-end
-
-local function tryEnterMoleTank(player)
-	tryEnterRig(player, moleTank)
+function handleVehicleAction(player, action, key)
+	local profile = profiles[player]
+	local rig = rigsByKey[key]
+	local def = type(key) == "string" and Shared.Vehicles[key] or nil
+	if not profile or not rig or not def then
+		return
+	end
+	if action == "buy" then
+		profile.Vehicles = profile.Vehicles or {}
+		if profile.Vehicles[key] == true then
+			notify(player, def.Name .. " is already yours!", "info")
+			return
+		end
+		-- The buyer must actually be standing at the rig (not a stale/forged call).
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not root or (root.Position - rig.root.Position).Magnitude > 30 then
+			notify(player, "Walk up to the " .. def.Name .. " to buy it.", "warn")
+			return
+		end
+		if profile.Cash < def.Price then
+			notify(
+				player,
+				string.format(
+					"Need $%s Cash for the %s (you have $%s Cash).",
+					formatNumber(def.Price),
+					def.Name,
+					formatNumber(profile.Cash)
+				),
+				"warn"
+			)
+			return
+		end
+		profile.Cash -= def.Price
+		profile.Vehicles[key] = true
+		updateStats(player, profile)
+		saveProfile(player)
+		notify(
+			player,
+			string.format(
+				"%s bought for $%s Cash! Press E at it and choose DRIVE to hop in.",
+				def.Name,
+				formatNumber(def.Price)
+			),
+			"upgrade"
+		)
+		FXEvent:FireAllClients({
+			Kind = "Upgrade",
+			Position = rig.root.Position + Vector3.new(0, 6, 0),
+			Color = def.Accent or Color3.fromRGB(255, 190, 80),
+		})
+		-- Re-send the menu so it flips to OWNED + DRIVE straight away.
+		OpenVehicleMenuEvent:FireClient(player, key)
+	elseif action == "drive" then
+		tryEnterRig(player, rig)
+	end
 end
 
 RunService.Heartbeat:Connect(function(deltaTime)
@@ -7923,19 +8002,21 @@ end)
 -- ===========================================================================
 
 bindWorldEvents = function()
+	-- v13.3: E at any camp rig opens its menu (price + description + Buy, or
+	-- Drive once owned) instead of hopping straight into the cab.
 	if excavator and excavator.prompt then
 		excavator.prompt.Triggered:Connect(function(player)
-			tryEnterExcavator(player)
+			openVehicleMenuFor(player, "Excavator")
 		end)
 	end
 	if drillRig and drillRig.prompt then
 		drillRig.prompt.Triggered:Connect(function(player)
-			tryEnterDrillRig(player)
+			openVehicleMenuFor(player, "DrillRig")
 		end)
 	end
 	if moleTank and moleTank.prompt then
 		moleTank.prompt.Triggered:Connect(function(player)
-			tryEnterMoleTank(player)
+			openVehicleMenuFor(player, "MoleTank")
 		end)
 	end
 
@@ -8099,6 +8180,22 @@ end)
 
 PickaxeActionEvent.OnServerEvent:Connect(function(player, action, tierIndex)
 	handlePickaxeAction(player, action, tierIndex)
+end)
+
+-- v13.3: Buy / Drive buttons in the vehicle menu.
+VehicleActionEvent.OnServerEvent:Connect(function(player, action, key)
+	if action == "buy" or action == "drive" then
+		handleVehicleAction(player, action, key)
+	end
+end)
+
+-- v13.3: Select buttons in the lobby-only Mountains side menu.
+MountainActionEvent.OnServerEvent:Connect(function(player, action, key)
+	if action == "select" and type(key) == "string" then
+		if profiles[player] and setSelectedMountain then
+			setSelectedMountain(player, key)
+		end
+	end
 end)
 
 ProgressionActionEvent.OnServerEvent:Connect(function(player, action, arg)

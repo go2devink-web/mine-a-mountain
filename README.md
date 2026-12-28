@@ -4,11 +4,11 @@ A complete, self-contained Roblox mining game: **meet in the lobby, roll the Mys
 
 On top of every run you earn **Pass XP** for a 24-tier **Miner Pass**, claim a **daily login reward** that builds a 7-day streak, and complete **three daily contracts** for bonus Cash and Pass XP - tuned so the main progression takes about 30-60 minutes and maxing everything spans a couple of days.
 
-Since v7 you can hop into the **drivable Excavator** parked in its bay beside camp and push its bucket into the mountain; since v8 a **Giant Drill truck** is parked right next to it - drive it at the rock while **holding left click** and a huge chunk of stone breaks in the direction you're driving; since v9 rare blue **Crystals** hide inside the mountain, fly to your wallet when found, and buy permanent upgrades on the **Crystal Skill Tree** in the lobby; and since v11 there are **four progressively bigger, taller, tougher and richer mountains** - each with its own look, new ores and a hidden **Relic**, with new tools and gear earned from their Mountain Hearts. Since v12 the workshop also sells a **Rock Blaster** (a slow, heavy 5x5 blast launcher that one-shots anything) and a drivable **Mole Tank** that ploughs its own trench through the mountain; and since v13 **random events** fire every 1-2 minutes during a run (Gold Rush, Ore Frenzy, Swift Swing, Deep Charge, Crystal Shower), each with a countdown shown in a small pill right under the run timer.
+Since v7 you can hop into the **drivable Excavator** parked in its bay beside camp and push its bucket into the mountain; since v8 a **Giant Drill truck** is parked right next to it - drive it at the rock while **holding left click** and a huge chunk of stone breaks in the direction you're driving; since v9 rare blue **Crystals** hide inside the mountain, fly to your wallet when found, and buy permanent upgrades on the **Crystal Skill Tree** in the lobby; and since v11 there are **four progressively bigger, taller, tougher and richer mountains** - each with its own look, new ores and a hidden **Relic**, with new tools and gear earned from their Mountain Hearts. Since v12 the workshop also sells a **Rock Blaster** (a slow, heavy 5x5 blast launcher that one-shots anything) and a drivable **Mole Tank** that ploughs its own trench through the mountain; and since v13 **random events** fire every 1-2 minutes during a run (Gold Rush, Ore Frenzy, Swift Swing, Deep Charge, Crystal Shower), each with a countdown shown in a small pill right under the run timer. Since v13.3 the giant hovering sign cards are gone (the **Boots Stand** and the three camp vehicles show just their names on top), pressing **E** at a vehicle opens a shop menu with its price and description, the lobby has a **Mountains** side menu (tab or **M** key), and the top-right help button reads **HOW TO PLAY**.
 
 Zero external assets. Every block, tree, cloud, building, lobby crate, pickaxe, particle and pixel of HUD is built from Luau code at run time.
 
-![status](https://img.shields.io/badge/status-playable%20v13-ffbe50)
+![status](https://img.shields.io/badge/status-playable%20v13.3-ffbe50)
 ![engine](https://img.shields.io/badge/engine-Roblox-6ee1ff)
 ![players](https://img.shields.io/badge/players-1%2B%20co--op-78eb96)
 
@@ -27,7 +27,7 @@ You start in the lobby with **Cash**. Two stations flank the path from the spawn
 - **Right:** the glowing purple **Mystery Case** circle - step in to roll with Cash.
 - **Left:** the **Pickaxe Workshop** anvil - use its prompt (or the **PICKAXES** HUD button) to spend Cash on permanent pickaxe grades and the endgame **Excavator**, **Drill** and **Rock Blaster**. The earned **Quake Hammer**, **Frost Laser** and **Ember Core** also show up there once unlocked.
 - **Straight ahead:** the three colored difficulty pads that start a run.
-- **Four Mountain Stones:** one pedestal per mountain (around the spawn pad and the shrine). Use a stone's prompt to choose which mountain the whole server digs next; the chosen stone glows and the others explain what unlocks them.
+- **Mountains side menu (lobby only):** click the **MOUNTAINS [M]** tab on the left edge of the screen or press **M** to open it. It lists all four mountains with their tagline, LOCKED / UNLOCKED / SELECTED state and a Select button for the ones you have unlocked. Pick a new mountain from the four **Mountain Stones** around the spawn pad and shrine too - the chosen stone's orb glows brighter, and the stones themselves never show floating text. The selected mountain is shared by the whole server for the next run.
 
 > A `.rbxlx` file is a Roblox **place** - the same kind of file Studio saves. The whole world, lobby, mountain, HUD, pickaxe, and game logic live inside it. Nothing else needs installing or importing.
 
@@ -82,8 +82,12 @@ Players joining during Starting or Running are teleported straight to the arena 
 | **Open Pickaxe Workshop** | **PICKAXES** button (top-right) or the Workshop prompt in the lobby | Tap **PICKAXES** or the Workshop prompt | Workshop prompt in the lobby |
 | **Open Miner Pass** | **MINER PASS** button (top-right) or the **Pass Mini** bar under the wallet | Tap **MINER PASS** or the Pass Mini bar | Mini bar / MINER PASS button |
 | **Open Skill Tree** | **SKILLS** button (top-right) or the **Crystal Shrine** prompt at `(-6, 1, 197)` in the lobby | Tap **SKILLS** or the Shrine prompt | Shrine prompt |
-| **Drive the Excavator** | Go to the **EXCAVATOR BAY** beside camp (right of the spawn pad), press **E** at the cab. **W/S** drive forward/reverse, **A/D** steer. Push the bucket into the mountain to dig. **E** or **EXIT EXCAVATOR** hops out | Tap the **Drive** prompt, use the on-screen vehicle thumbstick to drive, tap **EXIT EXCAVATOR** to hop out | Press **X** at the prompt, left stick drives, **B** or **EXIT EXCAVATOR** hops out |
-| **Drive the Giant Drill** | Go to the **GIANT DRILL** bay next to the Excavator, press **E** at the cab. **W/S** drive, **A/D** steer, and **HOLD LEFT CLICK** while facing/driving into the rock to make the drill bore a huge chunk. **E** or **EXIT DRILL** hops out | Tap **Drive**, use the vehicle thumbstick, **HOLD the MINE button** to drill, tap **EXIT DRILL** to hop out | Press **X** at the prompt, left stick drives, **HOLD X / R2** to drill, **B** hops out |
+| **How to play** | **HOW TO PLAY** button (top-right) | Tap **HOW TO PLAY** | Tap **HOW TO PLAY** |
+| **Choose a mountain** | **MOUNTAINS [M]** tab on the left edge in the lobby, or press **M** | Tap the **MOUNTAINS** tab | Tap the **MOUNTAINS** tab |
+| **Open a vehicle menu** | Walk to the Excavator, Giant Drill or Mole Tank bay and press **E** at it - the card shows its name, price and description, with **BUY** (lobby Cash) or **DRIVE** once owned | Tap the prompt at the rig to open the same menu, then tap **BUY** / **DRIVE** | Press **X** at the rig prompt |
+| **Drive the Excavator** | In a run, press **E** at the Excavator bay and choose **DRIVE** in its menu. **W/S** drive forward/reverse, **A/D** steer. Push the bucket into the mountain to dig. **E** or **EXIT EXCAVATOR** hops out | Open the menu at the cab, tap **DRIVE**, use the on-screen vehicle thumbstick to drive, tap **EXIT EXCAVATOR** to hop out | Open the menu, left stick drives, **B** or **EXIT EXCAVATOR** hops out |
+| **Drive the Giant Drill** | In a run, press **E** at the Giant Drill bay and choose **DRIVE**. **W/S** drive, **A/D** steer, and **HOLD LEFT CLICK** while facing/driving into the rock to make the drill bore a huge chunk. **E** or **EXIT DRILL** hops out | Open the menu, tap **DRIVE**, use the vehicle thumbstick, **HOLD the MINE button** to drill, tap **EXIT DRILL** to hop out | Open the menu, left stick drives, **HOLD X / R2** to drill, **B** hops out |
+| **Drive the Mole Tank** | In a run, press **E** at the Mole Tank bay and choose **DRIVE**. **W/S** drive, **A/D** steer; the plough digs whenever you push forward. **E** or **EXIT MOLE TANK** hops out | Open the menu, tap **DRIVE**, use the vehicle thumbstick, tap **EXIT MOLE TANK** to hop out | Open the menu, left stick drives, **B** hops out |
 | **Roll Mystery Case** | Step into the glowing circle on the right side of the lobby | Same | Same |
 | **Start a run** | Press **E** at a difficulty pad prompt | Tap the prompt | Press **X** at the pad prompt |
 | **Switch tools** | Click a tool in the Roblox hotbar or press its number key | Tap the tool in the hotbar | Use the hotbar |
@@ -227,9 +231,9 @@ Regular Roblox jump power is 50 (about a 6-stud jump). Hiking Boots' 66 gives ab
 
 ## Drivable Excavator (v7)
 
-Besides the hand-held Excavator power tool in the hotbar, a real full-size **drivable Excavator** is parked in the **EXCAVATOR BAY** at `(40, 0, 88)` - on the right side of the arena camp, just past the Boots Stand. It is free for everyone, every run.
+Besides the hand-held Excavator power tool in the hotbar, a real full-size **drivable Excavator** is parked in the **EXCAVATOR BAY** at `(40, 0, 88)` - on the right side of the arena camp, just past the Boots Stand. Since v13.3 it is bought once with lobby Cash for **$12,000**; see the v13.3 section for the shop menu.
 
-- **Getting in:** walk up to the cab and press **E** at the **Drive Excavator** prompt (tap it on a phone), or jump onto the cab seat. Only one driver at a time - anyone else sees "Someone is already driving the Excavator!". The prompt changes to **Exit** while you are seated.
+- **Getting in (owned):** walk up to the cab and press **E** at the rig (tap it on a phone) to open its menu, then choose **DRIVE** during a run. Only one driver at a time - anyone else sees "Someone is already driving the Excavator!". Pressing **E** while seated hops you back out.
 - **Driving:** standard Roblox vehicle-seat controls, so it works on every device:
   - **W / S** drive forward (17 studs/s) and reverse (11 studs/s) along the tracks.
   - **A / D** spin the whole rig left / right (70 degrees/s, a tracked tank turn - you can turn on the spot, and steering also curves while driving).
@@ -252,9 +256,9 @@ Tuning lives in `Shared.Excavator` in [`src/ReplicatedStorage/Shared.luau`](src/
 
 ## Giant Drill (v8)
 
-Next to the Excavator bay is a second painted bay at `(60, 0, 88)` with a **Giant Drill**: a yellow truck with four wheels, an open-sided cab and a huge spinning drill bit mounted on its nose. It is free for everyone, every run.
+Next to the Excavator bay is a second painted bay at `(60, 0, 88)` with a **Giant Drill**: a yellow truck with four wheels, an open-sided cab and a huge spinning drill bit mounted on its nose. Since v13.3 it is bought once with lobby Cash for **$20,000**; see the v13.3 section for the shop menu.
 
-- **Getting in:** press **E** at the cab's **Drive Giant Drill** prompt (tap on phones), or jump onto the cab seat. One driver at a time; the prompt flips to **Exit** while seated.
+- **Getting in (owned):** press **E** at the rig (tap on phones) to open its menu, then choose **DRIVE** during a run. One driver at a time; pressing **E** while seated hops you back out.
 - **Driving:** the same standard vehicle-seat controls as the Excavator - **W/S** forward (16 studs/s) / reverse (10 studs/s), **A/D** spin the truck on the spot (80 degrees/s). Phone thumbstick or gamepad left stick also work.
 - **Half manual drilling - this is the big one:**
   - Driving moves the truck, but the drill only bores while you **HOLD the mining trigger**: **left click** on desktop, the **MINE** button on phones, **X / R2** on gamepad.
@@ -522,6 +526,7 @@ Progress is saved with Roblox **DataStoreService** (`MineAMountain_v1`):
 - **Cash** (the persistent lobby wallet)
 - **Permanent pickaxe grades** for all six tiers (each 1 Regular, 2 Reinforced, 3 Military Grade)
 - **Owned Power Tools** (Excavator, Drill and Rock Blaster - each a yes/no purchase)
+- **Owned camp vehicles** (drivable Excavator, Giant Drill and Mole Tank - each bought once from its bay menu)
 - **Earned tools and gear** (Quake Hammer, Frost Laser, Ember Core - awarded by Mountain Hearts)
 - **Mountain records** - for each of the four mountains: summit claimed, Mountain Heart broken, cleared, best blocks broken and which Relics were found - plus the lobby's currently selected mountain
 - Backpack tier and Boots tier
@@ -668,7 +673,7 @@ Two new ways to dig:
 | Addition | How you get it | What it does |
 |---|---|---:|
 | **Rock Blaster** (hotbar weapon) | $35,000 Cash in the Pickaxe Workshop, owned forever | A slow, heavy blast launcher. Each swing (1.50s) blasts a **5x5 area** around the target with **200 damage** - one shot breaks any block, Mountain Hearts included. Best for clearing big squares fast; bad for chasing ore pockets because of the slow swing. |
-| **Mole Tank** (drivable vehicle) | Free to drive, like the Excavator and Giant Drill rigs | A small tracked tank parked in its own bay right of the Giant Drill (80, 0, 88). Drives with the same W/S + A/D VehicleSeat controls and **ploughs a trench on its own whenever you push forward** - no trigger to hold. Each bite clears up to 6 blocks across 2 layers (a 10-stud-tall corridor), at 45 damage per bite. |
+| **Mole Tank** (drivable vehicle) | **$30,000** Cash from the menu at its bay (v13.3), like the Excavator ($12,000) and Giant Drill ($20,000) | A small tracked tank parked in its own bay right of the Giant Drill (80, 0, 88). Drives with the same W/S + A/D VehicleSeat controls and **ploughs a trench on its own whenever you push forward** - no trigger to hold. Each bite clears up to 6 blocks across 2 layers (a 10-stud-tall corridor), at 45 damage per bite. |
 
 - The Mole Tank reuses the rig rules every vehicle follows: it stops against unbroken rock and camp stations, clamps inside the valley walls on every mountain, kicks the driver out when a run ends, resets to its bay at the start of each run, and its **EXIT MOLE TANK** button / gamepad B work like the other two rigs.
 - Workshop cards show the Rock Blaster's stats line (`Damage 200 | Swing 1.50s | 5x5 blast`) and treat it exactly like the Excavator/Drill purchases (affordability checks, OWNED state, hotbar handoff).
@@ -691,6 +696,20 @@ Every **1-2 minutes while a run is going**, the server rolls one of five random 
 - The event pick is a fair random roll each time (`Shared.RandomEventOrder`); the gap between events is a random 60-120 seconds (`Shared.EventIntervalMin` / `EventIntervalMax`).
 - Event start and end are announced with banners, and everything is read from `Shared.RandomEvents` so the names, durations, colours and odds are one-table tweaks.
 - Events end with the run; the countdown pill hides outside Running (nothing is saved - events are per-run fun, not progression).
+
+---
+
+## Signs, menus and vehicle shop (v13.3)
+
+A pass over every floating world label, plus two new menus and a reworked vehicle shop:
+
+- **Hovering info cards removed.** The old `BillboardGui` cards kept a fixed pixel size while the physical signs shrank into the distance, so they looked huge and annoying the farther you walked away. Every station, pad, trail sign, Mystery Case, Workshop, Crystal Shrine and Summit card is gone. Where a sign still needs words, they are painted **onto the physical board** (the Lobby Board's title and live status, and the wooden "THE MOUNTAIN" trail sign), so they shrink with the board like real paint.
+- **Boots Stand:** only the glowing green title **"Boots Stand"** floats above it - no card, no description.
+- **Vehicles (Excavator, Giant Drill, Mole Tank):** only each vehicle's **name** floats on top. Press **E** (tap on phones, **X** on gamepad) at the rig to open its menu, which shows the vehicle's name, description, and price, with a **BUY** button ($12,000 / $20,000 / $30,000 lobby Cash). Once owned the card shows **OWNED** and the button becomes **DRIVE** (only works during a run, as before). Ownership is saved forever per player; the vehicle menu's buy button checks you are standing at the rig and that you have enough Cash.
+- **Mountains menu (lobby only):** the four Mountain Stones no longer show any floating text, ever. The selected stone's orb glows brighter, and a **MOUNTAINS [M]** tab on the left edge of the screen (or the **M** key) opens a side panel listing Verdant Peak, Crimson Mesa, Frostspire and Emberforge with their colour accent, tagline, LOCKED / UNLOCKED / SELECTED state and a **SELECT** button. Unlocking is checked with the same rule as the server (previous mountain's summit + Heart). The tab and panel only exist in the Lobby phase; selecting still goes through the server's lobby check and rebuilds the valley.
+- **HOW TO PLAY button:** the top-right help button now reads **HOW TO PLAY** instead of a tiny "?"; the Pass / Pickaxes / Skills buttons beside it shifted left to make room. The help card, lobby hint and drive hints were updated for the new menus and the third vehicle.
+- **Crash fix:** `skillsOverlay` is declared before the pass menu is built instead of after, fixing `attempt to index nil with 'Visible'` in `togglePassMenu` (Studio log line 3445).
+- **Server:** new remotes `OpenVehicleMenu`, `VehicleAction`, `MountainAction`; profile gains saved `Vehicles`; player attributes gain `OwnsVehicle_<key>`; rig prompts now say **Open Menu**. The server script was already at Luau's 200-local limit, so the new server state and functions are globals; the client's two menu builders are wrapped in functions for the same reason.
 
 ---
 
@@ -748,7 +767,7 @@ Roblox Studio was not opened while building these updates, so verification used 
 
 ## Status & next steps
 
-**Status:** playable v13.2 (2026-12-28). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools, height/depth hardness, 4-hit Wooden Stone, smelting smoke, full visual/HUD/FX pass, the retention layer (24-tier Miner Pass, 7-day daily streak, three daily contracts, tier-up banners and confetti), the drivable tracked Excavator, the half-manual Giant Drill truck, the crystal currency with the 10-skill Crystal Skill Tree (I-V roman levels, different costs, cancel/upgrade confirm bar), the v10 vibrant pass (black text outlines, black-outlined wallet icons, brighter palette and world grade), the v11 Mountains & Progression Expansion (Verdant Peak, Crimson Mesa, Frostspire, Emberforge with their own environments, ore tables, new Copper/Silver/Obsidian ores, Relics, Quake Hammer, Frost Laser, Ember Core, Mountain Stones and earned-tool Workshop cards), and the v12 tools & vehicles (the Rock Blaster 5x5 blast launcher and the drivable Mole Tank trench plough), plus the v13 random run events (Gold Rush, Ore Frenzy, Swift Swing, Deep Charge, Crystal Shower with the small countdown pill under the run timer) are complete; not yet published to Roblox or visually playtested in Studio.
+**Status:** playable v13.3 (2026-12-28). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools, height/depth hardness, 4-hit Wooden Stone, smelting smoke, full visual/HUD/FX pass, the retention layer (24-tier Miner Pass, 7-day daily streak, three daily contracts, tier-up banners and confetti), the drivable tracked Excavator, the half-manual Giant Drill truck, the crystal currency with the 10-skill Crystal Skill Tree (I-V roman levels, different costs, cancel/upgrade confirm bar), the v10 vibrant pass (black text outlines, black-outlined wallet icons, brighter palette and world grade), the v11 Mountains & Progression Expansion (Verdant Peak, Crimson Mesa, Frostspire, Emberforge with their own environments, ore tables, new Copper/Silver/Obsidian ores, Relics, Quake Hammer, Frost Laser, Ember Core, Mountain Stones and earned-tool Workshop cards), and the v12 tools & vehicles (the Rock Blaster 5x5 blast launcher and the drivable Mole Tank trench plough), the v13 random run events (Gold Rush, Ore Frenzy, Swift Swing, Deep Charge, Crystal Shower with the small countdown pill under the run timer), and the v13.3 signs/menus/shop pass (hover cards removed, title-only Boots Stand and vehicle labels, vehicle Buy/Drive menus with saved ownership, lobby-only Mountains side menu with M key, HOW TO PLAY button, skillsOverlay crash fix) are complete; not yet published to Roblox or visually playtested in Studio.
 
 **Suggested next steps:**
 1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5 and start a run: watch the small pill under the timer count down to the first event (about 1-2 minutes in), then confirm the event banner, the pill flipping to the event's colour and the effect working (for example Gold Rush bonus Gold Ore floats, or Deep Charge breaking blocks in half the hits).

@@ -1059,6 +1059,11 @@ Shared.EquipmentOrder = { "EmberCore" }
 -- never flip, tip or get flung, and all numbers live here for tuning.
 -- ===========================================================================
 Shared.Excavator = {
+	Key = "Excavator",
+	Name = "Excavator",
+	Price = 12000, -- lobby Cash, bought from the menu that opens when you press E at the rig
+	Accent = Color3.fromRGB(255, 166, 48),
+	Description = "A tracked digger parked in its own bay at camp. Drive it straight into the mountain and its bucket chews out blocks all on its own - no trigger to hold.",
 	ParkX = 40,
 	ParkZ = 88,
 	ParkYaw = 0, -- degrees; 0 faces the mountain (-Z)
@@ -1106,6 +1111,11 @@ Shared.Excavator = {
 -- drive straight into the rock while holding the trigger and bore through it.
 -- ===========================================================================
 Shared.DrillRig = {
+	Key = "DrillRig",
+	Name = "Giant Drill",
+	Price = 20000,
+	Accent = Color3.fromRGB(255, 206, 84),
+	Description = "A truck with a giant drill bit on the nose. Drive up to the mountain and HOLD the mining button (left click, MINE on touch or X on gamepad) to bore a huge tunnel.",
 	ParkX = 60,
 	ParkZ = 88,
 	ParkYaw = 0, -- degrees; 0 faces the mountain (-Z)
@@ -1149,9 +1159,15 @@ Shared.DrillRig = {
 -- bites automatically whenever it pushes forward into unbroken mountain
 -- blocks - no trigger to hold. Its bite is a wide shallow trench (up to 6
 -- blocks per bite, 2 layers tall), so it chews a corridor ahead as you drive
--- straight into the rock. Bought with Cash in the Pickaxe Workshop.
+-- straight into the rock. Bought with lobby Cash from the menu that opens when
+-- you press E at the rig.
 -- ===========================================================================
 Shared.MoleTank = {
+	Key = "MoleTank",
+	Name = "Mole Tank",
+	Price = 30000,
+	Accent = Color3.fromRGB(255, 150, 60),
+	Description = "A small tracked tank with a front plough. Push the plough into the mountain while driving to carve a wide trench through it.",
 	ParkX = 80,
 	ParkZ = 88,
 	ParkYaw = 0, -- degrees; 0 faces the mountain (-Z)
@@ -1186,6 +1202,15 @@ Shared.MoleTank = {
 	MinZ = -150,
 	MaxZ = 110,
 }
+
+-- The three drivable camp vehicles, in the order they are parked. Each one is
+-- bought with lobby Cash from the menu that opens when you press E at the rig.
+Shared.Vehicles = {
+	Excavator = Shared.Excavator,
+	DrillRig = Shared.DrillRig,
+	MoleTank = Shared.MoleTank,
+}
+Shared.VehicleOrder = { "Excavator", "DrillRig", "MoleTank" }
 
 -- ===========================================================================
 -- Random run events (v13)

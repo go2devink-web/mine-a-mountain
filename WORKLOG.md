@@ -616,3 +616,41 @@ Script 'Players.<player>.PlayerScripts.Client', Line 4566
 **Published:** https://github.com/go2devink-web/mine-a-mountain - commit `2a1ed71` (fix), on top of `55bbdb9` (server fix) and `b3a760e` (docs).
 
 **Next:** Studio is open with the fixed file - press F5. Expect the build stages, then the world + HOW TO PLAY card + full HUD. Any new red line in View -> Output should name its script and line; send that line.
+
+## 2026-12-28 (v13.3) - Sign/UI/shop batch: hover cards removed, Boots Stand + vehicle labels, vehicle Buy/Drive menus, lobby-only Mountains side menu, HOW TO PLAY button
+
+**Asked (from the playtest screenshots/notes):**
+
+- How-to-play button should read "How to play".
+- Remove the hovering text that seems to get bigger the farther you stand from the sign (for now) - it was huge and annoying.
+- Boots Stand: only a glowing green title "Boots Stand" on top, no description.
+- Excavator and all vehicles: only the name on top; pressing E opens a menu with price and description and lets you buy them.
+- Mountains (Crimson Mesa and all): remove the expanding hover text forever; use a side menu visible only in the lobby (M key or clickable).
+- Also answered: a mining run starts by standing on an Easy/Medium/Hard difficulty pad in the lobby and pressing E (tap on phone, X on gamepad).
+
+**Crash also fixed:** Studio's log showed `Client:3445: attempt to index nil with 'Visible'` in `togglePassMenu` - `skillsOverlay` was declared with `local` after the pass-menu functions that use it. Changed it to a global-style assignment (`skillsOverlay = ...`) with a comment; compile clean.
+
+**Built:**
+
+- `Shared.luau`: `Key`, `Name`, `Price`, `Accent`, `Description` added to `Excavator` ($12,000), `DrillRig` / "Giant Drill" ($20,000) and `MoleTank` / "Mole Tank" ($30,000); new `Shared.Vehicles` map and `Shared.VehicleOrder`.
+- `Main.server.luau`:
+  - `addBillboard` info cards deleted and replaced by `addTitleBillboard` (name-only label, optional glow) and `addSurfaceText` (text painted on a part face). All station/pad/trail/Case/Workshop/Shrine/Summit cards removed. Boots Stand shows only a green glowing "Boots Stand"; the three vehicle bays show only the vehicle name. The wooden trail sign uses a SurfaceGui on its board. The lobby board's title + live status now live on a SurfaceGui on the board's front face (status label still feeds `lobbyBoardSubtitle`).
+  - Mountain stones no longer create any billboard/title/subtitle, only the orb glow and prompt; `refreshMountainPedestals` only touches orb/light.
+  - Profile gains saved `Vehicles` table (`vehicles` in the save payload) and `OwnsVehicle_<key>` attributes in `updateStats`.
+  - Rig prompts now say "Open Menu" and call global `openVehicleMenuFor(player, key)`; new remotes `OpenVehicleMenu`, `VehicleAction`, `MountainAction`; globals `rigsByKey`, `openVehicleMenuFor`, `handleVehicleAction`. Menu opens any time you are at a rig; buying (distance + Cash checked, saved, FX, menu re-sent) or driving (run-only via `tryEnterRig`, which now also requires ownership). `MountainAction("select", key)` calls `setSelectedMountain`.
+- `Client.client.luau`:
+  - Help button widened to 96 px reading "HOW TO PLAY"; PASS / PICKAXES / SKILLS buttons shifted left to fit.
+  - Help card and lobby hint updated for the Mountains menu and vehicle menus.
+  - Lobby-only Mountains tab (`MOUNTAINS [M]`) + side panel with four mountain rows (accent bar, name, badge, tagline/rewards, SELECT button); toggles with click or **M**; refreshes from `SelectedMountain` and `Mountain_<key>_Summit/_Heart` attributes; hidden outside the Lobby phase and closed on every overlay/run transition. `updateLayout` sizes it responsively.
+  - Vehicle shop overlay: shows name, description, price, status and BUY / DRIVE; watches the Cash wallet and `OwnsVehicle_<key>`; BUY fires `VehicleAction("buy", key)`, DRIVE fires `VehicleAction("drive", key)` and closes; server re-sends `OpenVehicleMenu` after purchase so the card flips to OWNED.
+  - Both new menus are built inside `buildMountainsMenu()` / `buildVehicleMenu()` functions because the client main chunk was already near Luau's 200-register limit (compile initially failed with "Out of local registers ... exceeded limit 200" until wrapped).
+  - Per-frame loop refreshes the vehicle/mountains UI, closes the vehicle menu outside Running/Starting, closes the mountains panel outside Lobby, and shows the tab only in Lobby when no overlay is covering it.
+- Verified: `luau-compile --binary` exit 0 on all three scripts, `stylua` exit 0, `python build/build_rbxlx.py` rebuilt `MineAMountain.rbxlx` (515.9 KB, scripts verified byte-for-byte). Not yet tested in Studio in this pass.
+
+**Notable decisions:**
+
+- Vehicle menu can be opened and bought whenever you are physically at the rig bay; DRIVE still only works during Starting/Running runs (unchanged rule).
+- Prices are a first pass ($12k / $20k / $30k Cash) and all live in `Shared.luau` for easy tuning.
+- Mountains tab visible only while `Phase == "Lobby"` (not Results), matching "visible only in the lobby".
+
+**Next:** Reload `MineAMountain.rbxlx` in Roblox Studio, press F5 and check the lobby (HOW TO PLAY button, MOUNTAINS tab + M key, no hover cards), run E at a difficulty pad, then check the vehicle menus/prices and title-only labels during a run. Any red line in View -> Output should name its script and line - send that line.

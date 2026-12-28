@@ -44,6 +44,9 @@ local DrillRigActionEvent = remotes:WaitForChild("DrillRigAction")
 local MoleTankActionEvent = remotes:WaitForChild("MoleTankAction")
 local SkillActionEvent = remotes:WaitForChild("SkillAction")
 local OpenSkillMenuEvent = remotes:WaitForChild("OpenSkillMenu")
+local OpenVehicleMenuEvent = remotes:WaitForChild("OpenVehicleMenu")
+local VehicleActionEvent = remotes:WaitForChild("VehicleAction")
+local MountainActionEvent = remotes:WaitForChild("MountainAction")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -786,7 +789,7 @@ addTextConstraint(buildingLabel, 18, 12)
 local pickMenuButton = new("TextButton", {
 	Name = "PickaxesButton",
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -64, 0, 94),
+	Position = UDim2.new(1, -122, 0, 94),
 	Size = UDim2.new(0, 46, 0, 38),
 	BackgroundColor3 = COLORS.panel,
 	BackgroundTransparency = 0.08,
@@ -806,7 +809,7 @@ addTextConstraint(pickMenuButton, 10, 7)
 local skillsButton = new("TextButton", {
 	Name = "SkillsButton",
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -222, 0, 94),
+	Position = UDim2.new(1, -280, 0, 94),
 	Size = UDim2.new(0, 54, 0, 38),
 	BackgroundColor3 = COLORS.panel,
 	BackgroundTransparency = 0.08,
@@ -823,30 +826,33 @@ addStroke(skillsButton, Color3.fromRGB(96, 160, 255), 1.5, 0.4)
 addPressFeedback(skillsButton)
 addTextConstraint(skillsButton, 10, 7)
 
+-- The how-to-play button now spells out "HOW TO PLAY" instead of a bare "?".
 local helpButton = new("TextButton", {
 	Name = "HelpButton",
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -14, 0, 94),
-	Size = UDim2.new(0, 38, 0, 38),
+	Size = UDim2.new(0, 96, 0, 38),
 	BackgroundColor3 = COLORS.panel,
 	BackgroundTransparency = 0.08,
 	BorderSizePixel = 0,
 	AutoButtonColor = false,
-	Font = Enum.Font.GothamBlack,
-	TextSize = 20,
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextScaled = true,
 	TextColor3 = COLORS.gold,
-	Text = "?",
+	Text = "HOW TO PLAY",
 }, hud)
 addCorner(helpButton, 19)
 addStroke(helpButton, COLORS.gold, 1.5, 0.4)
 addPressFeedback(helpButton)
+addTextConstraint(helpButton, 11, 8)
 
 local passMiniUI = {}
 do
 	local minerPassButton = new("TextButton", {
 		Name = "MinerPassButton",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -118, 0, 94),
+		Position = UDim2.new(1, -176, 0, 94),
 		Size = UDim2.new(0, 96, 0, 38),
 		BackgroundColor3 = COLORS.panel,
 		BackgroundTransparency = 0.08,
@@ -1491,7 +1497,7 @@ else
 end
 
 addHelpRow(
-	'<font color="#C892FF"><b>LOBBY</b></font>  Step into the glowing circle on the right to roll the Mystery Case with Cash. Visit the Pickaxe Workshop on the left for permanent grades. Pick a difficulty pad to start.',
+	'<font color="#C892FF"><b>LOBBY</b></font>  Step into the glowing circle on the right to roll the Mystery Case with Cash. Visit the Pickaxe Workshop on the left for permanent grades. Open the <b>MOUNTAINS</b> menu on the left side of the screen (or press M) to choose your mountain, then pick a difficulty pad to start.',
 	1
 )
 addHelpRow(mineRowText, 2)
@@ -1500,7 +1506,7 @@ addHelpRow(
 	3
 )
 addHelpRow(
-	'<font color="#FFBE50"><b>UPGRADE</b></font>  With Coins in the mountain: Forge temporary tiers (Wooden to Diamond, resets after each run), Backpack Tent and Boots. With Cash in the lobby: Pickaxe Workshop permanently makes any tier Reinforced, then Military Grade, and sells the Excavator (3x3 dig) and Drill (one-hits the Heart). Break new mountains\' Hearts to earn the Quake Hammer (5x5 dig) and Frost Laser (160-damage beam). Switch tools from the hotbar. Higher and deeper blocks are tougher, and later mountains are tougher still.',
+	'<font color="#FFBE50"><b>UPGRADE</b></font>  With Coins in the mountain: Forge temporary tiers (Wooden to Diamond, resets after each run), Backpack Tent and Boots. With Cash in the lobby: Pickaxe Workshop permanently makes any tier Reinforced, then Military Grade, and sells the Excavator and Drill Power Tools (hotbar mining tools - not the camp vehicles: Excavator 3x3 dig, Drill one-hits the Heart). Break new mountains\' Hearts to earn the Quake Hammer (5x5 dig) and Frost Laser (160-damage beam). Switch tools from the hotbar. Higher and deeper blocks are tougher, and later mountains are tougher still.',
 	4
 )
 addHelpRow(
@@ -1512,11 +1518,11 @@ addHelpRow(
 	6
 )
 addHelpRow(
-	'<font color="#FF9640"><b>DRIVE</b></font>  Two drivable machines wait in the bays beside camp: the Excavator (bucket digs on its own when you push into the mountain) and the Giant Drill (W/S drive, A/D steer, and HOLD left click / MINE / X to make the drill bore a huge tunnel). Press E at a cab to hop in, E or EXIT to hop out.',
+	'<font color="#FF9640"><b>DRIVE</b></font>  Three drivable machines wait in the bays beside camp: the Excavator (bucket digs on its own when you push into the mountain), the Giant Drill (W/S drive, A/D steer, and HOLD left click / MINE / X to make the drill bore a huge tunnel) and the Mole Tank (push the plough into the mountain to plough a trench). Press E at a machine to open its menu - buy it with lobby Cash, then choose DRIVE. E at the cab or EXIT hops back out.',
 	7
 )
 addHelpRow(
-	'<font color="#FF9256"><b>MOUNTAINS</b></font>  Four mountains grow taller, bigger and richer: Verdant Peak, Crimson Mesa, Frostspire and Emberforge. To unlock the next one, reach the current summit AND break its Mountain Heart (the glowing centre block deep in the mountain). Pick your mountain at the four Mountain Stones in the lobby - your whole server digs the one selected.',
+	'<font color="#FF9256"><b>MOUNTAINS</b></font>  Four mountains grow taller, bigger and richer: Verdant Peak, Crimson Mesa, Frostspire and Emberforge. Open the MOUNTAINS side menu in the lobby (click the tab on the left or press M) to see each peak and select what your whole server digs next. To unlock the next one, reach the current summit AND break its Mountain Heart (the glowing centre block deep in the mountain).',
 	8
 )
 addHelpRow(
@@ -1537,7 +1543,7 @@ local modalFootnote = new("TextLabel", {
 	TextSize = 12,
 	TextColor3 = COLORS.muted,
 	TextWrapped = true,
-	Text = "Coins earned in the mountain become Cash in the lobby at Results. Spend Coins on temporary tiers and camp upgrades, or bank them for permanent grades, the Excavator or Drill. Later mountains hide Relics and award the Quake Hammer, Frost Laser and Ember Core. Case rolls cost $150 Cash.",
+	Text = "Coins earned in the mountain become Cash in the lobby at Results. Spend Coins on temporary tiers and camp upgrades, or bank them for permanent grades, Power Tools and the camp vehicles. Later mountains hide Relics and award the Quake Hammer, Frost Laser and Ember Core. Case rolls cost $150 Cash.",
 	ZIndex = 42,
 }, modalCard)
 
@@ -3443,6 +3449,8 @@ do
 		caseOverlay.Visible = false
 		pickMenuOverlay.Visible = false
 		skillsOverlay.Visible = false
+		closeVehicleMenu()
+		closeMountainsPanel()
 		ProgressionActionEvent:FireServer("sync")
 		refreshPassUI(true)
 		playSound(SOUND_HIT, 0.16, 1.2)
@@ -3919,6 +3927,8 @@ local function openSkillsMenu()
 	caseOverlay.Visible = false
 	pickMenuOverlay.Visible = false
 	passOverlay.Visible = false
+	closeVehicleMenu()
+	closeMountainsPanel()
 	SkillActionEvent:FireServer("sync")
 	refreshSkillsUI(true)
 	playSound(SOUND_HIT, 0.16, 1.2)
@@ -3998,6 +4008,13 @@ local function updateLayout()
 	pickMenuCard.Size = UDim2.new(0, math.min(640, vp.X - 28), 0, math.min(600, vp.Y - 24))
 	passCard.Size = UDim2.new(0, math.min(740, vp.X - 28), 0, math.min(640, vp.Y - 24))
 	skillsCard.Size = UDim2.new(0, math.min(760, vp.X - 28), 0, math.min(640, vp.Y - 24))
+	-- v13.3 menus are created further down; updateLayout also runs once at load.
+	if vehicleMenuUI then
+		vehicleMenuUI.card.Size = UDim2.new(0, math.min(540, vp.X - 28), 0, math.min(440, vp.Y - 24))
+	end
+	if mountainMenuUI then
+		mountainMenuUI.panel.Size = UDim2.new(0, math.min(336, vp.X - 24), 0, math.min(480, vp.Y - 24))
+	end
 end
 
 local function bindLayoutCamera()
@@ -4540,6 +4557,8 @@ helpButton.Activated:Connect(function()
 	if modalOverlay.Visible then
 		passOverlay.Visible = false
 		skillsOverlay.Visible = false
+		closeVehicleMenu()
+		closeMountainsPanel()
 	end
 end)
 modalButton.Activated:Connect(function()
@@ -4582,7 +4601,7 @@ else
 	equipHintText = "Equip your Pickaxe or a power tool from the hotbar to mine"
 end
 local fullHintText = "Backpack full! Walk to the Ore Smelter at camp to sell."
-local lobbyHintText = "Mystery Case & Pickaxe Workshop in the lobby  |  Pick a difficulty pad to start"
+local lobbyHintText = "Press M for the Mountains menu  |  Pick a difficulty pad to start a run"
 local driveHintText
 if preferTouch then
 	driveHintText =
@@ -5170,6 +5189,8 @@ CaseOpenEvent.OnClientEvent:Connect(function()
 	pickMenuOverlay.Visible = false
 	passOverlay.Visible = false
 	skillsOverlay.Visible = false
+	closeVehicleMenu()
+	closeMountainsPanel()
 	caseOverlay.Visible = true
 	caseResultBanner.Visible = false
 	caseRollBusy = false
@@ -5374,6 +5395,8 @@ local function openPickaxeMenu()
 	caseOverlay.Visible = false
 	passOverlay.Visible = false
 	skillsOverlay.Visible = false
+	closeVehicleMenu()
+	closeMountainsPanel()
 	refreshPickaxeMenu(true)
 end
 
@@ -5401,6 +5424,8 @@ RunResultsEvent.OnClientEvent:Connect(function(data)
 	pickMenuOverlay.Visible = false
 	passOverlay.Visible = false
 	skillsOverlay.Visible = false
+	closeVehicleMenu()
+	closeMountainsPanel()
 	local cleared = data.Reason == "cleared"
 	resultsTitle.Text = cleared and "MOUNTAIN CLEARED!" or "RUN COMPLETE!"
 	resultsTitle.TextColor3 = cleared and COLORS.green or COLORS.gold
@@ -5466,6 +5491,645 @@ resultsButton.Activated:Connect(function()
 	ReturnToLobbyEvent:FireServer()
 end)
 
+-- ===========================================================================
+-- v13.3: Lobby-only Mountains side menu
+-- The floating billboards above the Mountain Stones are gone for good; this
+-- tab on the left edge (or the M key) opens a side panel with every mountain,
+-- its state (LOCKED / UNLOCKED / SELECTED) and a Select button.
+-- Built inside its own function so its local variables do not count against
+-- Luau's 200-register limit for the main script chunk.
+-- ===========================================================================
+
+function buildMountainsMenu()
+	local tab = new("TextButton", {
+		Name = "MountainsTab",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 0, 0.5, -20),
+		Size = UDim2.new(0, 150, 0, 44),
+		BackgroundColor3 = COLORS.panel,
+		BackgroundTransparency = 0.04,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		TextScaled = true,
+		TextColor3 = COLORS.cyan,
+		Text = "MOUNTAINS  [M]",
+		Visible = false,
+		ZIndex = 30,
+	}, hud)
+	addCorner(tab, 12)
+	addStroke(tab, COLORS.cyan, 1.5, 0.35)
+	addPressFeedback(tab)
+	addTextConstraint(tab, 12, 9)
+	new("UIPadding", {
+		PaddingLeft = UDim.new(0, 10),
+		PaddingRight = UDim.new(0, 6),
+	}, tab)
+
+	local panel = new("Frame", {
+		Name = "MountainsPanel",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 10, 0.5, 0),
+		Size = UDim2.new(0, 336, 0, 480),
+		BackgroundColor3 = COLORS.panel,
+		BackgroundTransparency = 0.02,
+		BorderSizePixel = 0,
+		Visible = false,
+		ZIndex = 32,
+	}, hud)
+	addCorner(panel, 18)
+	addStroke(panel, COLORS.cyan, 1.6, 0.35)
+	addPanelGradient(panel, 18)
+
+	local panelTitle = new("TextLabel", {
+		Name = "MountainsTitle",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 18, 0, 14),
+		Size = UDim2.new(1, -70, 0, 28),
+		Font = Enum.Font.GothamBlack,
+		TextSize = 22,
+		TextScaled = true,
+		TextColor3 = COLORS.cyan,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "MOUNTAINS",
+		ZIndex = 34,
+	}, panel)
+	addTextConstraint(panelTitle, 22, 15)
+
+	local panelClose = new("TextButton", {
+		Name = "MountainsCloseButton",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 12),
+		Size = UDim2.new(0, 32, 0, 32),
+		BackgroundColor3 = COLORS.row,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Font = Enum.Font.GothamBlack,
+		TextSize = 15,
+		TextColor3 = COLORS.white,
+		Text = "X",
+		ZIndex = 34,
+	}, panel)
+	addCorner(panelClose, 16)
+	addPressFeedback(panelClose)
+
+	local panelSubtitle = new("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 18, 0, 44),
+		Size = UDim2.new(1, -36, 0, 30),
+		Font = Enum.Font.Gotham,
+		TextSize = 11,
+		TextColor3 = COLORS.muted,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Text = "Choose what your server digs next. Unlock the next peak by reaching the current summit and breaking its Mountain Heart.",
+		ZIndex = 34,
+	}, panel)
+
+	local body = new("ScrollingFrame", {
+		Name = "MountainsBody",
+		Position = UDim2.new(0, 14, 0, 82),
+		Size = UDim2.new(1, -28, 1, -96),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = COLORS.cyan,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ZIndex = 34,
+	}, panel)
+	new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Vertical,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 6),
+	}, body)
+
+	local mountainRows = {}
+	for orderIndex, key in ipairs(Shared.MountainOrder) do
+		local def = Shared.Mountains[key]
+		local row = new("Frame", {
+			Name = "MountainRow" .. key,
+			Size = UDim2.new(1, -6, 0, 88),
+			BackgroundColor3 = COLORS.row,
+			BackgroundTransparency = 0.35,
+			BorderSizePixel = 0,
+			LayoutOrder = orderIndex,
+			ZIndex = 35,
+		}, body)
+		addCorner(row, 12)
+		local accent = new("Frame", {
+			Name = "Accent",
+			Position = UDim2.new(0, 0, 0, 0),
+			Size = UDim2.new(0, 5, 1, 0),
+			BackgroundColor3 = def.Accent,
+			BorderSizePixel = 0,
+			ZIndex = 36,
+		}, row)
+		local rowStroke = addStroke(row, def.Accent, 1.4, 0.7)
+		local nameLabel = new("TextLabel", {
+			Name = "Name",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 14, 0, 5),
+			Size = UDim2.new(1, -120, 0, 18),
+			Font = Enum.Font.GothamBold,
+			TextSize = 15,
+			TextScaled = true,
+			TextColor3 = COLORS.white,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Text = def.Name,
+			ZIndex = 36,
+		}, row)
+		addTextConstraint(nameLabel, 15, 11)
+		local badgeLabel = new("TextLabel", {
+			Name = "Badge",
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -10, 0, 7),
+			Size = UDim2.new(0, 100, 0, 14),
+			Font = Enum.Font.GothamBold,
+			TextSize = 10,
+			TextColor3 = COLORS.muted,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Text = "",
+			ZIndex = 36,
+		}, row)
+		local infoLabel = new("TextLabel", {
+			Name = "Info",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 14, 0, 23),
+			Size = UDim2.new(1, -24, 0, 28),
+			Font = Enum.Font.Gotham,
+			TextSize = 10,
+			TextColor3 = COLORS.muted,
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			Text = def.Tagline or "",
+			ZIndex = 36,
+		}, row)
+		local button = new("TextButton", {
+			Name = "Action",
+			Position = UDim2.new(0, 14, 0, 54),
+			Size = UDim2.new(1, -26, 0, 28),
+			BackgroundColor3 = COLORS.gold,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Font = Enum.Font.GothamBlack,
+			TextSize = 12,
+			TextScaled = true,
+			TextColor3 = COLORS.ink,
+			Text = "SELECT",
+			ZIndex = 36,
+		}, row)
+		addCorner(button, 8)
+		addTextConstraint(button, 12, 9)
+
+		local rowRef = {
+			key = key,
+			def = def,
+			row = row,
+			accent = accent,
+			stroke = rowStroke,
+			nameLabel = nameLabel,
+			badgeLabel = badgeLabel,
+			infoLabel = infoLabel,
+			button = button,
+			mode = "none",
+		}
+		button.Activated:Connect(function()
+			if rowRef.mode == "select" then
+				MountainActionEvent:FireServer("select", key)
+			end
+		end)
+		mountainRows[key] = rowRef
+	end
+
+	mountainMenuUI = {
+		tab = tab,
+		panel = panel,
+		body = body,
+		rows = mountainRows,
+		cacheKey = "",
+	}
+
+	-- The client only has its own attributes, so unlocking is checked with the
+	-- same rule as Shared.isMountainUnlocked: previous peak summitted + Heart broken.
+	local function unlockedOnClient(key)
+		local def = Shared.Mountains[key]
+		if not def then
+			return false
+		end
+		if not def.UnlockAfter then
+			return true
+		end
+		local prev = def.UnlockAfter
+		return player:GetAttribute("Mountain_" .. prev .. "_Summit") == true
+			and player:GetAttribute("Mountain_" .. prev .. "_Heart") == true
+	end
+
+	function refreshMountainsPanel(force)
+		local selected = ReplicatedStorage:GetAttribute("SelectedMountain") or "Verdant"
+		local parts = { tostring(selected) }
+		for _, key in ipairs(Shared.MountainOrder) do
+			parts[#parts + 1] = key .. ":" .. tostring(unlockedOnClient(key))
+		end
+		local cache = table.concat(parts, "|")
+		if not force and cache == mountainMenuUI.cacheKey then
+			return
+		end
+		mountainMenuUI.cacheKey = cache
+
+		for _, key in ipairs(Shared.MountainOrder) do
+			local rowRef = mountainMenuUI.rows[key]
+			local def = rowRef.def
+			local unlocked = unlockedOnClient(key)
+			local isSelected = key == selected
+			if isSelected then
+				rowRef.badgeLabel.Text = "SELECTED"
+				rowRef.badgeLabel.TextColor3 = COLORS.green
+				rowRef.stroke.Color = COLORS.green
+				rowRef.stroke.Transparency = 0.15
+				rowRef.row.BackgroundTransparency = 0.15
+				rowRef.infoLabel.Text = def.Tagline or ""
+				rowRef.infoLabel.TextColor3 = COLORS.text
+				rowRef.button.Text = "SELECTED - PICK A DIFFICULTY PAD TO DIG"
+				rowRef.button.BackgroundColor3 = COLORS.row
+				rowRef.button.TextColor3 = COLORS.green
+				rowRef.mode = "none"
+			elseif unlocked then
+				rowRef.badgeLabel.Text = "UNLOCKED"
+				rowRef.badgeLabel.TextColor3 = COLORS.gold
+				rowRef.stroke.Color = def.Accent
+				rowRef.stroke.Transparency = 0.7
+				rowRef.row.BackgroundTransparency = 0.35
+				rowRef.infoLabel.Text = string.format(
+					"%s  Summit +%s  |  Heart %s Coins",
+					def.Tagline or "",
+					formatNumber(def.SummitReward or 0),
+					formatNumber(def.HeartValue or 0)
+				)
+				rowRef.infoLabel.TextColor3 = COLORS.muted
+				rowRef.button.Text = "SELECT " .. string.upper(def.Name)
+				rowRef.button.BackgroundColor3 = COLORS.gold
+				rowRef.button.TextColor3 = COLORS.ink
+				rowRef.mode = "select"
+			else
+				rowRef.badgeLabel.Text = "LOCKED"
+				rowRef.badgeLabel.TextColor3 = COLORS.muted
+				rowRef.stroke.Color = COLORS.row
+				rowRef.stroke.Transparency = 0.4
+				rowRef.row.BackgroundTransparency = 0.5
+				rowRef.infoLabel.Text = "Locked - " .. (def.UnlockText or "Break the previous Mountain Heart.")
+				rowRef.infoLabel.TextColor3 = COLORS.muted
+				rowRef.button.Text = "LOCKED - " .. (def.LockText or "Clear the earlier mountain first")
+				rowRef.button.BackgroundColor3 = COLORS.row
+				rowRef.button.TextColor3 = COLORS.muted
+				rowRef.mode = "none"
+			end
+		end
+	end
+
+	function closeMountainsPanel()
+		panel.Visible = false
+		-- The per-frame loop shows the tab again whenever the lobby is open and
+		-- no other overlay is covering it.
+	end
+
+	function openMountainsPanel()
+		local phase = ReplicatedStorage:GetAttribute("Phase") or "Lobby"
+		if phase ~= "Lobby" then
+			showToast("The Mountains menu is only available in the lobby.", "info")
+			return
+		end
+		modalOverlay.Visible = false
+		caseOverlay.Visible = false
+		pickMenuOverlay.Visible = false
+		passOverlay.Visible = false
+		skillsOverlay.Visible = false
+		closeVehicleMenu()
+		tab.Visible = false
+		panel.Visible = true
+		mountainMenuUI.cacheKey = ""
+		refreshMountainsPanel(true)
+		playSound(SOUND_HIT, 0.16, 1.2)
+	end
+
+	function toggleMountainsPanel()
+		local phase = ReplicatedStorage:GetAttribute("Phase") or "Lobby"
+		if phase ~= "Lobby" then
+			return
+		end
+		if panel.Visible then
+			closeMountainsPanel()
+		else
+			openMountainsPanel()
+		end
+	end
+
+	tab.Activated:Connect(toggleMountainsPanel)
+	panelClose.Activated:Connect(closeMountainsPanel)
+	UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		if gameProcessed then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.M then
+			toggleMountainsPanel()
+		end
+	end)
+end
+
+buildMountainsMenu()
+
+-- ===========================================================================
+-- v13.3: Vehicle shop menu
+-- Pressing E at the Excavator, Giant Drill or Mole Tank sends OpenVehicleMenu.
+-- The card shows the vehicle's name, price and description, with a Buy button
+-- for lobby Cash; once owned the button becomes DRIVE and hops you into the cab.
+-- Built inside its own function for the same 200-register reason as above.
+-- ===========================================================================
+
+function buildVehicleMenu()
+	local overlay = new("Frame", {
+		Name = "VehicleOverlay",
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+		BackgroundTransparency = 0.45,
+		BorderSizePixel = 0,
+		Visible = false,
+		Active = true,
+		ZIndex = 42,
+	}, hud)
+
+	local card = new("Frame", {
+		Name = "VehicleCard",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0.5, 0),
+		Size = UDim2.new(0, 540, 0, 440),
+		BackgroundColor3 = COLORS.panel,
+		BackgroundTransparency = 0.02,
+		BorderSizePixel = 0,
+		ZIndex = 43,
+	}, overlay)
+	addCorner(card, 22)
+	local cardStroke = addStroke(card, COLORS.gold, 1.8, 0.3)
+	addPanelGradient(card, 22)
+
+	local badge = new("TextLabel", {
+		Name = "VehicleBadge",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 24, 0, 18),
+		Size = UDim2.new(1, -110, 0, 14),
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		TextColor3 = COLORS.gold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "CAMP VEHICLE",
+		ZIndex = 44,
+	}, card)
+
+	local title = new("TextLabel", {
+		Name = "VehicleTitle",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 24, 0, 32),
+		Size = UDim2.new(1, -110, 0, 38),
+		Font = Enum.Font.GothamBlack,
+		TextSize = 30,
+		TextScaled = true,
+		TextColor3 = COLORS.gold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "Excavator",
+		ZIndex = 44,
+	}, card)
+	addTextConstraint(title, 30, 18)
+
+	local closeButton = new("TextButton", {
+		Name = "VehicleCloseButton",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -16, 0, 16),
+		Size = UDim2.new(0, 34, 0, 34),
+		BackgroundColor3 = COLORS.row,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Font = Enum.Font.GothamBlack,
+		TextSize = 16,
+		TextColor3 = COLORS.white,
+		Text = "X",
+		ZIndex = 44,
+	}, card)
+	addCorner(closeButton, 17)
+	addPressFeedback(closeButton)
+
+	local desc = new("TextLabel", {
+		Name = "VehicleDescription",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 24, 0, 84),
+		Size = UDim2.new(1, -48, 0, 112),
+		Font = Enum.Font.Gotham,
+		TextSize = 15,
+		TextColor3 = COLORS.text,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Text = "",
+		ZIndex = 44,
+	}, card)
+
+	local priceLabel = new("TextLabel", {
+		Name = "VehiclePrice",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 24, 0, 204),
+		Size = UDim2.new(1, -48, 0, 30),
+		Font = Enum.Font.GothamBlack,
+		TextSize = 24,
+		TextColor3 = COLORS.gold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "$0 CASH",
+		ZIndex = 44,
+	}, card)
+
+	local status = new("TextLabel", {
+		Name = "VehicleStatus",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 24, 0, 240),
+		Size = UDim2.new(1, -48, 0, 70),
+		Font = Enum.Font.Gotham,
+		TextSize = 13,
+		TextColor3 = COLORS.muted,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Text = "",
+		ZIndex = 44,
+	}, card)
+
+	local actionButton = new("TextButton", {
+		Name = "VehicleAction",
+		Position = UDim2.new(0, 24, 1, -74),
+		Size = UDim2.new(1, -48, 0, 46),
+		BackgroundColor3 = COLORS.gold,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Font = Enum.Font.GothamBlack,
+		TextSize = 17,
+		TextScaled = true,
+		TextColor3 = COLORS.ink,
+		Text = "BUY",
+		ZIndex = 44,
+	}, card)
+	addCorner(actionButton, 12)
+	addPressFeedback(actionButton, 1.03)
+	addTextConstraint(actionButton, 17, 11)
+
+	local footer = new("TextLabel", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 24, 1, -14),
+		Size = UDim2.new(1, -48, 0, 14),
+		Font = Enum.Font.Gotham,
+		TextSize = 11,
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Text = "Bought with lobby Cash - saved to your profile forever.",
+		ZIndex = 44,
+	}, card)
+
+	vehicleMenuUI = {
+		overlay = overlay,
+		card = card,
+		stroke = cardStroke,
+		badge = badge,
+		title = title,
+		desc = desc,
+		price = priceLabel,
+		status = status,
+		actionButton = actionButton,
+		key = nil,
+		cacheKey = "",
+	}
+
+	function refreshVehicleMenu(force)
+		local key = vehicleMenuUI.key
+		local def = key and Shared.Vehicles[key] or nil
+		if not def then
+			return
+		end
+		local cash = getWallet()
+		local owned = player:GetAttribute("OwnsVehicle_" .. key) == true
+		local cache = table.concat({ key, tostring(cash), tostring(owned) }, "|")
+		if not force and cache == vehicleMenuUI.cacheKey then
+			return
+		end
+		vehicleMenuUI.cacheKey = cache
+
+		local accent = def.Accent or COLORS.gold
+		vehicleMenuUI.title.Text = def.Name
+		vehicleMenuUI.title.TextColor3 = accent
+		vehicleMenuUI.stroke.Color = accent
+		vehicleMenuUI.desc.Text = def.Description or ""
+		if owned then
+			vehicleMenuUI.badge.Text = "CAMP VEHICLE  -  OWNED"
+			vehicleMenuUI.badge.TextColor3 = COLORS.green
+			vehicleMenuUI.price.Text = "OWNED"
+			vehicleMenuUI.price.TextColor3 = COLORS.green
+			vehicleMenuUI.status.Text =
+				"Press DRIVE to hop into the cab. E at the cab (or the EXIT button on screen) hops back out."
+			vehicleMenuUI.actionButton.Text = "DRIVE"
+			vehicleMenuUI.actionButton.BackgroundColor3 = COLORS.green
+			vehicleMenuUI.actionButton.TextColor3 = COLORS.ink
+		else
+			local price = def.Price or 0
+			local canAfford = cash >= price
+			vehicleMenuUI.badge.Text = "CAMP VEHICLE  -  FOR SALE"
+			vehicleMenuUI.badge.TextColor3 = COLORS.gold
+			vehicleMenuUI.price.Text = "$" .. formatNumber(price) .. " CASH"
+			vehicleMenuUI.price.TextColor3 = canAfford and COLORS.gold or COLORS.red
+			if canAfford then
+				vehicleMenuUI.status.Text = string.format(
+					"You have $%s Cash. Buy it once and it stays in your bays forever.",
+					formatNumber(cash)
+				)
+			else
+				vehicleMenuUI.status.Text = string.format(
+					"You have $%s Cash - bank $%s more Coins from runs to afford it.",
+					formatNumber(cash),
+					formatNumber(price - cash)
+				)
+			end
+			vehicleMenuUI.actionButton.Text = "BUY - $" .. formatNumber(price) .. " CASH"
+			vehicleMenuUI.actionButton.BackgroundColor3 = canAfford and COLORS.gold or COLORS.row
+			vehicleMenuUI.actionButton.TextColor3 = canAfford and COLORS.ink or COLORS.muted
+		end
+	end
+
+	function closeVehicleMenu()
+		overlay.Visible = false
+		vehicleMenuUI.key = nil
+		vehicleMenuUI.cacheKey = ""
+	end
+
+	function openVehicleMenu(key)
+		local def = type(key) == "string" and Shared.Vehicles[key] or nil
+		if not def then
+			return
+		end
+		vehicleMenuUI.key = key
+		vehicleMenuUI.cacheKey = ""
+		modalOverlay.Visible = false
+		caseOverlay.Visible = false
+		pickMenuOverlay.Visible = false
+		passOverlay.Visible = false
+		skillsOverlay.Visible = false
+		closeMountainsPanel()
+		overlay.Visible = true
+		refreshVehicleMenu(true)
+		playSound(SOUND_HIT, 0.16, 1.2)
+	end
+
+	closeButton.Activated:Connect(closeVehicleMenu)
+	actionButton.Activated:Connect(function()
+		local key = vehicleMenuUI.key
+		local def = key and Shared.Vehicles[key] or nil
+		if not def then
+			return
+		end
+		if player:GetAttribute("OwnsVehicle_" .. key) == true then
+			VehicleActionEvent:FireServer("drive", key)
+			closeVehicleMenu()
+		else
+			local cash = getWallet()
+			local price = def.Price or 0
+			if cash >= price then
+				-- The server re-sends OpenVehicleMenu after the purchase so the
+				-- card flips to OWNED + DRIVE straight away.
+				VehicleActionEvent:FireServer("buy", key)
+			else
+				showToast(
+					string.format(
+						"Need $%s Cash for the %s (you have $%s Cash).",
+						formatNumber(price),
+						def.Name,
+						formatNumber(cash)
+					),
+					"warn"
+				)
+			end
+		end
+	end)
+
+	OpenVehicleMenuEvent.OnClientEvent:Connect(function(key)
+		if type(key) == "string" then
+			openVehicleMenu(key)
+		else
+			closeVehicleMenu()
+		end
+	end)
+end
+
+buildVehicleMenu()
+
 -- First-time help card.
 modalOverlay.Visible = true
 
@@ -5527,6 +6191,12 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	if skillsOverlay.Visible then
 		refreshSkillsUI(false)
 	end
+	if vehicleMenuUI and vehicleMenuUI.overlay.Visible then
+		refreshVehicleMenu(false)
+	end
+	if mountainMenuUI and mountainMenuUI.panel.Visible then
+		refreshMountainsPanel(false)
+	end
 
 	mineCooldown = math.max(0, mineCooldown - deltaTime)
 
@@ -5537,6 +6207,23 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	end
 	if skillsOverlay.Visible and phase ~= "Lobby" and phase ~= "Results" then
 		skillsOverlay.Visible = false
+	end
+	-- v13.3: the Mountains side menu lives in the lobby only; the vehicle menu
+	-- belongs to a run. Both close themselves as soon as their phase ends.
+	if vehicleMenuUI and vehicleMenuUI.overlay.Visible and phase ~= "Running" and phase ~= "Starting" then
+		closeVehicleMenu()
+	end
+	if mountainMenuUI then
+		if phase ~= "Lobby" and mountainMenuUI.panel.Visible then
+			closeMountainsPanel()
+		end
+		local covered = modalOverlay.Visible
+			or caseOverlay.Visible
+			or pickMenuOverlay.Visible
+			or passOverlay.Visible
+			or skillsOverlay.Visible
+			or (vehicleMenuUI ~= nil and vehicleMenuUI.overlay.Visible)
+		mountainMenuUI.tab.Visible = phase == "Lobby" and not mountainMenuUI.panel.Visible and not covered
 	end
 
 	local character = player.Character
