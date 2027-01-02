@@ -688,3 +688,36 @@ The user pointed at `C:\Users\USER\Documents\ForgeGUI Projects\dig a mountain\bu
 - Replaced `default.project.json` with a scripts-only Rojo map (no Baseplate / Lighting / SoundService starter blocks, which would have added a gray floor and Voxel lighting).
 - Rewrote that folder's `README.md` with play/update notes. Rojo is not installed on this machine, so the place file there is the copied build from `build/build_rbxlx.py`.
 - No game-code changes in the public repo; the ForgeGUI folder is a local convenience copy of the files in this repo.
+
+## 2027-01-02 - v14: Smooth terrain mountain + pickaxe area mining
+
+**Asked:** "ok this might be a little hard but can you make the mountain smooth instead of blocky its gonna be hard but can you do it?" plus: make the pickaxe mine an area - a very small area for the first pickaxe, bigger for every better pickaxe, and the higher you go the smaller the area mined even with the best pickaxe.
+
+**Built (v14):**
+
+- `Shared.luau`:
+  - `Config.BlockSize` 5 -> 4 so one logical block is exactly one 4x4x4 terrain voxel; `CenterX = 2` so block centres land on voxel cell centres; `Locations.Summit = (2, 131, -22)`; mountain `CenterZ` moved to -22 / -30 / -34 / -38 (Verdant / Crimson / Frostspire / Emberforge) so every front face stays at z = 52. `GridRadius`, `PeakHeight` and `HeartLayer` are unchanged.
+  - Every pickaxe gets an `AreaRadius`: Wooden 1, Stone 1.5, Iron 2, Gold 2.5, Crystal 3, Diamond 3.5 (base disc of 5 / 9 / 13 / 21 / 29 / 37 blocks).
+  - New helpers `Shared.pickaxeAreaRadius(tierIndex, elevation)` = `1 + (AreaRadius - 1) * (1 - elevation)`, `discBlockCount`, `discAreaOffsets` and `squareAreaOffsets` (integer offsets sorted nearest first). Power tools keep their existing fixed `AreaRadius`.
+- `Main.server.luau` (new state is script-global because the file is at Luau's 200-local limit):
+  - Smooth heightfield: `hf = Peak * shape * ridge` clamped 0.3..Peak (flat summit plateau for d < 0.12), logical column height `h = ceil(hf)`, top voxel occupancy `topOcc = hf - (h - 1)` (clamped 0.02..1).
+  - `buildMountainPalette(mdef)` maps the mountain's own fields into custom terrain slots 23+: 8 stone slots (4 bands x shallow/deep), cap, 3 dirt slots (shallow/deep/top), lava veins (Emberforge), and one tinted slot per possible ore (Heart + ore table + Relic; max 23 slots used of 41). Base materials are checked against the 21 terrain-valid materials; Glass or non-terrain bases fall back to the mountain rock.
+  - `generateMountain` clears terrain, applies slots (`SetMaterialSlot`), fills `matArr`/`occArr` and writes the whole region with one `Terrain:WriteVoxelChannels(region, 4, { SolidMaterialIndex = ..., SolidOccupancy = ... })`. Blocks become invisible, non-colliding, queryable hitbox Parts with the same attributes, nuggets and glow lights. If slots are unavailable it falls back to `SolidMaterial` with the built-in materials; if the write fails, blocks turn visible and colliding again (old cube look).
+  - `carveMountainVoxel(ix, k, iz)` removes the block's voxel with `Terrain:FillBlock(..., Enum.Material.Air)` from `breakBlock`, so pickaxes, power tools and all three rigs carve the smooth rock.
+  - `addNuggets` now takes the top-block flag and surface height so top-block ore nuggets sit on the real smooth surface rather than the top of the invisible box.
+  - `onMine` patch loop: pickaxes use a disc from `Shared.discAreaOffsets(Shared.pickaxeAreaRadius(profile.PickTier, info.K / (Peak - 1)))`; power tools use `Shared.squareAreaOffsets(toolDef.AreaRadius)` exactly as before (damage and backpacks unchanged).
+- `Client.client.luau`:
+  - The old `Highlight` target indicator was replaced by a local target marker (translucent box Part + `SelectionBox` outline, `CanQuery = false`) because `Highlight` needs a visible mesh; the beat pulse now animates the outline and fill transparency.
+  - Pickaxe Workshop rows show `Damage | Swing | Area N blocks at base, M at summit` and the next-grade preview repeats the area.
+  - Help card MINE row mentions area mining and the height shrink.
+- `MineAMountain.rbxlx` rebuilt (536.6 KB); ForgeGUI project copy re-synced.
+
+**Decisions:**
+
+- Kept the logical block grid (invisible Parts + same attributes) instead of rewriting mining around terrain voxels, so targeting, rewards, ore rolls, contracts, the Heart, relics, power tools and the rigs stay exactly as they were.
+- Shrinking is linear in elevation with a floor radius of 1 (a 5-block plus), so the Wooden Pickaxe is always a 5-block plus and every better tier ends up there at the summit.
+- Block size 4 (not 5) because Roblox terrain voxels are 4 studs; footprints and heights stay the same in block counts.
+
+**Verified:** `luau-compile --null` exit 0 on all three scripts; stylua check clean; build script verified the embedded scripts byte-for-byte; Terrain API signatures checked against the API dump and docs; Python heightfield simulation verified region alignment, block counts, occupancies, disc counts and shrink tables (details in README Verification). Not playtested in Studio in this pass.
+
+**Next:** open `MineAMountain.rbxlx` in Studio, press F5, check Output for `Mountain built: N blocks, smooth terrain=true`, confirm the smooth mountain look, the box target marker, the carved holes and the pickaxe disc growing per tier and shrinking with height.

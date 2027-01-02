@@ -12,11 +12,11 @@ Shared.Config = {
 	-- Debug toggle: when true the world builds a tiny 4-block pile instead of
 	-- the full mountain. Keep false for the real game.
 	SkipMountain = false,
-	BlockSize = 5,
+	BlockSize = 4, -- v14: one block = one 4x4x4 smooth-terrain voxel
 	GridRadius = 18, -- columns span -18..18 (a 37 x 37 footprint, clipped to a circle)
-	PeakHeight = 32, -- blocks tall; 32 * 5 = 160 studs above the valley floor
-	CenterX = 0,
-	CenterZ = -40, -- keeps the mountain's front edge at z = 52.5, just past the trail
+	PeakHeight = 32, -- blocks tall; 32 * 4 = 128 studs above the valley floor
+	CenterX = 2, -- odd multiple of 2 so every block lines up with 4-stud terrain voxels
+	CenterZ = -22, -- keeps the mountain's front edge at z = 52, just past the trail
 	Reach = 20, -- how far from your character a block can be mined
 	SellRadius = 15, -- walk this close to the smelter (covers the camp path) and ore sells automatically
 	SummitRadius = 10.5,
@@ -42,7 +42,7 @@ Shared.Locations = {
 	Forge = Vector3.new(-14, 0, 80),
 	Backpacks = Vector3.new(-24, 0, 92),
 	Boots = Vector3.new(24, 0, 92),
-	Summit = Vector3.new(0, 163, -40),
+	Summit = Vector3.new(2, 131, -22), -- Verdant summit marker (Peak * 4 + 3)
 }
 
 -- The lobby is a separate plaza south of the arena. Players wait here between
@@ -111,7 +111,7 @@ Shared.Mountains = {
 		Order = 1,
 		GridRadius = 18,
 		PeakHeight = 32,
-		CenterZ = -40,
+		CenterZ = -22, -- front edge: CenterZ + GridRadius * BlockSize + BlockSize = 52
 		HeartLayer = 17,
 		Tagline = "Mossy pines and rich stone - where every miner starts.",
 		UnlockText = "Open to everyone",
@@ -208,7 +208,7 @@ Shared.Mountains = {
 		Order = 2,
 		GridRadius = 20,
 		PeakHeight = 35,
-		CenterZ = -50,
+		CenterZ = -30,
 		HeartLayer = 18,
 		Tagline = "Red sandstone towers above an oasis at sunset.",
 		UnlockText = "Reach the Verdant Peak summit and break its Mountain Heart",
@@ -311,7 +311,7 @@ Shared.Mountains = {
 		Order = 3,
 		GridRadius = 21,
 		PeakHeight = 38,
-		CenterZ = -55,
+		CenterZ = -34,
 		HeartLayer = 20,
 		Tagline = "A frozen glacier peak under a pale aurora sky.",
 		UnlockText = "Reach the Crimson Mesa summit and break its Mountain Heart",
@@ -414,7 +414,7 @@ Shared.Mountains = {
 		Order = 4,
 		GridRadius = 22,
 		PeakHeight = 41,
-		CenterZ = -60,
+		CenterZ = -38,
 		HeartLayer = 22,
 		Tagline = "A volcanic fortress of obsidian with rivers of fire.",
 		UnlockText = "Reach the Frostspire summit and break its Mountain Heart",
@@ -808,6 +808,7 @@ Shared.Pickaxes = {
 		MilitaryCost = 180,
 		Damage = 1,
 		Cooldown = 0.42,
+		AreaRadius = 1, -- v14: 5-block plus the whole way up (the minimum area)
 		HeadColor = Color3.fromRGB(176, 124, 74),
 		HeadMaterial = Enum.Material.Wood,
 	},
@@ -818,6 +819,7 @@ Shared.Pickaxes = {
 		MilitaryCost = 400,
 		Damage = 2,
 		Cooldown = 0.4,
+		AreaRadius = 1.5, -- 9-block disc at the base
 		HeadColor = Color3.fromRGB(156, 160, 170),
 		HeadMaterial = Enum.Material.Slate,
 	},
@@ -828,6 +830,7 @@ Shared.Pickaxes = {
 		MilitaryCost = 1100,
 		Damage = 4,
 		Cooldown = 0.36,
+		AreaRadius = 2, -- 13-block disc at the base
 		HeadColor = Color3.fromRGB(200, 206, 218),
 		HeadMaterial = Enum.Material.Metal,
 	},
@@ -838,6 +841,7 @@ Shared.Pickaxes = {
 		MilitaryCost = 2500,
 		Damage = 6,
 		Cooldown = 0.33,
+		AreaRadius = 2.5, -- 21-block disc at the base
 		HeadColor = Color3.fromRGB(255, 200, 62),
 		HeadMaterial = Enum.Material.Metal,
 	},
@@ -848,6 +852,7 @@ Shared.Pickaxes = {
 		MilitaryCost = 5500,
 		Damage = 9,
 		Cooldown = 0.3,
+		AreaRadius = 3, -- 29-block disc at the base
 		HeadColor = Color3.fromRGB(188, 104, 255),
 		HeadMaterial = Enum.Material.Neon,
 	},
@@ -858,16 +863,17 @@ Shared.Pickaxes = {
 		MilitaryCost = 11000,
 		Damage = 14,
 		Cooldown = 0.27,
+		AreaRadius = 3.5, -- 37-block disc at the base (still shrinks with height)
 		HeadColor = Color3.fromRGB(112, 238, 255),
 		HeadMaterial = Enum.Material.Neon,
 	},
 }
 
--- Grade 1 is Regular, 2 is Reinforced, 3 is Military Grade. Damage is the only
--- thing that changes how many hits a block takes; higher grades hit harder and
--- swing faster. Example: 4-HP low Stone takes 4 hits with Wooden Regular,
--- 2 with Wooden Reinforced or Stone Regular/Reinforced, and 1 from Iron Regular
--- or Military Grade Stone onward.
+-- Grade 1 is Regular, 2 is Reinforced, 3 is Military Grade. Higher grades hit
+-- harder and swing faster (they do not change the area a pickaxe digs - that
+-- comes from the tier's AreaRadius, shrinking as you climb). Example: 4-HP low
+-- Stone takes 4 hits with Wooden Regular, 2 with Wooden Reinforced or Stone
+-- Regular/Reinforced, and 1 from Iron Regular or Military Grade Stone onward.
 Shared.PickaxeGrades = {
 	{
 		Key = "Regular",
@@ -888,6 +894,78 @@ Shared.PickaxeGrades = {
 		CooldownMultiplier = 0.78,
 	},
 }
+
+-- v14 area mining. Every pickaxe tier breaks a patch of blocks on the target's
+-- layer: a disc around the hit block whose radius starts at AreaRadius at the
+-- mountain's base and shrinks smoothly with elevation (0 = bottom layer,
+-- 1 = the summit layer). Even the best pickaxe is down to a small 5-block
+-- plus at the top. Wooden stays at its minimum 5-block plus the whole way up.
+function Shared.pickaxeAreaRadius(tierIndex, elevation)
+	local base = Shared.Pickaxes[tierIndex] or Shared.Pickaxes[1]
+	local r = base.AreaRadius or 1
+	local e = math.clamp(elevation or 0, 0, 1)
+	return 1 + (r - 1) * (1 - e)
+end
+
+-- Number of blocks a disc of the given radius covers on one layer.
+function Shared.discBlockCount(radius)
+	local r2 = radius * radius + 1e-6
+	local reach = math.floor(radius)
+	local count = 0
+	for dx = -reach, reach do
+		for dz = -reach, reach do
+			if dx * dx + dz * dz <= r2 then
+				count += 1
+			end
+		end
+	end
+	return count
+end
+
+-- Integer (dx, dz) offsets inside a disc around the target, nearest first.
+function Shared.discAreaOffsets(radius)
+	local r2 = radius * radius + 1e-6
+	local reach = math.floor(radius)
+	local offsets = {}
+	for dx = -reach, reach do
+		for dz = -reach, reach do
+			local d2 = dx * dx + dz * dz
+			if d2 <= r2 then
+				table.insert(offsets, { dx = dx, dz = dz, d2 = d2 })
+			end
+		end
+	end
+	table.sort(offsets, function(a, b)
+		if a.d2 ~= b.d2 then
+			return a.d2 < b.d2
+		end
+		if a.dx ~= b.dx then
+			return a.dx < b.dx
+		end
+		return a.dz < b.dz
+	end)
+	return offsets
+end
+
+-- Integer (dx, dz) offsets inside a square patch around the target, nearest first.
+function Shared.squareAreaOffsets(radius)
+	local offsets = {}
+	for dx = -radius, radius do
+		for dz = -radius, radius do
+			table.insert(offsets, { dx = dx, dz = dz, d2 = dx * dx + dz * dz })
+		end
+	end
+	table.sort(offsets, function(a, b)
+		if a.d2 ~= b.d2 then
+			return a.d2 < b.d2
+		end
+		if a.dx ~= b.dx then
+			return a.dx < b.dx
+		end
+		return a.dz < b.dz
+	end)
+	return offsets
+end
 
 function Shared.pickaxeStats(tierIndex, gradeIndex)
 	local base = Shared.Pickaxes[tierIndex] or Shared.Pickaxes[1]
@@ -1074,7 +1152,7 @@ Shared.Excavator = {
 	DigCooldown = 0.18, -- seconds between bucket bites (matches the Excavator power tool swing)
 	DigDamage = 55, -- matches the Excavator power tool
 	DigMaxBlocks = 9, -- up to 9 blocks per bite, like the power tool's 3x3 patch
-	Layers = 2, -- the bucket reaches block layers 0-1 (a 10-stud-tall tunnel)
+	Layers = 2, -- the bucket reaches block layers 0-1 (an 8-stud-tall tunnel)
 	-- Bucket bite zone in the rig's local space (+X right, +Y up, -Z forward).
 	BiteMinX = -4.6,
 	BiteMaxX = 4.6,
@@ -1107,7 +1185,7 @@ Shared.Excavator = {
 -- HALF MANUAL: it only bores while the driver holds the drill trigger (left
 -- click on desktop, the MINE button on phones, X/R2 on gamepad). When it does
 -- bite, it chews a much bigger chunk than the Excavator bucket - a 3-wide x
--- 3-tall tunnel (15 x 15 studs) - in the direction the rig is facing, so you
+-- 3-tall tunnel (12 x 12 studs) - in the direction the rig is facing, so you
 -- drive straight into the rock while holding the trigger and bore through it.
 -- ===========================================================================
 Shared.DrillRig = {
@@ -1126,7 +1204,7 @@ Shared.DrillRig = {
 	DigCooldown = 0.22, -- seconds between bites
 	DigDamage = 90, -- one bite breaks every normal block, the Heart included
 	DigMaxBlocks = 18, -- a large chunk per bite
-	Layers = 3, -- the giant drill bores layers 0-2 (a 15-stud-tall tunnel)
+	Layers = 3, -- the giant drill bores layers 0-2 (a 12-stud-tall tunnel)
 	-- Drill bite zone in the rig's local space (+X right, +Y up, -Z forward).
 	BiteMinX = -4.6,
 	BiteMaxX = 4.6,
@@ -1178,7 +1256,7 @@ Shared.MoleTank = {
 	DigCooldown = 0.25, -- seconds between trench bites
 	DigDamage = 45, -- breaks most surface blocks in one bite
 	DigMaxBlocks = 6, -- up to 6 blocks per trench bite
-	Layers = 2, -- the plough reaches block layers 0-1 (a 10-stud-tall trench)
+	Layers = 2, -- the plough reaches block layers 0-1 (an 8-stud-tall trench)
 	-- Trench bite zone in the rig's local space (+X right, +Y up, -Z forward).
 	BiteMinX = -3.6,
 	BiteMaxX = 3.6,

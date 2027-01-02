@@ -1491,11 +1491,14 @@ end
 
 local mineRowText
 if preferTouch then
-	mineRowText = '<font color="#FFBE50"><b>MINE</b></font>  Aim with the center dot, then hold the MINE button to dig.'
+	mineRowText =
+		'<font color="#FFBE50"><b>MINE</b></font>  Aim with the center dot, then hold the MINE button to dig. Every pickaxe digs a patch of blocks in one swing: better pickaxes dig wider, and the higher you climb the smaller the patch gets.'
 elseif isGamepad and not hasKeyboard then
-	mineRowText = '<font color="#FFBE50"><b>MINE</b></font>  Hold X (gamepad) while looking at a mountain block.'
+	mineRowText =
+		'<font color="#FFBE50"><b>MINE</b></font>  Hold X (gamepad) while looking at a mountain block. Every pickaxe digs a patch of blocks in one swing: better pickaxes dig wider, and the higher you climb the smaller the patch gets.'
 else
-	mineRowText = '<font color="#FFBE50"><b>MINE</b></font>  Hold left click on any mountain block within reach.'
+	mineRowText =
+		'<font color="#FFBE50"><b>MINE</b></font>  Hold left click on any mountain block within reach. Every pickaxe digs a patch of blocks in one swing: better pickaxes dig wider, and the higher you climb the smaller the patch gets.'
 end
 
 addHelpRow(
@@ -4576,13 +4579,32 @@ end)
 -- Target highlight + HUD state
 -- ===========================================================================
 
-local highlight = Instance.new("Highlight")
-highlight.Name = "TargetHighlight"
-highlight.Enabled = false
-highlight.DepthMode = Enum.HighlightDepthMode.Occluded
-highlight.FillTransparency = 0.72
-highlight.OutlineTransparency = 0
-highlight.Parent = hud
+-- v14: mountain blocks are invisible terrain hitboxes now, and Highlight needs
+-- a visible mesh to wrap. The target marker is instead a small local glowing
+-- box placed over the targeted block cell, with a selection outline around it.
+-- (One table local, not two: this script is at Luau's 200-local limit.)
+local targetMarker = {}
+targetMarker.box = Instance.new("Part")
+targetMarker.box.Name = "MineTargetMarker"
+targetMarker.box.Anchored = true
+targetMarker.box.CanCollide = false
+targetMarker.box.CanQuery = false
+targetMarker.box.CanTouch = false
+targetMarker.box.CastShadow = false
+targetMarker.box.Material = Enum.Material.SmoothPlastic
+targetMarker.box.Transparency = 0.68
+targetMarker.box.Size = Vector3.new(Config.BlockSize, Config.BlockSize, Config.BlockSize)
+targetMarker.box.Visible = false
+targetMarker.box.Parent = workspace
+
+targetMarker.outline = Instance.new("SelectionBox")
+targetMarker.outline.Name = "MineTargetOutline"
+targetMarker.outline.Adornee = targetMarker.box
+targetMarker.outline.LineThickness = 0.09
+targetMarker.outline.SurfaceTransparency = 1
+targetMarker.outline.Transparency = 0.1
+targetMarker.outline.Color3 = COLORS.cyan
+targetMarker.outline.Parent = targetMarker.box
 
 local defaultHintText
 if preferTouch then
@@ -4987,9 +5009,8 @@ local function updateTargetPanel(block)
 		if lastTargetKey ~= "" then
 			lastTargetKey = ""
 			targetPanel.Visible = false
-			highlight.Enabled = false
-			highlight.Adornee = nil
 		end
+		targetMarker.box.Visible = false
 		return
 	end
 
@@ -4997,7 +5018,7 @@ local function updateTargetPanel(block)
 	local def = Blocks[oreKey]
 	if not def then
 		targetPanel.Visible = false
-		highlight.Enabled = false
+		targetMarker.box.Visible = false
 		lastTargetKey = ""
 		return
 	end
@@ -5021,11 +5042,12 @@ local function updateTargetPanel(block)
 		targetHpLabel.Text = string.format("HP %d / %d", math.max(0, math.floor(hp + 0.5)), maxHp)
 		targetHpFill.BackgroundColor3 = panelColor
 		tweenBar(targetHpFill, "targetHp", UDim2.new(math.clamp(hp / maxHp, 0, 1), 0, 1, 0), 0.12)
-		highlight.FillColor = iconColor
-		highlight.OutlineColor = panelColor
+		targetMarker.box.Color = iconColor
+		targetMarker.outline.Color3 = panelColor
 	end
-	highlight.Adornee = block
-	highlight.Enabled = true
+	targetMarker.box.Size = block.Size + Vector3.new(0.24, 0.24, 0.24)
+	targetMarker.box.CFrame = block.CFrame
+	targetMarker.box.Visible = true
 end
 
 -- ===========================================================================
@@ -5259,7 +5281,6 @@ local function refreshPickaxeMenu(force)
 		local gradeDef = Shared.PickaxeGrades[grade] or Shared.PickaxeGrades[1]
 		local visual = Shared.pickaxeVisual(tierIndex, grade)
 		local damage, cooldown = Shared.pickaxeStats(tierIndex, grade)
-		local hits = math.ceil(4 / damage)
 		local gradeColor = grade >= 3 and Color3.fromRGB(126, 222, 130) or (grade == 2 and COLORS.gold or COLORS.muted)
 
 		rowRef.nameLabel.Text = Shared.pickaxeName(tierIndex, grade)
@@ -5268,12 +5289,14 @@ local function refreshPickaxeMenu(force)
 		rowRef.accent.BackgroundColor3 = visual.HeadColor
 		rowRef.badgeLabel.Text = string.upper(gradeDef.Name)
 		rowRef.badgeLabel.TextColor3 = gradeColor
+		local areaBase = Shared.discBlockCount(Shared.pickaxeAreaRadius(tierIndex, 0))
+		local areaTop = Shared.discBlockCount(Shared.pickaxeAreaRadius(tierIndex, 1))
 		rowRef.statsLabel.Text = string.format(
-			"Damage %d  |  Swing %.2fs  |  4-HP Stone: %d hit%s",
+			"Damage %d  |  Swing %.2fs  |  Area %d blocks at base, %d at summit",
 			damage,
 			cooldown,
-			hits,
-			hits == 1 and "" or "s"
+			areaBase,
+			areaTop
 		)
 
 		local cost = Shared.pickaxeUpgradeCost(tierIndex, grade)
@@ -5290,8 +5313,13 @@ local function refreshPickaxeMenu(force)
 			local nextName = Shared.pickaxeName(tierIndex, nextGrade)
 			local nextDamage, nextCooldown = Shared.pickaxeStats(tierIndex, nextGrade)
 			local affordable = cash >= cost
-			rowRef.previewLabel.Text =
-				string.format("Next: %s - Damage %d, swing %.2fs", nextName, nextDamage, nextCooldown)
+			rowRef.previewLabel.Text = string.format(
+				"Next: %s - Damage %d, swing %.2fs, area %d",
+				nextName,
+				nextDamage,
+				nextCooldown,
+				areaBase
+			)
 			rowRef.previewLabel.TextColor3 = affordable and COLORS.green or COLORS.red
 			rowRef.actionKind = "upgrade"
 			rowRef.actionButton.Text = (nextGrade == 2 and "REINFORCE - $" or "MILITARY GRADE - $")
@@ -6341,8 +6369,8 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	updateTargetPanel(targetBlock)
 	if targetBlock then
 		local beat = math.sin(os.clock() * 7)
-		highlight.OutlineTransparency = 0.12 + 0.12 * beat
-		highlight.FillTransparency = 0.74 + 0.07 * beat
+		targetMarker.outline.Transparency = 0.08 + 0.12 * beat
+		targetMarker.box.Transparency = 0.62 + 0.08 * beat
 	end
 
 	-- Bottom-centre messaging: target info wins, then camp station info, then hint.

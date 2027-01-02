@@ -4,11 +4,11 @@ A complete, self-contained Roblox mining game: **meet in the lobby, roll the Mys
 
 On top of every run you earn **Pass XP** for a 24-tier **Miner Pass**, claim a **daily login reward** that builds a 7-day streak, and complete **three daily contracts** for bonus Cash and Pass XP - tuned so the main progression takes about 30-60 minutes and maxing everything spans a couple of days.
 
-Since v7 you can hop into the **drivable Excavator** parked in its bay beside camp and push its bucket into the mountain; since v8 a **Giant Drill truck** is parked right next to it - drive it at the rock while **holding left click** and a huge chunk of stone breaks in the direction you're driving; since v9 rare blue **Crystals** hide inside the mountain, fly to your wallet when found, and buy permanent upgrades on the **Crystal Skill Tree** in the lobby; and since v11 there are **four progressively bigger, taller, tougher and richer mountains** - each with its own look, new ores and a hidden **Relic**, with new tools and gear earned from their Mountain Hearts. Since v12 the workshop also sells a **Rock Blaster** (a slow, heavy 5x5 blast launcher that one-shots anything) and a drivable **Mole Tank** that ploughs its own trench through the mountain; and since v13 **random events** fire every 1-2 minutes during a run (Gold Rush, Ore Frenzy, Swift Swing, Deep Charge, Crystal Shower), each with a countdown shown in a small pill right under the run timer. Since v13.3 the giant hovering sign cards are gone (the **Boots Stand** and the three camp vehicles show just their names on top), pressing **E** at a vehicle opens a shop menu with its price and description, the lobby has a **Mountains** side menu (tab or **M** key), and the top-right help button reads **How to play**. Since v13.4 there is also a **How to play** kiosk right beside the lobby board: walk up and press **E** (or just press **E** in the open lobby when no prompt is in reach) to open the how-to-play card.
+Since v7 you can hop into the **drivable Excavator** parked in its bay beside camp and push its bucket into the mountain; since v8 a **Giant Drill truck** is parked right next to it - drive it at the rock while **holding left click** and a huge chunk of stone breaks in the direction you're driving; since v9 rare blue **Crystals** hide inside the mountain, fly to your wallet when found, and buy permanent upgrades on the **Crystal Skill Tree** in the lobby; and since v11 there are **four progressively bigger, taller, tougher and richer mountains** - each with its own look, new ores and a hidden **Relic**, with new tools and gear earned from their Mountain Hearts. Since v12 the workshop also sells a **Rock Blaster** (a slow, heavy 5x5 blast launcher that one-shots anything) and a drivable **Mole Tank** that ploughs its own trench through the mountain; and since v13 **random events** fire every 1-2 minutes during a run (Gold Rush, Ore Frenzy, Swift Swing, Deep Charge, Crystal Shower), each with a countdown shown in a small pill right under the run timer. Since v13.3 the giant hovering sign cards are gone (the **Boots Stand** and the three camp vehicles show just their names on top), pressing **E** at a vehicle opens a shop menu with its price and description, the lobby has a **Mountains** side menu (tab or **M** key), and the top-right help button reads **How to play**. Since v13.4 there is also a **How to play** kiosk right beside the lobby board: walk up and press **E** (or just press **E** in the open lobby when no prompt is in reach) to open the how-to-play card. Since v14 the mountain is **smooth Roblox Terrain** instead of stacked cubes, and every pickaxe **mines an area**: a small patch for the Wooden Pickaxe that grows with every better tier - and shrinks the higher up the mountain you dig, so even a Diamond Pickaxe is back down to a tight plus at the summit.
 
-Zero external assets. Every block, tree, cloud, building, lobby crate, pickaxe, particle and pixel of HUD is built from Luau code at run time.
+Zero external assets. Every ore nugget, tree, cloud, building, lobby crate, pickaxe, particle and pixel of HUD is built from Luau code at run time - and the smooth mountain itself is painted voxel-by-voxel into Roblox Terrain when the world loads.
 
-![status](https://img.shields.io/badge/status-playable%20v13.3-ffbe50)
+![status](https://img.shields.io/badge/status-playable%20v14-ffbe50)
 ![engine](https://img.shields.io/badge/engine-Roblox-6ee1ff)
 ![players](https://img.shields.io/badge/players-1%2B%20co--op-78eb96)
 
@@ -145,16 +145,18 @@ Open it with the **PICKAXES** HUD button or the Workshop prompt at `(-17, 1, 194
 - You choose whichever tier you want to upgrade. Costs are paid in **Cash**, only in the lobby.
 - **Every run starts on the Wooden tier**, so your permanent Wooden grade helps immediately every run. Your permanent Stone grade applies whenever you buy the temporary Stone tier at the mountain Forge during a run, and so on through Diamond.
 - There is no unlocking or equipping in the Workshop - each tier simply carries its own permanent grade into every run where you reach it.
-- Grades affect **Damage** and **swing cooldown**:
+- Grades affect **Damage** and **swing cooldown** (they never change how big an area the pickaxe digs - that comes from the tier itself):
 
-| Pickaxe tier | Regular (base) | Reinforced: cost -> damage / swing | Military Grade: cost -> damage / swing |
-|---|---|---|---:|
-| Wooden | 1 dmg / 0.42s | **$60** -> 2 dmg / 0.38s | **$180** -> 3 dmg / 0.33s |
-| Stone | 2 dmg / 0.40s | **$150** -> 3 dmg / 0.36s | **$400** -> 5 dmg / 0.31s |
-| Iron | 4 dmg / 0.36s | **$450** -> 6 dmg / 0.32s | **$1,100** -> 10 dmg / 0.28s |
-| Gold | 6 dmg / 0.33s | **$1,100** -> 9 dmg / 0.30s | **$2,500** -> 15 dmg / 0.26s |
-| Crystal | 9 dmg / 0.30s | **$2,400** -> 14 dmg / 0.27s | **$5,500** -> 23 dmg / 0.23s |
-| Diamond | 14 dmg / 0.27s | **$5,000** -> 21 dmg / 0.24s | **$11,000** -> 35 dmg / 0.21s |
+| Pickaxe tier | Regular (base) | Reinforced: cost -> damage / swing | Military Grade: cost -> damage / swing | Area per swing (v14) |
+|---|---|---|---:|---|
+| Wooden | 1 dmg / 0.42s | **$60** -> 2 dmg / 0.38s | **$180** -> 3 dmg / 0.33s | 5-block plus at the base, 5 at the summit |
+| Stone | 2 dmg / 0.40s | **$150** -> 3 dmg / 0.36s | **$400** -> 5 dmg / 0.31s | 9-block disc at the base, 5 at the summit |
+| Iron | 4 dmg / 0.36s | **$450** -> 6 dmg / 0.32s | **$1,100** -> 10 dmg / 0.28s | 13-block disc at the base, 5 at the summit |
+| Gold | 6 dmg / 0.33s | **$1,100** -> 9 dmg / 0.30s | **$2,500** -> 15 dmg / 0.26s | 21-block disc at the base, 5 at the summit |
+| Crystal | 9 dmg / 0.30s | **$2,400** -> 14 dmg / 0.27s | **$5,500** -> 23 dmg / 0.23s | 29-block disc at the base, 5 at the summit |
+| Diamond | 14 dmg / 0.27s | **$5,000** -> 21 dmg / 0.24s | **$11,000** -> 35 dmg / 0.21s | 37-block disc at the base, 5 at the summit |
+
+- **Area mining (v14):** one swing breaks (or damages) every block of a patch on the layer you are aiming at - a disc centred on the target block, nearest first. Better tiers dig wider; every tier shrinks smoothly as you climb and is down to a 5-block plus on the summit layer (see the v14 section below for the exact height curve).
 
 - Full grade table: **$9,160 Cash** for all six Reinforced grades + **$20,680 Cash** for all six Military Grade upgrades = **$29,840 Cash** total.
 - **Names:** Regular keeps the plain name (`Wooden Pickaxe`); first upgrade is `<Tier> Reinforced Pickaxe` (`Stone Reinforced Pickaxe`, `Wooden Reinforced Pickaxe`); final is `Military Grade <Tier> Pickaxe` (`Military Grade Stone Pickaxe`, etc.).
@@ -313,7 +315,9 @@ Open it with the **SKILLS** button (top-right) or the **Crystal Shrine** at `(-6
 
 ## Blocks, ores and height/depth hardness
 
-Ore odds get richer the higher you go and the deeper inside the mountain a block sits, and ores have a small chance to spread into neighbouring stone to form little veins. Every mountain is **about 13,000 blocks** and has exactly one Mountain Heart.
+Ore odds get richer the higher you go and the deeper inside the mountain a block sits, and ores have a small chance to spread into neighbouring stone to form little veins. Mountains are **about 14,000 to 26,000 blocks** big (Verdant Peak is the smallest, Emberforge the biggest) and each has exactly one Mountain Heart.
+
+> Since v14 a "block" is one **4 x 4 x 4-stud terrain voxel** and 4 studs wide instead of 5, so the mountains are the same number of blocks tall and wide, just drawn at a slightly finer scale: 32 blocks = 128 studs on Verdant Peak. Blocks still line up 1:1 with the smooth terrain cells and with everything that targets them.
 
 ### Hardness climbs the higher or deeper you go
 
@@ -368,14 +372,15 @@ With permanent grades (examples): Wooden Reinforced does 2 damage (2 hits on 4-H
 
 **Ore visuals:** base blocks use varied stone/dirt colours and materials. Each ore block gets 2 extra ore pieces (5 on the Heart) placed first on faces exposed to the outside of the mountain, so veins are visible from the trail before you dig and revealed as you dig in.
 
-### How big is the mountain now?
+### How big is the mountain now? (v14)
 
-- **37 x 37 column footprint** clipped to a circle (radius 18 blocks = 185 studs wide).
-- **32 blocks tall** = **160 studs** from the valley floor to the summit plateau.
-- About **13,000 breakable blocks** plus about **8,500 ore nuggets/shards**: roughly **21,700 terrain parts**.
-- Centre is at `(0, -40)`, so its front face stays at `z = 52.5`, just past the camp trail.
+- **37 x 37 column footprint** clipped to a circle (radius 18 blocks x 4 studs = 148 studs wide).
+- **32 blocks tall** = **128 studs** from the valley floor to the summit plateau.
+- About **14,000 breakable blocks** on Verdant Peak (Crimson Mesa about 18,000, Frostspire about 22,000, Emberforge about 26,000) plus the usual ore nuggets and shards.
+- The visible mountain is **smooth Roblox Terrain**, written as one 4-stud voxel grid whenever the mountain is generated (Verdant Peak 37 x 32 x 37 = 43,808 cells; Emberforge 45 x 41 x 45 = 83,025 cells). Each logical block is still a Part, but invisible and non-colliding: it is the raycast hitbox that carries the ore name, HP, nuggets and glow.
+- Centre is at `(2, -22)` on Verdant Peak (Crimson `(2, -30)`, Frostspire `(2, -34)`, Emberforge `(2, -38)`), so the front face stays at `z = 52`, just past the camp trail (it was `52.5` before).
 
-In an offline test seed the generator produced 13,141 blocks: 1,847 coal, 1,444 iron, 665 gold, 205 amethyst, 111 diamond, 583 dirt, 8,285 stone, 1 Heart and 8,549 nuggets. Seeds vary per run.
+An offline simulation of the v14 heightfield gives roughly 13,700 blocks for Verdant Peak (at average ridge noise), 18,400 for Crimson Mesa, 22,000 for Frostspire and 25,900 for Emberforge. Seeds vary per run.
 
 ---
 
@@ -414,9 +419,9 @@ When the timer hits zero, or the mountain is 100% cleared:
                          far snowy mountain range (backdrop)
         -----------------------------------------------------------------
         |  ARENA (z -160 .. 118)                                        |
-        |      voxel mountain: centre (0, -40), 185 wide, 160 tall      |
-        |      peak & summit dais: (0, 160..163, -40)                   |
-        |      Mountain Heart: (0, 87.5, -40)                           |
+        |      smooth mountain: centre (2, -22), 148 wide, 128 tall     |
+        |      peak & summit dais: (2, 128..131, -22)                   |
+        |      Mountain Heart: (2, 70, -22)                             |
         |      trail slabs: z 56 .. 84                                  |
         |      ARENA CAMP (z 71 .. 101):                                |
         |        Pickaxe Forge (-14, 0, 80)  (temporary tiers, Coins)   |
@@ -724,6 +729,44 @@ The help button now also works with the **E** key, both at a physical kiosk and 
 
 ---
 
+## Smooth mountain & area mining (v14)
+
+Two big changes: the mountain is no longer blocky, and every pickaxe digs an area.
+
+### 1. Smooth terrain instead of stacked cubes
+
+- The mountain's shape and colours are painted into **Roblox Terrain** as a grid of 4-stud voxels. The height is a **smooth heightfield**: each column's top voxel is only partly filled (occupancy `0.02` to `1`), so the surface flows down the mountain instead of stepping. The summit stays a flat 5 x 5-block table for the flag and dais.
+- Every logical block is still there, but as an **invisible, non-colliding hitbox Part** (`Transparency = 1`, `CanCollide = false`, `CanQuery = true`, `Anchored = true`). Players walk on the smooth terrain; the camera raycast hits the invisible box first because it fills the whole voxel cell, so targeting, the target marker, mining, rewards and the rigs keep working on the same block grid.
+- **Target marker:** `Highlight` needs a visible mesh to wrap, so the old glowing highlight was replaced by a local translucent box Part plus a `SelectionBox` outline that sits on the targeted block cell (cyan/ore-coloured, pulsing, `CanQuery = false` so it never blocks the camera ray).
+- **Colours:** the mountain uses **custom terrain material slots** (slots 23-63). Each mountain gets a palette built from the values already in `Shared.Mountains`: four rock bands x shallow/deep shades, a dirt layer (shallow, deep, and the mountain's own grass / sandstone / snow / basalt top), the summit cap, lava veins on Emberforge, and one tinted slot per ore so ore pockets read as bright patches inside the rock. Ores whose block material is not a terrain material (Glass Heart, etc.) use the mountain's rock as their base.
+- **Breaking carves:** when a block breaks, its 4 x 4 x 4 voxel is removed from the terrain (`Terrain:FillBlock` with Air). Holes, shafts and tunnels dug by pickaxes, power tools and the drivable rigs open up in the smooth rock exactly where the block used to be.
+- **Nuggets:** ore nuggets stay as real parts; on the top block they are tucked against the actual smooth surface height instead of floating at the top of the invisible box.
+- **Safety net:** if terrain slots or the voxel write ever fail, the blocks switch back to the old visible, colliding cubes and the game still plays. `SkipMountain = true` still builds its 4 test blocks on cleared terrain.
+- **Scale:** a block is now **4 studs** (was 5) so one block = exactly one terrain voxel. Footprints, peak heights and Heart layers are unchanged in block counts; the world centres moved so the front face still meets the camp trail at `z = 52`.
+
+### 2. Pickaxes mine an area
+
+Each pickaxe swing now hits a **disc of blocks on the target's layer**, nearest block first (a plus shape is the smallest disc):
+
+`radius = 1 + (AreaRadius - 1) * (1 - elevation)`, where `elevation = layer / (PeakHeight - 1)` (0 at the bottom, 1 on the summit layer). Blocks per swing on Verdant Peak (32 layers):
+
+| Pickaxe | AreaRadius | Base | Quarter up | Half up | Three-quarters up | Summit |
+|---|---:|---:|---:|---:|---:|---:|
+| Wooden | 1.0 | 5 (plus) | 5 | 5 | 5 | 5 |
+| Stone | 1.5 | 9 | 5 | 5 | 5 | 5 |
+| Iron | 2.0 | 13 | 9 | 9 | 5 | 5 |
+| Gold | 2.5 | 21 | 13 | 9 | 5 | 5 |
+| Crystal | 3.0 | 29 | 21 | 9 | 9 | 5 |
+| Diamond | 3.5 | 37 | 25 | 13 | 9 | 5 |
+
+- **Higher = smaller, even for the best pickaxe.** At the summit layer every tier is back to a 5-block plus. Later mountains are taller, so the same tier stays bigger for more layers before it shrinks.
+- **Grades (Reinforced / Military) do not change the area** - only damage and swing speed. The Pickaxe Workshop rows show the area at base and at the summit ("Area 37 blocks at base, 5 at summit").
+- Every block in the patch takes the full swing damage, drops its ore into your backpack as usual and counts for Pass XP and contracts. A block that would break is skipped if your backpack has just filled up, and the swing stops if the mountain is cleared.
+- **Power tools are unchanged:** Excavator keeps its fixed 3x3 square, Quake Hammer and Rock Blaster their fixed 5x5 blasts, Drill and Frost Laser stay single-target. The drivable rigs also keep their own fixed bite shapes.
+- The **How to play** card's MINE row now mentions area mining.
+
+---
+
 ## Visual pass (v5)
 
 No gameplay numbers changed in v5 - this pass was lighting, atmosphere, models, effects and HUD polish:
@@ -739,6 +782,7 @@ No gameplay numbers changed in v5 - this pass was lighting, atmosphere, models, 
 
 Roblox Studio was not opened while building these updates, so verification used local tools plus offline tests running the real game code:
 
+- **v14 smooth terrain + area mining (offline checks):** `luau-compile --null` exit 0 on all three scripts; `stylua --check` clean (LF copies); `python build/build_rbxlx.py` rebuilt `MineAMountain.rbxlx` (536.6 KB) and verified the embedded scripts byte-for-byte. Terrain API signatures (`SetMaterialSlot(slot, baseMaterial, "", color)`, `WriteVoxelChannels(region, 4, { SolidMaterialIndex = ..., SolidOccupancy = ... })`, `FillBlock(cframe, size, Enum.Material.Air)`, `Clear`) and the writable slot range 2-63 were checked against the Roblox API dump and the official Terrain docs. A Python simulation of the heightfield confirmed every mountain's terrain region is aligned to the 4-stud grid on all axes (Verdant x -72..76, y 0..128, z -96..52; Emberforge x -88..92, y 0..164, z -128..52), the block counts (~13.7k / 18.4k / 22.0k / 25.9k), that every top-block occupancy is inside 0.0001..1 (clamped 0.02..1), the flat summit plateau (5x5 minus corners), the disc block counts 5 / 9 / 13 / 21 / 29 / 37 at the base and the per-layer shrink tables (Diamond 37, 37, 37, 37, 37, 29, 29, 25, 25, 21 ... 13, 9, 9 ... 5; Wooden 5 everywhere), and that every palette uses at most 23 of the 41 available custom slots. **Not yet verified in Roblox Studio:** the actual in-engine look of the smooth terrain, material slot tinting, raycast targeting through invisible parts, terrain carving, and the F5 build time.
 - **v7/v8 drivable rig logic tests (51 checks, all passing):** the real `rigBlocked`, `rigBite`, `updateRig`, `updateExcavator` and `updateDrillRig` functions are extracted verbatim from `Main.server.luau` and run against minimal `Vector3` / `CFrame` stand-ins and a stub block grid. Excavator coverage: 17 studs/s forward, 11 reverse, 70 degrees/s left/right tank turns, deadzone, arena clamping at x = 94 and z = 110, chewing a 4-column wall while digging exactly the 3-wide x 2-tall lane (24 blocks), side columns and layer-2 roof untouched, the 60-HP Heart surviving one bite (Hit FX) then breaking, a full backpack stopping the rig with a warning, stopping at the Boots Stand, throttle ignored during the countdown, the `DrivingExcavator` attribute / prompt Drive-Exit flips, kick-out outside Running and re-seating. Giant Drill coverage: 16 studs/s forward / 10 reverse / 80 degrees/s turns, **driving into the rock with NO trigger breaks nothing (half manual)**, holding the trigger bores a 3-wide x 3-tall lane (36 blocks) through the wall with side columns and layer-3 roof untouched, a bite is capped at exactly 18 blocks, 90 damage pops the 60-HP Heart in one bite, a stale trigger older than 1.5s no longer bores while a fresh hold resumes, the `DrivingDrill` attribute / prompt flips, kick-out outside Running, and a full backpack stops the held drill with a warning.
 - **v9 crystal skill logic (9 extra checks, 60 total, all passing):** the same extracted harness now also loads the real `Shared.Skills` table and `skillLevel` helper. It verifies the roman numerals I-V, 10 skills with five distinct costs each (and skills do not all share one price), per-level cost lookups and unknown-key rejection, **Rig Mechanic V driving the Excavator 30% faster (17 -> 22.1 studs/s) and the Drill 30% faster (16 -> 20.8 studs/s)**, **Titan Drill I auto-boring a 4-column wall with NO trigger held**, Titan Drill II raising damage from 90 to 100.8 so a 95-HP block breaks in one bite (it survives at 90), and the crystal block definition.
 - **v11 mountain data smoke test (415 checks, all passing):** an offline script loads the real `Shared.luau` with tiny Color3/Enum/Vector3 stand-ins and checks all four mountain definitions, strictly rising footprint / height / toughness / payout / rewards, unique Relics matching their blocks, every ore rule pointing at a real block, the unlock chain (summit + Heart on the previous mountain), `blockHardness` staying identical to the old formula at x1 and scaling on later mountains, tool/equipment links and costs, the 10-skill tree costs (total 809), and that the Quake Hammer, Frost Laser and Ember Core point at the right mountains and Relics.
@@ -778,11 +822,12 @@ Roblox Studio was not opened while building these updates, so verification used 
 
 ## Status & next steps
 
-**Status:** playable v13.4 (2026-12-28). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools, height/depth hardness, 4-hit Wooden Stone, smelting smoke, full visual/HUD/FX pass, the retention layer (24-tier Miner Pass, 7-day daily streak, three daily contracts, tier-up banners and confetti), the drivable tracked Excavator, the half-manual Giant Drill truck, the crystal currency with the 10-skill Crystal Skill Tree (I-V roman levels, different costs, cancel/upgrade confirm bar), the v10 vibrant pass (black text outlines, black-outlined wallet icons, brighter palette and world grade), the v11 Mountains & Progression Expansion (Verdant Peak, Crimson Mesa, Frostspire, Emberforge with their own environments, ore tables, new Copper/Silver/Obsidian ores, Relics, Quake Hammer, Frost Laser, Ember Core, Mountain Stones and earned-tool Workshop cards), and the v12 tools & vehicles (the Rock Blaster 5x5 blast launcher and the drivable Mole Tank trench plough), the v13 random run events (Gold Rush, Ore Frenzy, Swift Swing, Deep Charge, Crystal Shower with the small countdown pill under the run timer), and the v13.3 signs/menus/shop pass (hover cards removed, title-only Boots Stand and vehicle labels, vehicle Buy/Drive menus with saved ownership, lobby-only Mountains side menu with M key, How to play button, skillsOverlay crash fix) and the v13.4 How to play kiosk + E shortcut are complete; not yet published to Roblox or visually playtested in Studio.
+**Status:** playable v14 (2027-01-02). Round-based lobby/case/timer/results loop, lobby Cash vs mountain Coins economy, permanent tier grades in the lobby Pickaxe Workshop, temporary tier upgrades at the mountain Forge, endgame Excavator + Drill Power Tools, height/depth hardness, 4-hit Wooden Stone, smelting smoke, full visual/HUD/FX pass, the retention layer (24-tier Miner Pass, 7-day daily streak, three daily contracts, tier-up banners and confetti), the drivable tracked Excavator, the half-manual Giant Drill truck, the crystal currency with the 10-skill Crystal Skill Tree (I-V roman levels, different costs, cancel/upgrade confirm bar), the v10 vibrant pass (black text outlines, black-outlined wallet icons, brighter palette and world grade), the v11 Mountains & Progression Expansion (Verdant Peak, Crimson Mesa, Frostspire, Emberforge with their own environments, ore tables, new Copper/Silver/Obsidian ores, Relics, Quake Hammer, Frost Laser, Ember Core, Mountain Stones and earned-tool Workshop cards), and the v12 tools & vehicles (the Rock Blaster 5x5 blast launcher and the drivable Mole Tank trench plough), the v13 random run events (Gold Rush, Ore Frenzy, Swift Swing, Deep Charge, Crystal Shower with the small countdown pill under the run timer), and the v13.3 signs/menus/shop pass (hover cards removed, title-only Boots Stand and vehicle labels, vehicle Buy/Drive menus with saved ownership, lobby-only Mountains side menu with M key, How to play button, skillsOverlay crash fix) the v13.4 How to play kiosk + E shortcut, and the v14 smooth terrain + area mining update (smooth Roblox Terrain mountain painted from a continuous heightfield in 4-stud voxels with custom tinted material slots, invisible queryable hitbox blocks, terrain carving on break, box target marker, and pickaxe disc area mining that grows per tier and shrinks with elevation down to a 5-block plus at the summit) are complete; not yet published to Roblox or visually playtested in Studio.
 
 **Suggested next steps:**
-1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5 and start a run: watch the small pill under the timer count down to the first event (about 1-2 minutes in), then confirm the event banner, the pill flipping to the event's colour and the effect working (for example Gold Rush bonus Gold Ore floats, or Deep Charge breaking blocks in half the hits).
-2. Check the pill on desktop and a narrow phone viewport (it should sit right under the timer and never overlap the top panels), and that it hides in the lobby and at Results.
-3. Do the v12 pass: drive the Mole Tank trench, buy the Rock Blaster and blast a 5x5 area, then the v11 mountain pass (Crimson Mesa / Frostspire / Emberforge relics and rewards).
-4. Tune the events in `Shared.luau` (`Shared.RandomEvents` durations/odds and the 60-120s interval) once you have seen a few in a real run.
-5. Publish the place to Roblox and record the live URL here.
+1. Open `MineAMountain.rbxlx` in Roblox Studio, press F5 and start a run: confirm the mountain shows as smooth terrain (not cubes), the Output prints `Mountain built: N blocks, smooth terrain=true`, aiming at a block shows the box outline marker, and digging with the Wooden Pickaxe breaks a 5-block plus at the base.
+2. Forge up to the Diamond tier and check the dug patch grows at the base and shrinks as you climb (5-block plus again at the summit).
+3. If anything looks off in Studio, send the red Output line - the terrain build falls back to solid blocks automatically if slots or the voxel write fail.
+4. Do the v12/v11 pass: drive the Mole Tank trench, buy the Rock Blaster and blast a 5x5 area, then Crimson Mesa / Frostspire / Emberforge relics and rewards.
+5. Tune area sizes via `AreaRadius` on each pickaxe in `Shared.luau`, or events via `Shared.RandomEvents`.
+6. Publish the place to Roblox and record the live URL here.

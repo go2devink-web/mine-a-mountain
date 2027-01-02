@@ -9,8 +9,12 @@
 		-> Results (cash earned + % of mountain destroyed)
 		-> back to Lobby with a fresh mountain
 
-	Every block is a real, anchored Part. The mountain is about 13,000 blocks
-	and is regenerated between runs with fresh ore veins and a new Heart.
+	v14: the mountain is smooth Roblox Terrain (4-stud voxels) painted from a
+	continuous heightfield. Every logical block is still an anchored, invisible,
+	non-colliding Part (Mineable/Ore/Hp attributes + ore nuggets + glow lights)
+	so targeting, mining, rewards and the rigs work on the same block grid. The
+	mountain is about 14,000 blocks and is regenerated between runs with fresh
+	ore veins and a new Heart.
 ]]
 
 local Players = game:GetService("Players")
@@ -2572,7 +2576,7 @@ end
 
 -- Adds glowing / metallic ore pieces to the faces of a block. Children are
 -- anchored to the block, so they vanish with it when the block breaks.
-local function addNuggets(block, def, rng, exposedFaces)
+local function addNuggets(block, def, rng, exposedFaces, topBlock, surfaceY)
 	local count = def.Nuggets or 0
 	if count <= 0 then
 		return
@@ -2624,7 +2628,22 @@ local function addNuggets(block, def, rng, exposedFaces)
 
 		local aOffset = rng:NextNumber(-1.5, 1.5)
 		local bOffset = rng:NextNumber(-1.5, 1.5)
-		local facePoint = face.Normal * half + face.A * aOffset + face.B * bOffset
+		-- v14: on the top block the real rock surface is the smooth terrain
+		-- height (somewhere inside the invisible block), so top-block nuggets
+		-- are tucked against that surface instead of the top of the block box.
+		local originPos = block.Position
+		local facePoint
+		if topBlock and surfaceY then
+			if face.Normal.Y > 0.5 then
+				originPos = Vector3.new(originPos.X, surfaceY - 0.05, originPos.Z)
+				facePoint = face.A * (aOffset * 0.75) + face.B * (bOffset * 0.75)
+			else
+				originPos = Vector3.new(originPos.X, math.min(originPos.Y, surfaceY - 0.8), originPos.Z)
+				facePoint = face.Normal * (half - 0.4) + face.A * (aOffset * 0.55) + face.B * (bOffset * 0.3)
+			end
+		else
+			facePoint = face.Normal * half + face.A * aOffset + face.B * bOffset
+		end
 
 		if def.Shard then
 			-- A pointed crystal shard sticking out of the face.
@@ -2632,12 +2651,8 @@ local function addNuggets(block, def, rng, exposedFaces)
 			local length = rng:NextNumber(1.05, 1.65)
 			nugget.Size = Vector3.new(width, length, width)
 			local axisZ = face.A:Cross(face.Normal)
-			local baseCF = CFrame.fromMatrix(
-				block.Position + facePoint + face.Normal * (length * 0.18),
-				face.A,
-				face.Normal,
-				axisZ
-			)
+			local baseCF =
+				CFrame.fromMatrix(originPos + facePoint + face.Normal * (length * 0.18), face.A, face.Normal, axisZ)
 			local tilt =
 				CFrame.Angles(rng:NextNumber(-0.55, 0.55), rng:NextNumber(0, math.pi * 2), rng:NextNumber(-0.55, 0.55))
 			nugget.CFrame = baseCF * tilt
@@ -2645,7 +2660,7 @@ local function addNuggets(block, def, rng, exposedFaces)
 			-- A chunky angled metal nugget.
 			local size = rng:NextNumber(0.72, 1.05)
 			nugget.Size = Vector3.new(size, size * rng:NextNumber(0.7, 0.95), size * rng:NextNumber(0.75, 1.0))
-			local point = block.Position + facePoint + face.Normal * (size * 0.18)
+			local point = originPos + facePoint + face.Normal * (size * 0.18)
 			nugget.CFrame = CFrame.new(point)
 				* CFrame.Angles(rng:NextNumber(-0.7, 0.7), rng:NextNumber(0, math.pi * 2), rng:NextNumber(-0.7, 0.7))
 		else
@@ -2653,7 +2668,7 @@ local function addNuggets(block, def, rng, exposedFaces)
 			local size = rng:NextNumber(0.78, 1.18)
 			nugget.Shape = Enum.PartType.Ball
 			nugget.Size = Vector3.new(size, size, size)
-			nugget.CFrame = CFrame.new(block.Position + facePoint + face.Normal * (size * 0.16))
+			nugget.CFrame = CFrame.new(originPos + facePoint + face.Normal * (size * 0.16))
 		end
 
 		nugget.Parent = block
@@ -2690,6 +2705,169 @@ local function rollOre(rng, depth, elevation, depthNorm, radial)
 	return "Stone"
 end
 
+-- ===========================================================================
+-- v14 smooth terrain helpers (script globals: the file is at Luau's 200-local limit)
+--
+-- The mountain's shape and colour are painted into Roblox Terrain using 4-stud
+-- voxels, while every logical block stays as an invisible, non-colliding Part
+-- carrying Mineable/Ore/Hp, its ore nuggets and glow lights. Players walk on
+-- the smooth terrain; raycasts hit the invisible part box first, so targeting,
+-- mining, rewards and the rigs all keep using the same block grid.
+-- ===========================================================================
+
+TERRAIN_SLOT_FIRST = 23 -- slots 23-63 are free custom material slots
+TERRAIN_SLOT_LIMIT = 41 -- 63 - 23 + 1
+TERRAIN_CARVE_WARNED = false
+
+-- Every Enum.Material that is valid as a terrain base material (Air/Water excluded).
+TERRAIN_BASE_MATERIALS = {
+	[Enum.Material.Asphalt] = true,
+	[Enum.Material.Basalt] = true,
+	[Enum.Material.Brick] = true,
+	[Enum.Material.Cobblestone] = true,
+	[Enum.Material.Concrete] = true,
+	[Enum.Material.CrackedLava] = true,
+	[Enum.Material.Glacier] = true,
+	[Enum.Material.Grass] = true,
+	[Enum.Material.Ground] = true,
+	[Enum.Material.Ice] = true,
+	[Enum.Material.LeafyGrass] = true,
+	[Enum.Material.Limestone] = true,
+	[Enum.Material.Mud] = true,
+	[Enum.Material.Pavement] = true,
+	[Enum.Material.Rock] = true,
+	[Enum.Material.Salt] = true,
+	[Enum.Material.Sand] = true,
+	[Enum.Material.Sandstone] = true,
+	[Enum.Material.Slate] = true,
+	[Enum.Material.Snow] = true,
+	[Enum.Material.WoodPlanks] = true,
+}
+
+function terrainSafeMaterial(material, fallback)
+	if material and TERRAIN_BASE_MATERIALS[material] then
+		return material
+	end
+	return fallback
+end
+
+function terrainShade(color, factor)
+	return Color3.new(
+		math.clamp(color.R * factor, 0, 1),
+		math.clamp(color.G * factor, 0, 1),
+		math.clamp(color.B * factor, 0, 1)
+	)
+end
+
+-- Builds one mountain's colour palette. Each entry becomes one custom terrain
+-- material slot: a valid base material plus a tint colour.
+function buildMountainPalette(mdef)
+	local slots = {}
+	local colors = {}
+	local materials = {}
+	local used = 0
+
+	local function addSlot(material, color)
+		if used >= TERRAIN_SLOT_LIMIT then
+			return TERRAIN_SLOT_FIRST
+		end
+		used += 1
+		local index = TERRAIN_SLOT_FIRST + used - 1
+		slots[used] = { index = index, material = material, color = color }
+		colors[index] = color
+		materials[index] = material
+		return index
+	end
+
+	local rockMat = terrainSafeMaterial(mdef.RockMaterial, Enum.Material.Rock)
+	local palette = {
+		slots = slots,
+		colors = colors,
+		materials = materials,
+		stone = { shallow = {}, deep = {} },
+		ores = {},
+	}
+
+	-- Stone: four strata bands at two depth shades, like the old block shading.
+	local bandFactors = { 0.952, 0.985, 1.02, 1.056 }
+	for band = 1, 4 do
+		palette.stone.shallow[band] = addSlot(rockMat, terrainShade(mdef.StoneColor, bandFactors[band] + 0.02))
+		palette.stone.deep[band] = addSlot(rockMat, terrainShade(mdef.StoneColor, bandFactors[band] * 0.8))
+	end
+
+	-- Summit cap (snow, sun-baked sandstone, lava crust). Skipped when the
+	-- mountain's cap never shows (Emberforge CapElevation 2.0).
+	if (mdef.CapElevation or 2) <= 1 then
+		palette.cap = addSlot(
+			terrainSafeMaterial(mdef.CapMaterial, Enum.Material.Snow),
+			mdef.CapColor or Color3.fromRGB(236, 242, 250)
+		)
+	end
+
+	local dirtColor = mdef.DirtColor or Color3.fromRGB(112, 82, 54)
+	local dirtMat = terrainSafeMaterial(mdef.DirtMaterial, Enum.Material.Ground)
+	palette.dirtShallow = addSlot(dirtMat, dirtColor)
+	palette.dirtDeep = addSlot(dirtMat, terrainShade(dirtColor, 0.78))
+	palette.dirtTop = addSlot(
+		terrainSafeMaterial(mdef.DirtTopMaterial, Enum.Material.Grass),
+		mdef.DirtTopColor or Color3.fromRGB(88, 140, 70)
+	)
+
+	if mdef.LavaVeins then
+		palette.lava = addSlot(Enum.Material.CrackedLava, Color3.fromRGB(255, 108, 48))
+	end
+
+	-- One slot per ore that can appear on this mountain (the Heart always can).
+	local oreKeys = { "Heart" }
+	local function addOreKey(key)
+		if key and key ~= "Heart" and not palette.ores[key] and table.find(oreKeys, key) == nil then
+			table.insert(oreKeys, key)
+		end
+	end
+	for _, rule in ipairs(mdef.Ores or {}) do
+		addOreKey(rule.Key)
+	end
+	if mdef.Relic then
+		addOreKey(mdef.Relic.Key)
+	end
+	for _, key in ipairs(oreKeys) do
+		local def = Shared.Blocks[key]
+		if def then
+			local baseMat = def.Material
+			if baseMat == Enum.Material.Slate or not TERRAIN_BASE_MATERIALS[baseMat] then
+				baseMat = rockMat
+			end
+			local tint = def.Color
+			if def.Glow or def.Relic then
+				tint = def.Color:Lerp(def.Accent, 0.42)
+			else
+				tint = def.Color:Lerp(def.Accent, 0.16)
+			end
+			palette.ores[key] = addSlot(baseMat, tint)
+		end
+	end
+
+	return palette
+end
+
+function applyMountainSlots(terrain, palette)
+	for _, slot in ipairs(palette.slots) do
+		terrain:SetMaterialSlot(slot.index, slot.material, "", slot.color)
+	end
+end
+
+-- Removes one block's voxel from the smooth terrain when that block breaks.
+function carveMountainVoxel(ix, k, iz)
+	local center = Vector3.new(CX + ix * B, k * B + B * 0.5, CZ + iz * B)
+	local ok, err = pcall(function()
+		Workspace.Terrain:FillBlock(CFrame.new(center), Vector3.new(B, B, B), Enum.Material.Air)
+	end)
+	if not ok and not TERRAIN_CARVE_WARNED then
+		TERRAIN_CARVE_WARNED = true
+		warn("[Mine a Mountain] Terrain carve failed: " .. tostring(err))
+	end
+end
+
 local function generateMountain(seed)
 	local existing = worldFolder:FindFirstChild("Mountain")
 	if existing then
@@ -2708,6 +2886,9 @@ local function generateMountain(seed)
 	-- camp, rigs, HUD) runs unchanged, so this isolates whether the mountain
 	-- itself is the slow part. Flip the flag back to false to restore it.
 	if Config.SkipMountain then
+		pcall(function()
+			Workspace.Terrain:Clear()
+		end)
 		blocksTotal = 4
 		blocksRemaining = 4
 		for ix = -1, 0 do
@@ -2750,11 +2931,16 @@ local function generateMountain(seed)
 	local relicIz = math.floor(R * 0.35)
 	local relicK = math.floor(Peak * 0.22 + 0.5)
 
-	-- Pass 1: work out how tall every column is.
-	local heights = {} -- [ix + R] = { [iz + R] = height or false }
+	-- Pass 1: work out how tall every column is. v14: the height is a smooth
+	-- heightfield (measured in blocks, so it has a fractional part). The top
+	-- logical block gets that fractional part as its terrain occupancy, which
+	-- is what makes the surface flow down the mountain instead of stepping.
+	local heights = {} -- [ix + R] = { [iz + R] = block count or false }
+	local smoothTops = {} -- [ix + R][iz + R] = exact continuous height in blocks
 	local estTotal = 0
 	for ix = -R, R do
 		heights[ix + R] = {}
+		smoothTops[ix + R] = {}
 		for iz = -R, R do
 			local dx = ix / R
 			local dz = iz / R
@@ -2764,12 +2950,14 @@ local function generateMountain(seed)
 					+ 0.07 * math.sin(ix * 0.85 + ridgePhase) * math.cos(iz * 0.75 + 0.4)
 					+ 0.035 * math.sin((ix + iz) * 0.6 + 2.1)
 				local shape = math.max(0, 1 - d ^ 1.35)
-				local h = math.floor(Peak * shape * ridge + 0.5)
+				local hf = Peak * shape * ridge
 				if d < 0.12 then
-					h = Peak -- flat 3 x 3 plateau for the summit flag
+					hf = Peak -- flat plateau for the summit flag
 				end
-				h = math.clamp(h, 1, Peak)
+				hf = math.clamp(hf, 0.3, Peak)
+				local h = math.clamp(math.ceil(hf), 1, Peak)
 				heights[ix + R][iz + R] = h
+				smoothTops[ix + R][iz + R] = hf
 				estTotal += h
 			else
 				heights[ix + R][iz + R] = false
@@ -2777,7 +2965,49 @@ local function generateMountain(seed)
 		end
 	end
 
-	-- Pass 2: roll the blocks, spread veins, and build the Parts.
+	-- v14: paint the mountain into Roblox Terrain. Custom material slots
+	-- (23-63) give every rock band, dirt layer and ore its own tinted material.
+	-- If slots are unavailable we fall back to built-in materials; if terrain
+	-- itself fails, the blocks stay as ordinary solid cubes like before.
+	local terrain = Workspace.Terrain
+	local voxNX = 2 * R + 1
+	local voxNY = Peak
+	local palette = buildMountainPalette(mdef)
+	local terrainOk = pcall(function()
+		terrain:Clear()
+	end)
+	local useSlots = false
+	if terrainOk then
+		useSlots = pcall(applyMountainSlots, terrain, palette)
+		if not useSlots then
+			terrainOk = pcall(function()
+				terrain:Clear()
+			end)
+		end
+	end
+	local matArr, occArr
+	if terrainOk then
+		matArr = {}
+		occArr = {}
+		-- [x][y][z], 1-based: x = ix + R + 1, y = k + 1, z = iz + R + 1.
+		for x = 1, voxNX do
+			local matX, occX = {}, {}
+			for y = 1, voxNY do
+				local matY, occY = {}, {}
+				for z = 1, voxNX do
+					matY[z] = 0
+					occY[z] = 0
+				end
+				matX[y] = matY
+				occX[y] = occY
+			end
+			matArr[x] = matX
+			occArr[x] = occX
+		end
+	end
+
+	-- Pass 2: roll the blocks, spread veins, build the Parts and fill the
+	-- terrain voxel arrays.
 	local placed = {} -- [ix + R][iz + R][layer] = ore key
 	local total = 0
 	local lastPct = 0
@@ -2791,6 +3021,11 @@ local function generateMountain(seed)
 				local radial = math.max(0, 1 - d)
 				local columnOres = {}
 				placed[ix + R][iz + R] = columnOres
+				-- v14 terrain bookkeeping for this column.
+				local topHeight = smoothTops[ix + R][iz + R]
+				local topOcc = math.clamp(topHeight - (h - 1), 0.02, 1)
+				local arrX = ix + R + 1
+				local arrZ = iz + R + 1
 
 				for k = 0, h - 1 do
 					local ore
@@ -2894,17 +3129,50 @@ local function generateMountain(seed)
 						)
 					end
 
+					-- v14: which terrain palette slot paints this voxel.
+					local slotIndex
+					if ore == "Stone" then
+						if isTop and elevation >= mdef.CapElevation and palette.cap then
+							slotIndex = palette.cap
+						elseif depth == 0 and material == Enum.Material.CrackedLava and palette.lava then
+							slotIndex = palette.lava
+						else
+							local band = (k % 4) + 1
+							slotIndex = (depth >= 6) and palette.stone.deep[band] or palette.stone.shallow[band]
+						end
+					elseif ore == "Dirt" then
+						if isTop then
+							slotIndex = palette.dirtTop
+						else
+							slotIndex = (depth >= 3) and palette.dirtDeep or palette.dirtShallow
+						end
+					else
+						slotIndex = palette.ores[ore] or palette.stone.shallow[1]
+					end
+					if matArr then
+						matArr[arrX][k + 1][arrZ] = slotIndex
+						occArr[arrX][k + 1][arrZ] = (k == h - 1) and topOcc or 1
+					end
+
 					local position = Vector3.new(CX + ix * B, k * B + B * 0.5, CZ + iz * B)
 					local block = Instance.new("Part")
 					block.Name = "Block_" .. ore
 					block.Anchored = true
-					block.CanCollide = true
+					block.CanCollide = not terrainOk
+					block.CanQuery = true
 					block.CanTouch = false
 					block.CastShadow = false
 					block.TopSurface = Enum.SurfaceType.Smooth
 					block.BottomSurface = Enum.SurfaceType.Smooth
-					block.Material = material
-					block.Color = color
+					if terrainOk then
+						-- Invisible hitbox: the smooth terrain is the visible mountain.
+						block.Transparency = 1
+						block.Material = palette.materials[slotIndex]
+						block.Color = palette.colors[slotIndex]
+					else
+						block.Material = material
+						block.Color = color
+					end
 					block.Size = Vector3.new(B, B, B)
 					block.CFrame = CFrame.new(position)
 
@@ -2956,7 +3224,7 @@ local function generateMountain(seed)
 						table.insert(exposed, TOP_FACE)
 					end
 
-					addNuggets(block, def, rng, exposed)
+					addNuggets(block, def, rng, exposed, isTop, topHeight * B)
 
 					if def.Glow then
 						local light = Instance.new("PointLight")
@@ -2971,9 +3239,48 @@ local function generateMountain(seed)
 		end
 	end
 
+	-- v14: write the whole voxel grid to Roblox Terrain in one call.
+	if terrainOk then
+		local minCorner = Vector3.new(CX - 2 - R * B, 0, CZ - 2 - R * B)
+		local maxCorner = Vector3.new(CX - 2 + (R + 1) * B, Peak * B, CZ - 2 + (R + 1) * B)
+		local region = Region3.new(minCorner, maxCorner)
+		if not useSlots then
+			-- Fallback: no custom slots, so refer to voxels by built-in material.
+			for x = 1, voxNX do
+				for y = 1, voxNY do
+					local colMat = matArr[x][y]
+					for z = 1, voxNX do
+						local idx = colMat[z]
+						colMat[z] = if idx == 0 then Enum.Material.Air else palette.materials[idx]
+					end
+				end
+			end
+		end
+		local writeOk, writeErr = pcall(function()
+			if useSlots then
+				terrain:WriteVoxelChannels(region, 4, { SolidMaterialIndex = matArr, SolidOccupancy = occArr })
+			else
+				terrain:WriteVoxelChannels(region, 4, { SolidMaterial = matArr, SolidOccupancy = occArr })
+			end
+		end)
+		if not writeOk then
+			-- Last resort: keep the old solid cube look so the game still plays.
+			terrainOk = false
+			warn("[Mine a Mountain] Smooth terrain write failed - using block visuals: " .. tostring(writeErr))
+			pcall(function()
+				terrain:Clear()
+			end)
+			for block in pairs(blockInfo) do
+				block.Transparency = 0
+				block.CanCollide = true
+			end
+		end
+	end
+
 	blocksTotal = total
 	blocksRemaining = total
 	ReplicatedStorage:SetAttribute("BuildProgress", 100)
+	print(string.format("[Mine a Mountain] Mountain built: %d blocks, smooth terrain=%s", total, tostring(terrainOk)))
 	updateMountainAttributes()
 end
 
@@ -3056,6 +3363,8 @@ local function breakBlock(block, info, player, profile)
 	blockInfo[block] = nil
 	if info.Ix and info.Iz and info.K then
 		blockGrid[info.Ix .. ":" .. info.Iz .. ":" .. info.K] = nil
+		-- v14: carve the matching 4x4x4 voxel out of the smooth terrain.
+		carveMountainVoxel(info.Ix, info.K, info.Iz)
 	end
 	blocksRemaining = math.max(0, blocksRemaining - 1)
 
@@ -3266,30 +3575,27 @@ local function onMine(player, target, hitPos)
 	lastMine[player] = now
 	swingPickaxe(player, cooldown)
 
-	local radius = (toolDef and toolDef.AreaRadius) or 0
-	if radius > 0 then
-		-- Patch dig (Excavator 3x3, Quake Hammer 5x5): every block in the square
-		-- around the target on its layer, nearest first. A neighbour that would
-		-- break is skipped if the backpack has just filled up.
-		local offsets = {}
-		for dx = -radius, radius do
-			for dz = -radius, radius do
-				table.insert(offsets, { dx, dz })
-			end
+	-- v14 area mining. Pickaxes break a disc of blocks on the target's layer:
+	-- bigger for better tiers, smaller the higher up the mountain you are (even
+	-- a Diamond Pickaxe is down to a small plus at the summit). Power tools
+	-- keep their fixed square patches (Excavator 3x3, Quake Hammer 5x5).
+	local radius = 0
+	local offsets = nil
+	if toolDef then
+		radius = toolDef.AreaRadius or 0
+		if radius > 0 then
+			offsets = Shared.squareAreaOffsets(radius)
 		end
-		table.sort(offsets, function(a, b)
-			local da = a[1] * a[1] + a[2] * a[2]
-			local db = b[1] * b[1] + b[2] * b[2]
-			if da == db then
-				if a[1] == b[1] then
-					return a[2] < b[2]
-				end
-				return a[1] < b[1]
-			end
-			return da < db
-		end)
+	else
+		radius = Shared.pickaxeAreaRadius(profile.PickTier, info.K / math.max(1, Peak - 1))
+		offsets = Shared.discAreaOffsets(radius)
+	end
+
+	if offsets and #offsets > 0 then
+		-- Every block in the patch, nearest to the target first. A neighbour
+		-- that would break is skipped if the backpack has just filled up.
 		for _, off in ipairs(offsets) do
-			local block = blockGrid[(info.Ix + off[1]) .. ":" .. (info.Iz + off[2]) .. ":" .. info.K]
+			local block = blockGrid[(info.Ix + off.dx) .. ":" .. (info.Iz + off.dz) .. ":" .. info.K]
 			local binfo = block and blockInfo[block] or nil
 			if binfo then
 				local wouldBreak = (binfo.Hp - damage) <= 0
@@ -7645,7 +7951,7 @@ end
 -- a handful of table lookups around the rig instead of a physics query.
 local function rigBlocked(testCF, def)
 	local pos = testCF.Position
-	local half = B * 0.5 -- blocks are 5-stud cubes: test their whole box, not just the centre
+	local half = B * 0.5 -- blocks are 4-stud cubes: test their whole box, not just the centre
 	local footX = def.FootHalfWidth + half
 	local minY, maxY = def.FootMinY - half, def.FootMaxY + half
 	local minZ, maxZ = def.FootFront - half, def.FootBack + half
@@ -7696,7 +8002,7 @@ end
 -- progress exactly like a pickaxe swing. Returns true if the rig bit anything.
 local function rigBite(player, profile, testCF, def, damage)
 	local pos = testCF.Position
-	local half = B * 0.5 -- a block counts if its whole 5-stud cube overlaps the bite box
+	local half = B * 0.5 -- a block counts if its whole 4-stud cube overlaps the bite box
 	local minX, maxX = def.BiteMinX - half, def.BiteMaxX + half
 	local minY, maxY = def.BiteMinY - half, def.BiteMaxY + half
 	local minZ, maxZ = def.BiteMinZ - half, def.BiteMaxZ + half
