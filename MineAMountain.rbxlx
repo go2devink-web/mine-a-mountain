@@ -1050,20 +1050,24 @@ function Shared.pickaxeVisual(tierIndex, gradeIndex)
 end
 
 -- Endgame power tools bought permanently with lobby Cash in the Pickaxe
--- Workshop. Once owned they sit in the hotbar next to the Pickaxe. Both beat
--- the strongest pickaxe (Military Grade Diamond = 35 damage, 0.21s swing).
+-- Workshop. Once owned they sit in the hotbar next to the Pickaxe.
+-- v15 rebalance: a Military Grade Diamond Pickaxe (35 damage, 0.21s swing)
+-- digs a 37-block disc at the base and 5 blocks at the summit (176 blocks/s
+-- at the base). The Excavator now digs a 5x5 patch (25 blocks) every 0.12s
+-- at every height (208 blocks/s), so the $20,000 tool out-dig the best pickaxe
+-- even on soft rock and never shrinks as you climb.
 Shared.PowerTools = {
 	Excavator = {
 		Key = "Excavator",
 		Name = "Excavator",
 		Cost = 20000,
 		Damage = 55,
-		Cooldown = 0.18,
-		AreaRadius = 1, -- 3x3 patch at the target's layer: up to 9 blocks per swing
+		Cooldown = 0.12,
+		AreaRadius = 2, -- 5x5 patch at the target's layer: up to 25 blocks per swing
 		Color = Color3.fromRGB(255, 166, 48),
 		Accent = Color3.fromRGB(86, 92, 108),
-		StatsLine = "Damage 55  |  Swing 0.18s  |  3x3 dig (up to 9 blocks)",
-		Blurb = "Smashes a 3x3 patch of blocks around your target.",
+		StatsLine = "Damage 55  |  Swing 0.12s  |  5x5 dig (up to 25 blocks)",
+		Blurb = "Smashes a 5x5 patch of blocks around your target.",
 	},
 	Drill = {
 		Key = "Drill",
@@ -1169,9 +1173,9 @@ Shared.Excavator = {
 	ForwardSpeed = 17, -- studs per second at full throttle
 	ReverseSpeed = 11, -- studs per second at full reverse
 	TurnSpeed = 70, -- degrees per second at full steer (tracked tank turn)
-	DigCooldown = 0.18, -- seconds between bucket bites (matches the Excavator power tool swing)
+	DigCooldown = 0.18, -- seconds between bucket bites (v15: the hand-held Excavator power tool swings faster at 0.12s)
 	DigDamage = 55, -- matches the Excavator power tool
-	DigMaxBlocks = 9, -- up to 9 blocks per bite, like the power tool's 3x3 patch
+	DigMaxBlocks = 9, -- up to 9 blocks per bite
 	Layers = 2, -- the bucket reaches block layers 0-1 (an 8-stud-tall tunnel)
 	-- Bucket bite zone in the rig's local space (+X right, +Y up, -Z forward).
 	BiteMinX = -4.6,
@@ -1784,11 +1788,12 @@ return Shared
 		-> back to Lobby with a fresh mountain
 
 	v14: the mountain is smooth Roblox Terrain (4-stud voxels) painted from a
-	continuous heightfield. Every logical block is still an anchored, invisible,
-	non-colliding Part (Mineable/Ore/Hp attributes + ore nuggets + glow lights)
-	so targeting, mining, rewards and the rigs work on the same block grid. The
-	mountain is about 14,000 blocks and is regenerated between runs with fresh
-	ore veins and a new Heart.
+	continuous heightfield. v15: there are no per-block Parts any more - every
+	block lives in a pure-data grid (blockGrid) and the terrain IS the mountain.
+	The server sends a compact packed copy of the grid to clients (MountainData)
+	so targeting, area previews, mining, rewards and the rigs all work from the
+	same data. The mountain is roughly 14,000 blocks and is regenerated between
+	runs with fresh ore veins and a new Heart.
 ]]
 
 local Players = game:GetService("Players")
@@ -1828,6 +1833,7 @@ function applyMountainLayout(key)
 	Peak = def.PeakHeight
 	CX = Config.CenterX
 	CZ = def.CenterZ
+	GRID_W = 2 * R + 1
 	-- Keep the drivable rigs inside the valley walls for every mountain size.
 	local halfSpan = R * B + 4
 	local northLimit = CZ - R * B - 20
@@ -1951,6 +1957,28 @@ OpenHelpEvent = Instance.new("RemoteEvent")
 OpenHelpEvent.Name = "OpenHelp"
 OpenHelpEvent.Parent = remotes
 
+-- v15: the mountain is pure data + terrain. Clients fetch the packed block grid
+-- once with MountainDataRequest and receive a fresh copy on MountainDataEvent
+-- whenever a new mountain is generated. ReturnToCampEvent is the HUD "Return to
+-- camp" / "unstuck" button (server checks a cooldown and teleports the player).
+MountainDataEvent = Instance.new("RemoteEvent")
+MountainDataEvent.Name = "MountainData"
+MountainDataEvent.Parent = remotes
+
+MountainDataRequest = Instance.new("RemoteFunction")
+MountainDataRequest.Name = "GetMountainData"
+MountainDataRequest.Parent = remotes
+MountainDataRequest.OnServerInvoke = function()
+	-- Always pack the live grid so a player joining mid-run sees the current
+	-- blocks and HP. During the very first build blockGrid is empty or partial;
+	-- publishMountainData fires a fresh copy to everyone when the build ends.
+	return buildMountainPayload()
+end
+
+ReturnToCampEvent = Instance.new("RemoteEvent")
+ReturnToCampEvent.Name = "ReturnToCamp"
+ReturnToCampEvent.Parent = remotes
+
 -- Early marker for the client: proves the server chunk is alive right after
 -- the remotes exist, before the (potentially slow) world build starts. The
 -- client's BUILDING label reads this to show "GETTING READY..." vs a real %.
@@ -1966,8 +1994,16 @@ local loading = {} -- [Player] = true while a DataStore load is in flight
 local lastMine = {} -- [Player] = os.clock() of the last accepted swing
 local lastWarn = {} -- [Player] = os.clock() of the last throttled warning
 local swingTweens = {} -- [Player] = active pickaxe swing tween
-local blockInfo = {} -- [BasePart] = { Ore, Hp, MaxHp, Ix, Iz, K }
-local blockGrid = {} -- ["ix:iz:k"] = BasePart (for Excavator 3x3 digs)
+-- v15: every live block is a plain table { Ore, Hp, MaxHp, Ix, Iz, K } keyed by
+-- its numeric cell key (see cellKey below). No Parts, no attributes, no child
+-- nuggets or lights - the terrain itself is the visible, collidable mountain.
+-- (Script globals: the server chunk sits at Luau's 200-local limit.)
+GRID_W = 2 * R + 1
+blockGrid = {}
+mountainPayload = nil -- last packed terrain + block payload sent to clients
+mountainTerrainOk = false -- true when the smooth terrain holds the mountain
+mountainVersion = 0 -- bumps on every generateMountain (stale FX guard)
+returnCampAt = {} -- [Player] = os.clock() of the last Return to Camp warp
 
 local worldFolder
 local stationPrompts = {}
@@ -2567,6 +2603,7 @@ local function pickCaseReward()
 end
 
 local function preparePlayerForRun(player, profile)
+	returnCampAt[player] = nil
 	profile.InRun = true
 	profile.Returned = false
 	profile.RunCash = 0
@@ -4299,44 +4336,22 @@ local ORE_SPREAD = {
 	Obsidian = true,
 }
 
--- Faces of a cube, in world space. Each entry gives the outward normal and
--- two tangents that run along the face.
-local FACES = {
-	{ Name = "+X", Normal = Vector3.new(1, 0, 0), A = Vector3.new(0, 0, 1), B = Vector3.new(0, 1, 0) },
-	{ Name = "-X", Normal = Vector3.new(-1, 0, 0), A = Vector3.new(0, 0, -1), B = Vector3.new(0, 1, 0) },
-	{ Name = "+Z", Normal = Vector3.new(0, 0, 1), A = Vector3.new(1, 0, 0), B = Vector3.new(0, 1, 0) },
-	{ Name = "-Z", Normal = Vector3.new(0, 0, -1), A = Vector3.new(-1, 0, 0), B = Vector3.new(0, 1, 0) },
-	{ Name = "+Y", Normal = Vector3.new(0, 1, 0), A = Vector3.new(1, 0, 0), B = Vector3.new(0, 0, 1) },
-}
-local SIDE_FACES = {
-	{ Name = "+X", Normal = Vector3.new(1, 0, 0), A = Vector3.new(0, 0, 1), B = Vector3.new(0, 1, 0), DX = 1, DZ = 0 },
-	{
-		Name = "-X",
-		Normal = Vector3.new(-1, 0, 0),
-		A = Vector3.new(0, 0, -1),
-		B = Vector3.new(0, 1, 0),
-		DX = -1,
-		DZ = 0,
-	},
-	{ Name = "+Z", Normal = Vector3.new(0, 0, 1), A = Vector3.new(1, 0, 0), B = Vector3.new(0, 1, 0), DX = 0, DZ = 1 },
-	{
-		Name = "-Z",
-		Normal = Vector3.new(0, 0, -1),
-		A = Vector3.new(-1, 0, 0),
-		B = Vector3.new(0, 1, 0),
-		DX = 0,
-		DZ = -1,
-	},
-}
-local TOP_FACE = { Name = "+Y", Normal = Vector3.new(0, 1, 0), A = Vector3.new(1, 0, 0), B = Vector3.new(0, 0, 1) }
+-- v15: the mountain is a pure-data grid. Every live block is a plain table
+-- { Ore, Hp, MaxHp, Ix, Iz, K } stored in blockGrid under its numeric cell key
+-- (globals: the server chunk sits at Luau's 200-local limit).
+function cellKey(ix, iz, k)
+	return (ix + R) + GRID_W * ((iz + R) + GRID_W * k)
+end
 
-local function shuffled(list, rng)
-	local copy = table.clone(list)
-	for i = #copy, 2, -1 do
-		local j = rng:NextInteger(1, i)
-		copy[i], copy[j] = copy[j], copy[i]
+function cellCenter(ix, iz, k)
+	return Vector3.new(CX + ix * B, k * B + B * 0.5, CZ + iz * B)
+end
+
+function gridAt(ix, iz, k)
+	if ix < -R or ix > R or iz < -R or iz > R or k < 0 or k >= Peak then
+		return nil
 	end
-	return copy
+	return blockGrid[cellKey(ix, iz, k)]
 end
 
 local function variantColor(color, rng, spread)
@@ -4346,107 +4361,6 @@ local function variantColor(color, rng, spread)
 		math.clamp(color.G * factor, 0, 1),
 		math.clamp(color.B * factor, 0, 1)
 	)
-end
-
--- Adds glowing / metallic ore pieces to the faces of a block. Children are
--- anchored to the block, so they vanish with it when the block breaks.
-local function addNuggets(block, def, rng, exposedFaces, topBlock, surfaceY)
-	local count = def.Nuggets or 0
-	if count <= 0 then
-		return
-	end
-
-	local chosen = {}
-	local used = {}
-
-	-- Prefer faces that are actually visible on the outside of the mountain.
-	local exposedShuffled = shuffled(exposedFaces, rng)
-	for _, face in ipairs(exposedShuffled) do
-		if #chosen >= count then
-			break
-		end
-		table.insert(chosen, face)
-		used[face.Name] = true
-	end
-
-	-- Fill any remaining slots with other faces (they matter once the block is
-	-- revealed by digging).
-	if #chosen < count then
-		local rest = {}
-		for _, face in ipairs(FACES) do
-			if not used[face.Name] then
-				table.insert(rest, face)
-			end
-		end
-		rest = shuffled(rest, rng)
-		for _, face in ipairs(rest) do
-			if #chosen >= count then
-				break
-			end
-			table.insert(chosen, face)
-		end
-	end
-
-	local half = B * 0.5
-	for _, face in ipairs(chosen) do
-		local nugget = Instance.new("Part")
-		nugget.Name = "OreNugget"
-		nugget.Anchored = true
-		nugget.CanCollide = false
-		nugget.CanTouch = false
-		nugget.CastShadow = false
-		nugget.TopSurface = Enum.SurfaceType.Smooth
-		nugget.BottomSurface = Enum.SurfaceType.Smooth
-		nugget.Material = def.AccentMaterial
-		nugget.Color = variantColor(def.Accent, rng, 0.06)
-
-		local aOffset = rng:NextNumber(-1.5, 1.5)
-		local bOffset = rng:NextNumber(-1.5, 1.5)
-		-- v14: on the top block the real rock surface is the smooth terrain
-		-- height (somewhere inside the invisible block), so top-block nuggets
-		-- are tucked against that surface instead of the top of the block box.
-		local originPos = block.Position
-		local facePoint
-		if topBlock and surfaceY then
-			if face.Normal.Y > 0.5 then
-				originPos = Vector3.new(originPos.X, surfaceY - 0.05, originPos.Z)
-				facePoint = face.A * (aOffset * 0.75) + face.B * (bOffset * 0.75)
-			else
-				originPos = Vector3.new(originPos.X, math.min(originPos.Y, surfaceY - 0.8), originPos.Z)
-				facePoint = face.Normal * (half - 0.4) + face.A * (aOffset * 0.55) + face.B * (bOffset * 0.3)
-			end
-		else
-			facePoint = face.Normal * half + face.A * aOffset + face.B * bOffset
-		end
-
-		if def.Shard then
-			-- A pointed crystal shard sticking out of the face.
-			local width = rng:NextNumber(0.38, 0.54)
-			local length = rng:NextNumber(1.05, 1.65)
-			nugget.Size = Vector3.new(width, length, width)
-			local axisZ = face.A:Cross(face.Normal)
-			local baseCF =
-				CFrame.fromMatrix(originPos + facePoint + face.Normal * (length * 0.18), face.A, face.Normal, axisZ)
-			local tilt =
-				CFrame.Angles(rng:NextNumber(-0.55, 0.55), rng:NextNumber(0, math.pi * 2), rng:NextNumber(-0.55, 0.55))
-			nugget.CFrame = baseCF * tilt
-		elseif def.AccentMaterial == Enum.Material.Metal and rng:NextNumber() < 0.45 then
-			-- A chunky angled metal nugget.
-			local size = rng:NextNumber(0.72, 1.05)
-			nugget.Size = Vector3.new(size, size * rng:NextNumber(0.7, 0.95), size * rng:NextNumber(0.75, 1.0))
-			local point = originPos + facePoint + face.Normal * (size * 0.18)
-			nugget.CFrame = CFrame.new(point)
-				* CFrame.Angles(rng:NextNumber(-0.7, 0.7), rng:NextNumber(0, math.pi * 2), rng:NextNumber(-0.7, 0.7))
-		else
-			-- A rounded lump for coal, iron and gold.
-			local size = rng:NextNumber(0.78, 1.18)
-			nugget.Shape = Enum.PartType.Ball
-			nugget.Size = Vector3.new(size, size, size)
-			nugget.CFrame = CFrame.new(originPos + facePoint + face.Normal * (size * 0.16))
-		end
-
-		nugget.Parent = block
-	end
 end
 
 -- Rolls the ore (or Stone) for one block. Every mountain brings its own ore
@@ -4611,11 +4525,13 @@ function buildMountainPalette(mdef)
 			if baseMat == Enum.Material.Slate or not TERRAIN_BASE_MATERIALS[baseMat] then
 				baseMat = rockMat
 			end
+			-- v15: no more ore nugget Parts, so the voxel itself carries more
+			-- of the ore's accent colour to stay easy to spot on the wall.
 			local tint = def.Color
 			if def.Glow or def.Relic then
-				tint = def.Color:Lerp(def.Accent, 0.42)
+				tint = def.Color:Lerp(def.Accent, 0.55)
 			else
-				tint = def.Color:Lerp(def.Accent, 0.16)
+				tint = def.Color:Lerp(def.Accent, 0.34)
 			end
 			palette.ores[key] = addSlot(baseMat, tint)
 		end
@@ -4630,15 +4546,162 @@ function applyMountainSlots(terrain, palette)
 	end
 end
 
--- Removes one block's voxel from the smooth terrain when that block breaks.
+-- v15: broken blocks are queued by breakBlock and carved out of the terrain in
+-- one batch per layer at the end of a swing / rig bite, instead of one
+-- FillBlock per block. Only SolidOccupancy is written back, so every surviving
+-- voxel keeps its custom material slot. Per-block FillBlock is the fallback.
+carveQueue = {}
+
+local function carveVoxelsBatched(cells)
+	local terrain = Workspace.Terrain
+	local byLayer = {}
+	local order = {}
+	for _, c in ipairs(cells) do
+		local ix, iz, k = c[1], c[2], c[3]
+		local bucket = byLayer[k]
+		if not bucket then
+			bucket = { minIx = ix, maxIx = ix, minIz = iz, maxIz = iz, cells = {} }
+			byLayer[k] = bucket
+			table.insert(order, k)
+		else
+			if ix < bucket.minIx then
+				bucket.minIx = ix
+			elseif ix > bucket.maxIx then
+				bucket.maxIx = ix
+			end
+			if iz < bucket.minIz then
+				bucket.minIz = iz
+			elseif iz > bucket.maxIz then
+				bucket.maxIz = iz
+			end
+		end
+		table.insert(bucket.cells, { ix, iz })
+	end
+	for _, k in ipairs(order) do
+		local b = byLayer[k]
+		-- Region3 covering this layer's column span, snapped to the 4-stud
+		-- voxel grid so array indices are exactly (ix - minIx + 1, 1, iz - minIz + 1).
+		local minCorner = Vector3.new(CX - 2 + b.minIx * B, k * B, CZ - 2 + b.minIz * B)
+		local maxCorner = Vector3.new(CX - 2 + (b.maxIx + 1) * B, (k + 1) * B, CZ - 2 + (b.maxIz + 1) * B)
+		local region = Region3.new(minCorner, maxCorner)
+		local _, occupancies = terrain:ReadVoxels(region, 4)
+		for _, cell in ipairs(b.cells) do
+			local column = occupancies[cell[1] - b.minIx + 1]
+			local plane = column and column[1]
+			local zi = cell[2] - b.minIz + 1
+			if plane and plane[zi] ~= nil then
+				plane[zi] = 0
+			end
+		end
+		terrain:WriteVoxelChannels(region, 4, { SolidOccupancy = occupancies })
+	end
+end
+
+-- Removes one block's voxel from the smooth terrain (single-block fallback).
 function carveMountainVoxel(ix, k, iz)
-	local center = Vector3.new(CX + ix * B, k * B + B * 0.5, CZ + iz * B)
 	local ok, err = pcall(function()
-		Workspace.Terrain:FillBlock(CFrame.new(center), Vector3.new(B, B, B), Enum.Material.Air)
+		Workspace.Terrain:FillBlock(CFrame.new(cellCenter(ix, iz, k)), Vector3.new(B, B, B), Enum.Material.Air)
 	end)
 	if not ok and not TERRAIN_CARVE_WARNED then
 		TERRAIN_CARVE_WARNED = true
 		warn("[Mine a Mountain] Terrain carve failed: " .. tostring(err))
+	end
+end
+
+-- Carves every block queued by breakBlock since the last flush.
+function flushCarveQueue()
+	local cells = carveQueue
+	if #cells == 0 then
+		return
+	end
+	carveQueue = {}
+	if not mountainTerrainOk then
+		return -- the mountain is made of fallback cubes, nothing to carve
+	end
+	local ok, err = pcall(carveVoxelsBatched, cells)
+	if not ok then
+		if not TERRAIN_CARVE_WARNED then
+			TERRAIN_CARVE_WARNED = true
+			warn("[Mine a Mountain] Batch terrain carve failed, falling back: " .. tostring(err))
+		end
+		for _, c in ipairs(cells) do
+			carveMountainVoxel(c[1], c[3], c[2])
+		end
+	end
+end
+
+-- v15: packs the whole block grid for clients into byte strings indexed by
+-- cellKey (Ore: 0 = empty, otherwise an index into Ores; Hp / MaxHp: 0-255).
+-- The payload is small (~44 KB per string on Verdant Peak) and lets the client
+-- target blocks, preview swing areas and show HP without any Parts.
+function buildMountainPayload()
+	local size = GRID_W * GRID_W * Peak
+	local oreBuf = buffer.create(size)
+	local hpBuf = buffer.create(size)
+	local maxBuf = buffer.create(size)
+	local oreList = {}
+	local oreIndex = {}
+	for _, info in pairs(blockGrid) do
+		local idx = oreIndex[info.Ore]
+		if not idx then
+			table.insert(oreList, info.Ore)
+			idx = #oreList
+			oreIndex[info.Ore] = idx
+		end
+		local key = cellKey(info.Ix, info.Iz, info.K)
+		buffer.writeu8(oreBuf, key, idx)
+		buffer.writeu8(hpBuf, key, math.clamp(math.floor(info.Hp + 0.5), 0, 255))
+		buffer.writeu8(maxBuf, key, math.clamp(info.MaxHp, 1, 255))
+	end
+	return {
+		W = GRID_W,
+		R = R,
+		Peak = Peak,
+		CX = CX,
+		CZ = CZ,
+		B = B,
+		Ores = oreList,
+		Ore = buffer.tostring(oreBuf),
+		Hp = buffer.tostring(hpBuf),
+		MaxHp = buffer.tostring(maxBuf),
+		Version = mountainVersion,
+	}
+end
+
+-- Bumps the mountain version, stores the fresh payload and pushes it to every
+-- client. Joining players fetch the same data through the GetMountainData
+-- RemoteFunction (see its OnServerInvoke near the top of this file).
+function publishMountainData()
+	mountainVersion += 1
+	mountainPayload = buildMountainPayload()
+	MountainDataEvent:FireAllClients(mountainPayload)
+end
+
+-- v15 fallback: only used when writing the smooth terrain fails. Rebuilds the
+-- old visible solid cubes from blockGrid so the mountain is still playable.
+function buildFallbackBlocks(mountain)
+	for _, info in pairs(blockGrid) do
+		local def = Shared.Blocks[info.Ore]
+		local block = Instance.new("Part")
+		block.Name = "Block_" .. info.Ore
+		block.Anchored = true
+		block.CanCollide = true
+		block.CanQuery = true
+		block.CanTouch = false
+		block.CastShadow = true
+		block.TopSurface = Enum.SurfaceType.Smooth
+		block.BottomSurface = Enum.SurfaceType.Smooth
+		block.Material = def and def.Material or Enum.Material.Slate
+		block.Color = def and def.Color or Color3.fromRGB(126, 132, 142)
+		if def and def.Relic then
+			block.Material = def.AccentMaterial
+			block.Color = def.Accent
+		end
+		block.Size = Vector3.new(B, B, B)
+		block.CFrame = CFrame.new(cellCenter(info.Ix, info.Iz, info.K))
+		block:SetAttribute("MineBlock", true)
+		block.Parent = mountain
+		info.Part = block
 	end
 end
 
@@ -4647,9 +4710,11 @@ local function generateMountain(seed)
 	if existing then
 		existing:Destroy()
 	end
-	blockInfo = {}
 	blockGrid = {}
+	carveQueue = {}
 	heartFound = false
+	mountainTerrainOk = false
+	mountainVersion += 1 -- any old mountain's FX / payload is now stale
 
 	local mountain = Instance.new("Folder")
 	mountain.Name = "Mountain"
@@ -4660,35 +4725,23 @@ local function generateMountain(seed)
 	-- camp, rigs, HUD) runs unchanged, so this isolates whether the mountain
 	-- itself is the slow part. Flip the flag back to false to restore it.
 	if Config.SkipMountain then
+		local terrain = Workspace.Terrain
 		pcall(function()
-			Workspace.Terrain:Clear()
+			terrain:Clear()
 		end)
 		blocksTotal = 4
 		blocksRemaining = 4
 		for ix = -1, 0 do
 			for iz = -1, 0 do
-				local block = Instance.new("Part")
-				block.Name = "Block_Stone"
-				block.Anchored = true
-				block.CanCollide = true
-				block.CanTouch = false
-				block.CastShadow = false
-				block.TopSurface = Enum.SurfaceType.Smooth
-				block.BottomSurface = Enum.SurfaceType.Smooth
-				block.Material = Enum.Material.Slate
-				block.Color = Color3.fromRGB(126, 132, 142)
-				block.Size = Vector3.new(B, B, B)
-				block.CFrame = CFrame.new(CX + ix * B, B * 0.5, CZ + iz * B)
-				block:SetAttribute("Mineable", true)
-				block:SetAttribute("Ore", "Stone")
-				block:SetAttribute("Hp", 4)
-				block:SetAttribute("MaxHp", 4)
-				block.Parent = mountain
-				blockInfo[block] = { Ore = "Stone", Hp = 4, MaxHp = 4, Ix = ix, Iz = iz, K = 0 }
-				blockGrid[ix .. ":" .. iz .. ":0"] = block
+				blockGrid[cellKey(ix, iz, 0)] = { Ore = "Stone", Hp = 4, MaxHp = 4, Ix = ix, Iz = iz, K = 0 }
+				pcall(function()
+					terrain:FillBlock(CFrame.new(cellCenter(ix, iz, 0)), Vector3.new(B, B, B), Enum.Material.Slate)
+				end)
 			end
 		end
+		mountainTerrainOk = true
 		ReplicatedStorage:SetAttribute("BuildProgress", 100)
+		publishMountainData()
 		updateMountainAttributes()
 		return
 	end
@@ -4841,74 +4894,19 @@ local function generateMountain(seed)
 					end
 
 					columnOres[k] = ore
-					local def = Shared.Blocks[ore]
 					local isTop = k == h - 1
 					local depth = h - 1 - k
-
-					-- Rock-hosted blocks take on the mountain's own rock: slate on
-					-- Verdant, sandstone on Crimson, ice on Frostspire, basalt on
-					-- Emberforge. This is what stops the later mountains from being
-					-- resized copies of the first one.
-					local material = def.Material
-					local color = variantColor(def.Color, rng, 0.035)
-					if material == Enum.Material.Slate and not def.Relic then
-						material = mdef.RockMaterial
-					end
-					if ore == "Stone" then
-						color = variantColor(mdef.StoneColor, rng, 0.035)
-					end
-					if ore == "Dirt" and isTop and depth == 0 then
-						material = def.TopMaterial
-						color = variantColor(def.TopColor, rng, 0.04)
-					elseif ore == "Dirt" then
-						material = Enum.Material.Ground
-					end
-
-					-- Visual-only shaping (no gameplay effect): strata bands, patchy
-					-- tone, a darker interior so digging reveals depth, and the
-					-- mountain's cap (snow, sun-baked sandstone, lava cracks).
-					-- Uses its own RNG so the ore layout of a seed never changes.
 					local elevation = k / (Peak - 1)
-					if ore == "Stone" then
-						if isTop and elevation >= mdef.CapElevation then
-							material = mdef.CapMaterial
-							color = variantColor(mdef.CapColor, visRng, 0.02)
-						elseif depth == 0 and mdef.LavaVeins and visRng:NextNumber() < 0.16 then
-							material = Enum.Material.CrackedLava
-							color = variantColor(Color3.fromRGB(255, 108, 48), visRng, 0.08)
-						else
-							local band = ((k % 4) - 1.5) * 0.035
-							local patch = math.sin(ix * 0.55 + ridgePhase)
-								* math.cos(iz * 0.47 - ridgePhase * 0.6)
-								* 0.06
-							local shade = 1 + band + patch - math.min(depth, 14) * 0.012
-							if elevation >= mdef.CapElevation then
-								shade += 0.07
-							end
-							color = Color3.new(
-								math.clamp(color.R * shade, 0, 1),
-								math.clamp(color.G * shade, 0, 1),
-								math.clamp(color.B * shade, 0, 1)
-							)
-							if depth == 0 then
-								material = mdef.RockMaterial
-							end
-						end
-					elseif ore == "Dirt" and not isTop then
-						local shade = 1 - math.min(depth, 6) * 0.03
-						color = Color3.new(
-							math.clamp(color.R * shade, 0, 1),
-							math.clamp(color.G * shade, 0, 1),
-							math.clamp(color.B * shade, 0, 1)
-						)
-					end
 
-					-- v14: which terrain palette slot paints this voxel.
+					-- v15: which terrain palette slot paints this voxel. With no
+					-- per-block Parts left, the slot colour IS the block's look.
+					-- (visRng is still rolled for lava veins, so every seed keeps
+					-- the exact same terrain pattern as v14.)
 					local slotIndex
 					if ore == "Stone" then
 						if isTop and elevation >= mdef.CapElevation and palette.cap then
 							slotIndex = palette.cap
-						elseif depth == 0 and material == Enum.Material.CrackedLava and palette.lava then
+						elseif depth == 0 and mdef.LavaVeins and palette.lava and visRng:NextNumber() < 0.16 then
 							slotIndex = palette.lava
 						else
 							local band = (k % 4) + 1
@@ -4925,47 +4923,13 @@ local function generateMountain(seed)
 					end
 					if matArr then
 						matArr[arrX][k + 1][arrZ] = slotIndex
-						occArr[arrX][k + 1][arrZ] = (k == h - 1) and topOcc or 1
+						occArr[arrX][k + 1][arrZ] = isTop and topOcc or 1
 					end
-
-					local position = Vector3.new(CX + ix * B, k * B + B * 0.5, CZ + iz * B)
-					local block = Instance.new("Part")
-					block.Name = "Block_" .. ore
-					block.Anchored = true
-					block.CanCollide = not terrainOk
-					block.CanQuery = true
-					block.CanTouch = false
-					block.CastShadow = false
-					block.TopSurface = Enum.SurfaceType.Smooth
-					block.BottomSurface = Enum.SurfaceType.Smooth
-					if terrainOk then
-						-- Invisible hitbox: the smooth terrain is the visible mountain.
-						block.Transparency = 1
-						block.Material = palette.materials[slotIndex]
-						block.Color = palette.colors[slotIndex]
-					else
-						block.Material = material
-						block.Color = color
-					end
-					block.Size = Vector3.new(B, B, B)
-					block.CFrame = CFrame.new(position)
 
 					-- Hardness climbs the higher up the mountain or the deeper inside
 					-- the column you go; low foot-surface Stone is the baseline 4 HP.
-					local blockElevation = k / (Peak - 1)
-					local blockDepth = h - 1 - k
-					local maxHp = Shared.blockHardness(ore, blockElevation, blockDepth, mdef.HardnessMultiplier)
-					block:SetAttribute("Mineable", true)
-					block:SetAttribute("Ore", ore)
-					if def.Relic then
-						block:SetAttribute("Relic", true)
-					end
-					block:SetAttribute("Hp", maxHp)
-					block:SetAttribute("MaxHp", maxHp)
-					block.Parent = mountain
-
-					blockInfo[block] = { Ore = ore, Hp = maxHp, MaxHp = maxHp, Ix = ix, Iz = iz, K = k }
-					blockGrid[ix .. ":" .. iz .. ":" .. k] = block
+					local maxHp = Shared.blockHardness(ore, elevation, depth, mdef.HardnessMultiplier)
+					blockGrid[cellKey(ix, iz, k)] = { Ore = ore, Hp = maxHp, MaxHp = maxHp, Ix = ix, Iz = iz, K = k }
 					total += 1
 
 					-- Yield every 400 blocks so Studio never freezes during the
@@ -4979,34 +4943,6 @@ local function generateMountain(seed)
 							print(string.format("[Mine a Mountain] Mountain %d%% built...", pct))
 						end
 						task.wait()
-					end
-
-					-- Which faces of this block touch open air right now?
-					local exposed = {}
-					for _, face in ipairs(SIDE_FACES) do
-						local nx = ix + face.DX
-						local nz = iz + face.DZ
-						local nh = 0
-						if nx >= -R and nx <= R and nz >= -R and nz <= R then
-							nh = heights[nx + R][nz + R] or 0
-						end
-						if k >= nh then
-							table.insert(exposed, face)
-						end
-					end
-					if isTop then
-						table.insert(exposed, TOP_FACE)
-					end
-
-					addNuggets(block, def, rng, exposed, isTop, topHeight * B)
-
-					if def.Glow then
-						local light = Instance.new("PointLight")
-						light.Color = def.Accent
-						light.Range = 16
-						light.Brightness = 3
-						light.Shadows = false
-						light.Parent = block
 					end
 				end
 			end
@@ -5038,23 +4974,25 @@ local function generateMountain(seed)
 			end
 		end)
 		if not writeOk then
-			-- Last resort: keep the old solid cube look so the game still plays.
+			-- Last resort: visible solid cubes rebuilt from blockGrid so the
+			-- game still plays (see buildFallbackBlocks).
 			terrainOk = false
 			warn("[Mine a Mountain] Smooth terrain write failed - using block visuals: " .. tostring(writeErr))
 			pcall(function()
 				terrain:Clear()
 			end)
-			for block in pairs(blockInfo) do
-				block.Transparency = 0
-				block.CanCollide = true
-			end
 		end
+	end
+	mountainTerrainOk = terrainOk
+	if not terrainOk then
+		buildFallbackBlocks(mountain)
 	end
 
 	blocksTotal = total
 	blocksRemaining = total
 	ReplicatedStorage:SetAttribute("BuildProgress", 100)
 	print(string.format("[Mine a Mountain] Mountain built: %d blocks, smooth terrain=%s", total, tostring(terrainOk)))
+	publishMountainData()
 	updateMountainAttributes()
 end
 
@@ -5069,15 +5007,17 @@ local resetExcavator
 local ejectDrillRig
 local resetDrillRig
 
-local function resolveHit(block, hitPos)
-	local localPos = block.CFrame:PointToObjectSpace(hitPos)
+-- Keeps a client-reported hit point near the block that actually broke (the
+-- client only uses it to place hit sparks).
+local function clampHitPos(center, hitPos)
+	local localPos = hitPos - center
 	local limit = B * 0.5 + 0.35
 	localPos = Vector3.new(
 		math.clamp(localPos.X, -limit, limit),
 		math.clamp(localPos.Y, -limit, limit),
 		math.clamp(localPos.Z, -limit, limit)
 	)
-	return block.CFrame:PointToWorldSpace(localPos)
+	return center + localPos
 end
 
 -- v11: breaking a mountain's Mountain Heart records it and hands out that
@@ -5133,24 +5073,28 @@ local function grantHeartRewards(player, profile)
 	return rec
 end
 
-local function breakBlock(block, info, player, profile)
-	blockInfo[block] = nil
-	if info.Ix and info.Iz and info.K then
-		blockGrid[info.Ix .. ":" .. info.Iz .. ":" .. info.K] = nil
-		-- v14: carve the matching 4x4x4 voxel out of the smooth terrain.
-		carveMountainVoxel(info.Ix, info.K, info.Iz)
+local function breakBlock(info, player, profile)
+	local ix, iz, k = info.Ix, info.Iz, info.K
+	local center = cellCenter(ix, iz, k)
+	blockGrid[cellKey(ix, iz, k)] = nil
+	-- v15: queue the voxel for the batched terrain carve at the end of the swing.
+	table.insert(carveQueue, { ix, iz, k })
+	if info.Part then
+		info.Part:Destroy()
+		info.Part = nil
 	end
 	blocksRemaining = math.max(0, blocksRemaining - 1)
 
 	local oreKey = info.Ore
 	local def = Shared.Blocks[oreKey]
 	local mdef = activeMountain
+	local baseColor = (def and def.Color) or Color3.fromRGB(140, 140, 150)
 	if oreKey == "Crystal" then
 		-- Crystals never enter the backpack: they fly straight to the wallet.
 		-- Prospector's Eye makes every crystal found pay more crystals.
 		local gained = 1 + skillLevel(profile, "ProspectorsEye") * Shared.skill("ProspectorsEye").Effect
 		profile.Crystals = (profile.Crystals or 0) + gained
-		FXEvent:FireAllClients({ Kind = "CrystalBurst", Position = block.Position, Amount = gained })
+		FXEvent:FireAllClients({ Kind = "CrystalBurst", Position = center, Amount = gained })
 	elseif def and def.Relic then
 		-- v11 Relics never enter the backpack either: they pay Coins + Crystals
 		-- straight to the wallet and are recorded in this mountain's Relic collection.
@@ -5163,7 +5107,7 @@ local function breakBlock(block, info, player, profile)
 		local firstFind = rec.Relics[oreKey] ~= true
 		rec.Relics[oreKey] = true
 		addContractProgress(profile, "coins", coins)
-		FXEvent:FireAllClients({ Kind = "RelicBurst", Position = block.Position, Color = def.Accent, Name = def.Name })
+		FXEvent:FireAllClients({ Kind = "RelicBurst", Position = center, Color = def.Accent, Name = def.Name })
 		announce(
 			firstFind and "RELIC DISCOVERED!" or "RELIC FOUND AGAIN!",
 			string.format(
@@ -5200,7 +5144,7 @@ local function breakBlock(block, info, player, profile)
 			profile.BagCount += 1
 			FXEvent:FireAllClients({
 				Kind = "EventDrop",
-				Position = block.Position + Vector3.new(0, 2.5, 0),
+				Position = center + Vector3.new(0, 2.5, 0),
 				Name = "Gold Ore",
 				Color = Shared.Blocks.Gold.Accent,
 			})
@@ -5208,7 +5152,7 @@ local function breakBlock(block, info, player, profile)
 		if activeEventKey == "CrystalShower" and math.random() < 0.08 then
 			-- Crystal Shower: a bonus Crystal straight to the wallet.
 			profile.Crystals = (profile.Crystals or 0) + 1
-			FXEvent:FireAllClients({ Kind = "CrystalBurst", Position = block.Position, Amount = 1 })
+			FXEvent:FireAllClients({ Kind = "CrystalBurst", Position = center, Amount = 1 })
 		end
 	end
 	profile.OresMined += 1
@@ -5232,15 +5176,16 @@ local function breakBlock(block, info, player, profile)
 	end
 	syncProgressionStats(player, profile)
 
-	local center = block.Position
-	local color = block.Color
 	FXEvent:FireAllClients({
 		Kind = "Break",
 		Position = center,
-		Color = color,
+		Color = baseColor,
 		Ore = oreKey,
+		Ix = ix,
+		Iz = iz,
+		K = k,
+		V = mountainVersion,
 	})
-	block:Destroy()
 
 	updateStats(player, profile)
 	updateMountainAttributes()
@@ -5266,14 +5211,25 @@ local function breakBlock(block, info, player, profile)
 	end
 end
 
-local function onMine(player, target, hitPos)
+local function onMine(player, ix, iz, k, hitPos)
 	if phase ~= "Running" then
 		return
 	end
-	if typeof(target) ~= "Instance" or not target:IsA("BasePart") then
+	-- v15: the client sends the cell it is aiming at (from a terrain raycast),
+	-- never a Part. The server checks the cell really holds a live block and
+	-- that it is within reach of the player before trusting it.
+	if
+		type(ix) ~= "number"
+		or type(iz) ~= "number"
+		or type(k) ~= "number"
+		or not (ix >= -R and ix <= R and iz >= -R and iz <= R and k >= 0 and k < Peak)
+	then
 		return
 	end
-	local info = blockInfo[target]
+	ix = math.floor(ix)
+	iz = math.floor(iz)
+	k = math.floor(k)
+	local info = gridAt(ix, iz, k)
 	if not info then
 		return
 	end
@@ -5330,13 +5286,14 @@ local function onMine(player, target, hitPos)
 
 	-- The block centre can be at most half a block diagonal further than the
 	-- point the client hit, so allow Reach + a little slack (never trust the
-	-- client's claimed hit position for range).
-	if (root.Position - target.Position).Magnitude > Config.Reach + 5.0 then
+	-- client's claimed target for range).
+	local targetCenter = cellCenter(info.Ix, info.Iz, info.K)
+	if (root.Position - targetCenter).Magnitude > Config.Reach + 5.0 then
 		return
 	end
 
 	if typeof(hitPos) ~= "Vector3" then
-		hitPos = target.Position + Vector3.new(0, 0, B * 0.5)
+		hitPos = targetCenter + Vector3.new(0, 0, B * 0.5)
 	end
 
 	if profile.BagCount >= bagCapacity(profile) then
@@ -5352,16 +5309,15 @@ local function onMine(player, target, hitPos)
 	-- v14 area mining. Pickaxes break a disc of blocks on the target's layer:
 	-- bigger for better tiers, smaller the higher up the mountain you are (even
 	-- a Diamond Pickaxe is down to a small plus at the summit). Power tools
-	-- keep their fixed square patches (Excavator 3x3, Quake Hammer 5x5).
-	local radius = 0
+	-- keep their fixed square patches (Excavator and Quake Hammer 5x5).
 	local offsets = nil
 	if toolDef then
-		radius = toolDef.AreaRadius or 0
+		local radius = toolDef.AreaRadius or 0
 		if radius > 0 then
 			offsets = Shared.squareAreaOffsets(radius)
 		end
 	else
-		radius = Shared.pickaxeAreaRadius(profile.PickTier, info.K / math.max(1, Peak - 1))
+		local radius = Shared.pickaxeAreaRadius(profile.PickTier, info.K / math.max(1, Peak - 1))
 		offsets = Shared.discAreaOffsets(radius)
 	end
 
@@ -5369,47 +5325,55 @@ local function onMine(player, target, hitPos)
 		-- Every block in the patch, nearest to the target first. A neighbour
 		-- that would break is skipped if the backpack has just filled up.
 		for _, off in ipairs(offsets) do
-			local block = blockGrid[(info.Ix + off.dx) .. ":" .. (info.Iz + off.dz) .. ":" .. info.K]
-			local binfo = block and blockInfo[block] or nil
+			local binfo = gridAt(info.Ix + off.dx, info.Iz + off.dz, info.K)
 			if binfo then
 				local wouldBreak = (binfo.Hp - damage) <= 0
 				local free = bagCapacity(profile) - profile.BagCount
 				if not (wouldBreak and free <= 0) then
 					binfo.Hp -= damage
-					block:SetAttribute("Hp", math.max(0, binfo.Hp))
 					if binfo.Hp <= 0 then
-						breakBlock(block, binfo, player, profile)
+						breakBlock(binfo, player, profile)
 						if blocksRemaining <= 0 then
 							break
 						end
 					else
 						FXEvent:FireAllClients({
 							Kind = "Hit",
-							Position = block.Position + Vector3.new(0, 0, B * 0.5),
+							Position = cellCenter(binfo.Ix, binfo.Iz, binfo.K),
 							Ore = binfo.Ore,
 							Attacker = player,
+							Ix = binfo.Ix,
+							Iz = binfo.Iz,
+							K = binfo.K,
+							Hp = math.max(0, binfo.Hp),
+							V = mountainVersion,
 						})
 					end
 				end
 			end
 		end
+		-- v15: carve every block broken by this swing in one terrain batch.
+		flushCarveQueue()
 		return
 	end
 
-	local fxPos = resolveHit(target, hitPos)
 	info.Hp -= damage
-	target:SetAttribute("Hp", math.max(0, info.Hp))
-
 	if info.Hp <= 0 then
-		breakBlock(target, info, player, profile)
+		breakBlock(info, player, profile)
 	else
 		FXEvent:FireAllClients({
 			Kind = "Hit",
-			Position = fxPos,
+			Position = clampHitPos(targetCenter, hitPos),
 			Ore = info.Ore,
 			Attacker = player,
+			Ix = info.Ix,
+			Iz = info.Iz,
+			K = info.K,
+			Hp = math.max(0, info.Hp),
+			V = mountainVersion,
 		})
 	end
+	flushCarveQueue()
 end
 
 -- Ends the current run (timer hit zero or the mountain was cleared). Bags are
@@ -5581,6 +5545,7 @@ finishResults = function()
 		local profile = entry.profile
 		if profiles[player] == profile then
 			clearRunFields(profile)
+			returnCampAt[player] = nil
 			updateStats(player, profile)
 			-- Temporary run tiers reset: swap back to the permanent Wooden grade.
 			givePickaxe(player, profile, false)
@@ -9736,9 +9701,8 @@ local function rigBlocked(testCF, def)
 	for ix = minIx, maxIx do
 		for iz = minIz, maxIz do
 			for k = 0, def.Layers - 1 do
-				local block = blockGrid[ix .. ":" .. iz .. ":" .. k]
-				if block then
-					local p = testCF:PointToObjectSpace(block.Position)
+				if gridAt(ix, iz, k) then
+					local p = testCF:PointToObjectSpace(cellCenter(ix, iz, k))
 					if
 						p.X >= -footX
 						and p.X <= footX
@@ -9789,11 +9753,11 @@ local function rigBite(player, profile, testCF, def, damage)
 	for ix = minIx, maxIx do
 		for iz = minIz, maxIz do
 			for k = 0, def.Layers - 1 do
-				local block = blockGrid[ix .. ":" .. iz .. ":" .. k]
-				if block then
-					local p = testCF:PointToObjectSpace(block.Position)
+				local binfo = gridAt(ix, iz, k)
+				if binfo then
+					local p = testCF:PointToObjectSpace(cellCenter(ix, iz, k))
 					if p.X >= minX and p.X <= maxX and p.Y >= minY and p.Y <= maxY and p.Z >= minZ and p.Z <= maxZ then
-						table.insert(targets, block)
+						table.insert(targets, binfo)
 					end
 				end
 			end
@@ -9807,7 +9771,8 @@ local function rigBite(player, profile, testCF, def, damage)
 			Vector3.new(0, (def.BiteMinY + def.BiteMaxY) * 0.5, (def.BiteMinZ + def.BiteMaxZ) * 0.5)
 		)
 		table.sort(targets, function(a, b)
-			return (a.Position - bitePoint).Magnitude < (b.Position - bitePoint).Magnitude
+			return (cellCenter(a.Ix, a.Iz, a.K) - bitePoint).Magnitude
+				< (cellCenter(b.Ix, b.Iz, b.K) - bitePoint).Magnitude
 		end)
 		while #targets > def.DigMaxBlocks do
 			table.remove(targets)
@@ -9815,32 +9780,35 @@ local function rigBite(player, profile, testCF, def, damage)
 	end
 
 	local bagFull = false
-	for _, block in ipairs(targets) do
-		local binfo = blockInfo[block]
-		if binfo then
-			local wouldBreak = (binfo.Hp - damage) <= 0
-			local free = bagCapacity(profile) - profile.BagCount
-			if wouldBreak and free <= 0 then
-				bagFull = true
-			else
-				binfo.Hp -= damage
-				block:SetAttribute("Hp", math.max(0, binfo.Hp))
-				if binfo.Hp <= 0 then
-					breakBlock(block, binfo, player, profile)
-					if blocksRemaining <= 0 then
-						break
-					end
-				else
-					FXEvent:FireAllClients({
-						Kind = "Hit",
-						Position = block.Position + Vector3.new(0, 0, B * 0.5),
-						Ore = binfo.Ore,
-						Attacker = player,
-					})
+	for _, binfo in ipairs(targets) do
+		local wouldBreak = (binfo.Hp - damage) <= 0
+		local free = bagCapacity(profile) - profile.BagCount
+		if wouldBreak and free <= 0 then
+			bagFull = true
+		else
+			binfo.Hp -= damage
+			if binfo.Hp <= 0 then
+				breakBlock(binfo, player, profile)
+				if blocksRemaining <= 0 then
+					break
 				end
+			else
+				FXEvent:FireAllClients({
+					Kind = "Hit",
+					Position = cellCenter(binfo.Ix, binfo.Iz, binfo.K),
+					Ore = binfo.Ore,
+					Attacker = player,
+					Ix = binfo.Ix,
+					Iz = binfo.Iz,
+					K = binfo.K,
+					Hp = math.max(0, binfo.Hp),
+					V = mountainVersion,
+				})
 			end
 		end
 	end
+	-- v15: one batched terrain carve for every block the bite broke.
+	flushCarveQueue()
 	if bagFull then
 		warnThrottled(player, "Backpack full! Drive back to the Ore Smelter to sell.", "warn", 1.6)
 	end
@@ -10289,8 +10257,8 @@ bindWorldEvents()
 -- Remotes
 -- ===========================================================================
 
-MineEvent.OnServerEvent:Connect(function(player, target, hitPos)
-	onMine(player, target, hitPos)
+MineEvent.OnServerEvent:Connect(function(player, ix, iz, k, hitPos)
+	onMine(player, ix, iz, k, hitPos)
 end)
 
 CaseRollEvent.OnServerEvent:Connect(function(player)
@@ -10360,6 +10328,44 @@ ReturnToLobbyEvent.OnServerEvent:Connect(function(player)
 			finishResults()
 		end
 	end
+end)
+
+-- v15: HUD "Return to camp" / "Unstuck" button. Warps the player back to the
+-- camp path during a run, with a 25-second cooldown per player.
+local RETURN_CAMP_COOLDOWN = 25
+ReturnToCampEvent.OnServerEvent:Connect(function(player)
+	if phase ~= "Running" then
+		return
+	end
+	local profile = profiles[player]
+	if not profile or not profile.InRun then
+		return
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not root or not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	local now = os.clock()
+	local last = returnCampAt[player]
+	if last and now - last < RETURN_CAMP_COOLDOWN then
+		local left = math.ceil(RETURN_CAMP_COOLDOWN - (now - last))
+		notify(player, string.format("Return to camp is recharging - %ds left.", left), "warn")
+		return
+	end
+	returnCampAt[player] = now
+	if humanoid.Sit then
+		-- Hop cleanly out of any rig cab first (also clears the driver flag).
+		ejectExcavator()
+		ejectDrillRig()
+		ejectMoleTank()
+		humanoid.Sit = false
+	end
+	local campPos = Shared.Locations.Spawn + Vector3.new(0, 4, -7)
+	teleportCharacter(player, CFrame.lookAt(campPos, campPos + Vector3.new(0, 0, -10)))
+	root.AssemblyLinearVelocity = Vector3.zero
+	notify(player, "Returned to camp!", "info")
 end)
 
 PickaxeActionEvent.OnServerEvent:Connect(function(player, action, tierIndex)
@@ -10667,6 +10673,7 @@ local function onPlayerRemoving(player)
 	lastWarn[player] = nil
 	lastRoll[player] = nil
 	caseInside[player] = nil
+	returnCampAt[player] = nil
 	updateCaseLid()
 	local tween = swingTweens[player]
 	if tween then
@@ -10878,6 +10885,10 @@ local VehicleActionEvent = remotes:WaitForChild("VehicleAction")
 local MountainActionEvent = remotes:WaitForChild("MountainAction")
 -- v13.4: global on purpose - the main chunk is at Luau's 200-local limit.
 OpenHelpEvent = remotes:WaitForChild("OpenHelp")
+-- v15: pure-data mountain grid + "Return to camp" button (also globals).
+MountainDataEvent = remotes:WaitForChild("MountainData")
+MountainDataRequest = remotes:WaitForChild("GetMountainData")
+ReturnToCampEvent = remotes:WaitForChild("ReturnToCamp")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -11142,7 +11153,7 @@ local walletPanel = new("Frame", {
 	BorderSizePixel = 0,
 }, hud)
 addCorner(walletPanel, 18)
-addStroke(walletPanel, COLORS.gold, 1.4, 0.55)
+walletStroke = addStroke(walletPanel, COLORS.gold, 1.4, 0.55)
 addPanelGradient(walletPanel, 18)
 local walletAccent = new("Frame", {
 	Name = "Accent",
@@ -11346,10 +11357,12 @@ local oreLabel = new("TextLabel", {
 	Size = UDim2.new(0, 136, 0, 18),
 	Font = Enum.Font.GothamBold,
 	TextSize = 13,
+	TextScaled = true,
 	TextColor3 = COLORS.cyan,
 	TextXAlignment = Enum.TextXAlignment.Right,
 	Text = "ORE 0 / 30",
 }, walletPanel)
+addTextConstraint(oreLabel, 13, 8)
 
 local oreBarBg = new("Frame", {
 	AnchorPoint = Vector2.new(1, 0),
@@ -11411,7 +11424,7 @@ local progressPanel = new("Frame", {
 	Name = "ProgressPanel",
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -14, 0, 14),
-	Size = UDim2.new(0, 300, 0, 60),
+	Size = UDim2.new(0, 300, 0, 76),
 	BackgroundColor3 = COLORS.panel,
 	BackgroundTransparency = 0.1,
 	BorderSizePixel = 0,
@@ -11515,6 +11528,52 @@ local heartLabel = new("TextLabel", {
 	Text = "Heart: hidden",
 }, progressPanel)
 addTextConstraint(heartLabel, 10, 8)
+
+-- v15 QoL: height / summit readout + little waypoint arrow (points at the
+-- summit, or at the Smelter when the backpack is full). Sits on a new bottom
+-- row of the mountain panel. Globals: the main chunk is at its local limit.
+altitudeShown = false
+altitudeTextKey = ""
+altitudeArrow = new("Frame", {
+	Name = "AltitudeArrow",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 55),
+	Size = UDim2.new(0, 14, 0, 14),
+	Visible = false,
+}, progressPanel)
+altitudeArrowShaft = new("Frame", {
+	Name = "Shaft",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.64, 0),
+	Size = UDim2.new(0, 3, 0, 8),
+	BackgroundColor3 = COLORS.cyan,
+	BorderSizePixel = 0,
+}, altitudeArrow)
+addCorner(altitudeArrowShaft, 1)
+altitudeArrowHead = new("Frame", {
+	Name = "Head",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.32, 0),
+	Size = UDim2.new(0, 7, 0, 7),
+	BackgroundColor3 = COLORS.cyan,
+	BorderSizePixel = 0,
+	Rotation = 45,
+}, altitudeArrow)
+addCorner(altitudeArrowHead, 1)
+altitudeLabel = new("TextLabel", {
+	Name = "AltitudeLabel",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 34, 0, 54),
+	Size = UDim2.new(1, -50, 0, 15),
+	Font = Enum.Font.GothamBold,
+	TextSize = 10,
+	TextScaled = true,
+	TextColor3 = COLORS.cyan,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "",
+	Visible = false,
+}, progressPanel)
+addTextConstraint(altitudeLabel, 10, 8)
 
 -- Top-centre: run timer / lobby status pill.
 local timerPill = new("Frame", {
@@ -12052,7 +12111,7 @@ local stationPanel = new("Frame", {
 	Name = "StationPanel",
 	AnchorPoint = Vector2.new(0, 1),
 	Position = UDim2.new(0, 16, 1, -94),
-	Size = UDim2.new(0, 356, 0, 64),
+	Size = UDim2.new(0, 356, 0, 80),
 	BackgroundColor3 = COLORS.panel,
 	BackgroundTransparency = 0.08,
 	BorderSizePixel = 0,
@@ -12103,10 +12162,26 @@ local stationCost = new("TextLabel", {
 }, stationPanel)
 addTextConstraint(stationCost, 15, 9)
 
+-- v15 QoL: extra line for stations that can show swing-area numbers (the
+-- Forge shows how big the next pickaxe's dig is here and at the summit).
+stationArea = new("TextLabel", {
+	Name = "StationArea",
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 16, 0, 45),
+	Size = UDim2.new(1, -32, 0, 13),
+	Font = Enum.Font.GothamBold,
+	TextSize = 10,
+	TextScaled = true,
+	TextColor3 = COLORS.cyan,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "",
+}, stationPanel)
+addTextConstraint(stationArea, 10, 8)
+
 local stationStatus = new("TextLabel", {
 	Name = "StationStatus",
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 16, 0, 45),
+	Position = UDim2.new(0, 16, 0, 60),
 	Size = UDim2.new(1, -32, 0, 14),
 	Font = Enum.Font.Gotham,
 	TextSize = 11,
@@ -12187,6 +12262,29 @@ local exitRigButton = new("TextButton", {
 addCorner(exitRigButton, 12)
 addStroke(exitRigButton, COLORS.white, 1.5, 0.5)
 addPressFeedback(exitRigButton, 1.03)
+
+-- v15 QoL: "Return to camp" / unstuck button, bottom-right corner. Only shown
+-- during a run; the server enforces a 25-second cooldown and teleports you to
+-- camp. Global: the main chunk is at its local limit.
+returnState = { readyAt = 0, lastPhase = "" }
+returnCampButton = new("TextButton", {
+	Name = "ReturnCampButton",
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -14, 1, -18),
+	Size = UDim2.new(0, 158, 0, 34),
+	BackgroundColor3 = COLORS.cyan,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 12,
+	TextColor3 = COLORS.ink,
+	Text = "RETURN TO CAMP",
+	Visible = false,
+	ZIndex = 6,
+}, hud)
+addCorner(returnCampButton, 17)
+addStroke(returnCampButton, COLORS.white, 1.5, 0.45)
+addPressFeedback(returnCampButton, 1.03)
 
 -- ===========================================================================
 -- Help modal
@@ -12321,13 +12419,13 @@ end
 local mineRowText
 if preferTouch then
 	mineRowText =
-		'<font color="#FFBE50"><b>MINE</b></font>  Aim with the center dot, then hold the MINE button to dig. Every pickaxe digs a patch of blocks in one swing: better pickaxes dig wider, and the higher you climb the smaller the patch gets.'
+		'<font color="#FFBE50"><b>MINE</b></font>  Aim with the center dot, then hold the MINE button to dig. Every pickaxe digs a patch of blocks in one swing: better pickaxes dig wider, and the higher you climb the smaller the patch gets. The glowing outlines preview every block the swing will hit. If you get stuck, tap RETURN TO CAMP (bottom-right).'
 elseif isGamepad and not hasKeyboard then
 	mineRowText =
-		'<font color="#FFBE50"><b>MINE</b></font>  Hold X (gamepad) while looking at a mountain block. Every pickaxe digs a patch of blocks in one swing: better pickaxes dig wider, and the higher you climb the smaller the patch gets.'
+		'<font color="#FFBE50"><b>MINE</b></font>  Hold X (gamepad) while looking at a mountain block. Every pickaxe digs a patch of blocks in one swing: better pickaxes dig wider, and the higher you climb the smaller the patch gets. The glowing outlines preview every block the swing will hit. If you get stuck, press RETURN TO CAMP (bottom-right) with the mouse.'
 else
 	mineRowText =
-		'<font color="#FFBE50"><b>MINE</b></font>  Hold left click on any mountain block within reach. Every pickaxe digs a patch of blocks in one swing: better pickaxes dig wider, and the higher you climb the smaller the patch gets.'
+		'<font color="#FFBE50"><b>MINE</b></font>  Hold left click on any mountain block within reach. Every pickaxe digs a patch of blocks in one swing: better pickaxes dig wider, and the higher you climb the smaller the patch gets. The glowing outlines preview every block the swing will hit. Stuck? Click RETURN TO CAMP (bottom-right) to warp back to camp.'
 end
 
 addHelpRow(
@@ -12340,11 +12438,11 @@ addHelpRow(
 	3
 )
 addHelpRow(
-	'<font color="#FFBE50"><b>UPGRADE</b></font>  With Coins in the mountain: Forge temporary tiers (Wooden to Diamond, resets after each run), Backpack Tent and Boots. With Cash in the lobby: Pickaxe Workshop permanently makes any tier Reinforced, then Military Grade, and sells the Excavator and Drill Power Tools (hotbar mining tools - not the camp vehicles: Excavator 3x3 dig, Drill one-hits the Heart). Break new mountains\' Hearts to earn the Quake Hammer (5x5 dig) and Frost Laser (160-damage beam). Switch tools from the hotbar. Higher and deeper blocks are tougher, and later mountains are tougher still.',
+	"<font color=\"#FFBE50\"><b>UPGRADE</b></font>  With Coins in the mountain: Forge temporary tiers (Wooden to Diamond, resets after each run) - the Forge panel previews the next tier's swing area at the base and at the summit - plus Backpack Tent and Boots. With Cash in the lobby: Pickaxe Workshop permanently makes any tier Reinforced, then Military Grade, and sells the Excavator and Drill Power Tools (hotbar mining tools - not the camp vehicles: Excavator 5x5 dig, Drill one-hits the Heart). Break new mountains' Hearts to earn the Quake Hammer (5x5 dig) and Frost Laser (160-damage beam). Switch tools from the hotbar. Higher and deeper blocks are tougher, and later mountains are tougher still.",
 	4
 )
 addHelpRow(
-	'<font color="#6EE1FF"><b>TIMER</b></font>  Easy 30:00, Medium 20:00, Hard 15:00. At Results, unspent Coins are banked as Cash and you see the Cash you earned plus the % of the mountain destroyed.',
+	'<font color="#6EE1FF"><b>HEIGHT &amp; TIMER</b></font>  The top-right panel shows your Layer, how many metres are left to the summit and an arrow pointing the way (it points at the Smelter when your backpack is full). Easy 30:00, Medium 20:00, Hard 15:00. At Results, unspent Coins are banked as Cash and you see the Cash you earned plus the % of the mountain destroyed.',
 	5
 )
 addHelpRow(
@@ -14801,7 +14899,7 @@ local function updateLayout()
 	crystalWallet.Size = UDim2.new(0, vp.X >= 760 and walletW or math.min(walletW, 180), 0, 42)
 
 	local progressW = math.clamp(math.floor(vp.X * 0.34), 210, 300)
-	progressPanel.Size = UDim2.new(0, progressW, 0, 60)
+	progressPanel.Size = UDim2.new(0, progressW, 0, 76)
 	helpButton.Position = UDim2.new(1, -14, 0, 94)
 
 	-- Timer pill sits between the two top panels on wide screens and drops
@@ -14823,7 +14921,7 @@ local function updateLayout()
 	exitRigButton.Position = UDim2.new(0.5, centerShift, 1, -148)
 	targetPanel.Position = centerX
 	targetPanel.Size = UDim2.new(0, math.min(400, vp.X - reserve), 0, 66)
-	stationPanel.Size = UDim2.new(0, math.min(356, vp.X - reserve), 0, 64)
+	stationPanel.Size = UDim2.new(0, math.min(356, vp.X - reserve), 0, 80)
 	stationPanel.Position = UDim2.new(0, 16, 1, -94)
 
 	bannerFrame.Size = UDim2.new(0, math.min(800, vp.X - 28), 0, 112)
@@ -14873,24 +14971,47 @@ bindLayoutCamera()
 local fxFolder = Instance.new("Folder")
 fxFolder.Name = "MineFX_Client"
 fxFolder.Parent = workspace
+FXFolder = fxFolder -- global alias: makeFxHolder below is a global function
 
-local function burst(position, color, count, speedMin, speedMax, size, lifeMin, lifeMax)
+-- v15 performance: every effect below reuses long-lived pooled parts instead
+-- of creating fresh Parts (and Debris-removing them) on every hit/break. An
+-- area swing can break 30+ blocks at once, so new instances would otherwise
+-- pile up in the hundreds. (Pools live in globals: local limit.)
+function makeFxHolder(name)
 	local holder = Instance.new("Part")
-	holder.Name = "FXBurst"
+	holder.Name = name
 	holder.Anchored = true
 	holder.CanCollide = false
 	holder.CanQuery = false
 	holder.CanTouch = false
+	holder.CastShadow = false
 	holder.Transparency = 1
 	holder.Size = Vector3.new(0.2, 0.2, 0.2)
-	holder.CFrame = CFrame.new(position)
+	holder.Parent = FXFolder
+	return holder
+end
 
-	local emitter = Instance.new("ParticleEmitter")
-	emitter.Rate = 0
+-- Round-robin pool of a few reusable particle emitters.
+burstRigs = { index = 0, rigs = {} }
+local function burst(position, color, count, speedMin, speedMax, size, lifeMin, lifeMax)
+	local index = burstRigs.index % 4 + 1
+	burstRigs.index = index
+	local rig = burstRigs.rigs[index]
+	if not rig then
+		local holder = makeFxHolder("FXBurstRig")
+		local emitter = Instance.new("ParticleEmitter")
+		emitter.Rate = 0
+		emitter.SpreadAngle = Vector2.new(75, 75)
+		emitter.Acceleration = Vector3.new(0, -28, 0)
+		emitter.LightEmission = 0.55
+		emitter.Parent = holder
+		rig = { holder = holder, emitter = emitter }
+		burstRigs.rigs[index] = rig
+	end
+	rig.holder.CFrame = CFrame.new(position)
+	local emitter = rig.emitter
 	emitter.Lifetime = NumberRange.new(lifeMin or 0.25, lifeMax or 0.5)
 	emitter.Speed = NumberRange.new(speedMin or 8, speedMax or 16)
-	emitter.SpreadAngle = Vector2.new(75, 75)
-	emitter.Acceleration = Vector3.new(0, -28, 0)
 	emitter.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, size or 0.35),
 		NumberSequenceKeypoint.new(1, 0),
@@ -14900,149 +15021,161 @@ local function burst(position, color, count, speedMin, speedMax, size, lifeMin, 
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	emitter.Color = ColorSequence.new(color)
-	emitter.LightEmission = 0.55
-	emitter.Parent = holder
-	holder.Parent = fxFolder
 	emitter:Emit(math.min(count, 30))
-	Debris:AddItem(holder, (lifeMax or 0.5) + 0.35)
 end
 
 -- A short point-light flash: the block "lights up" for a moment.
+flashPool = { index = 0, slots = {} }
 local function flash(position, color, range, duration)
-	local holder = Instance.new("Part")
-	holder.Name = "FXFlash"
-	holder.Anchored = true
-	holder.CanCollide = false
-	holder.CanQuery = false
-	holder.CanTouch = false
-	holder.Transparency = 1
-	holder.Size = Vector3.new(0.2, 0.2, 0.2)
-	holder.CFrame = CFrame.new(position)
-
-	local light = Instance.new("PointLight")
+	flashPool.index = flashPool.index % 8 + 1
+	local slot = flashPool.slots[flashPool.index]
+	if not slot then
+		local holder = makeFxHolder("FXFlash")
+		local light = Instance.new("PointLight")
+		light.Shadows = false
+		light.Brightness = 0
+		light.Parent = holder
+		slot = { holder = holder, light = light, tween = nil }
+		flashPool.slots[flashPool.index] = slot
+	end
+	slot.holder.CFrame = CFrame.new(position)
+	if slot.tween then
+		slot.tween:Cancel()
+	end
+	local light = slot.light
 	light.Color = color
 	light.Range = range
 	light.Brightness = 2.2
-	light.Shadows = false
-	light.Parent = holder
-	holder.Parent = fxFolder
-	TweenService
-		:Create(light, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Brightness = 0 })
-		:Play()
-	Debris:AddItem(holder, duration + 0.1)
+	local tween = TweenService:Create(
+		light,
+		TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Brightness = 0 }
+	)
+	slot.tween = tween
+	tween:Play()
 end
 
 -- An expanding neon disc that faces the camera: the "thump" of a break.
+shockPool = { index = 0, slots = {} }
 local function shockwave(position, color, maxSize, duration)
 	local camera = workspace.CurrentCamera
 	local look = camera and camera.CFrame.LookVector or Vector3.new(0, 0, -1)
-	local ring = Instance.new("Part")
-	ring.Name = "FXShockwave"
-	ring.Shape = Enum.PartType.Cylinder
-	ring.Anchored = true
-	ring.CanCollide = false
-	ring.CanQuery = false
-	ring.CanTouch = false
-	ring.CastShadow = false
-	ring.Material = Enum.Material.Neon
+	shockPool.index = shockPool.index % 8 + 1
+	local slot = shockPool.slots[shockPool.index]
+	if not slot then
+		local ring = Instance.new("Part")
+		ring.Name = "FXShockwave"
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Anchored = true
+		ring.CanCollide = false
+		ring.CanQuery = false
+		ring.CanTouch = false
+		ring.CastShadow = false
+		ring.Material = Enum.Material.Neon
+		ring.Parent = fxFolder
+		slot = { ring = ring, tween = nil }
+		shockPool.slots[shockPool.index] = slot
+	end
+	local ring = slot.ring
 	ring.Color = color
 	ring.Transparency = 0.45
 	ring.Size = Vector3.new(0.1, 1.2, 1.2)
 	ring.CFrame = CFrame.lookAt(position, position + look) * CFrame.Angles(0, math.rad(90), 0)
-	ring.Parent = fxFolder
-	TweenService:Create(
+	if slot.tween then
+		slot.tween:Cancel()
+	end
+	local tween = TweenService:Create(
 		ring,
 		TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 		{ Size = Vector3.new(0.1, maxSize, maxSize), Transparency = 1 }
-	):Play()
-	Debris:AddItem(ring, duration + 0.1)
+	)
+	slot.tween = tween
+	tween:Play()
 end
 
--- A soft dust cloud for plain stone, dirt and coal.
+-- A soft dust cloud for plain stone, dirt and coal (one reusable emitter).
 local function dustPuff(position, color)
-	local holder = Instance.new("Part")
-	holder.Name = "FXDust"
-	holder.Anchored = true
-	holder.CanCollide = false
-	holder.CanQuery = false
-	holder.CanTouch = false
-	holder.Transparency = 1
-	holder.Size = Vector3.new(0.2, 0.2, 0.2)
-	holder.CFrame = CFrame.new(position)
-
-	local emitter = Instance.new("ParticleEmitter")
-	emitter.Rate = 0
-	emitter.Lifetime = NumberRange.new(0.5, 0.95)
-	emitter.Speed = NumberRange.new(2, 5)
-	emitter.SpreadAngle = Vector2.new(180, 180)
-	emitter.Acceleration = Vector3.new(0, 1.4, 0)
-	emitter.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1.0),
-		NumberSequenceKeypoint.new(1, 2.6),
-	})
-	emitter.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.5),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	emitter.Color = ColorSequence.new(color:Lerp(Color3.fromRGB(214, 214, 220), 0.55))
-	emitter.LightEmission = 0
-	emitter.LightInfluence = 0.8
-	emitter.Parent = holder
-	holder.Parent = fxFolder
-	emitter:Emit(6)
-	Debris:AddItem(holder, 1.4)
+	if not dustRig then
+		local holder = makeFxHolder("FXDustRig")
+		local emitter = Instance.new("ParticleEmitter")
+		emitter.Rate = 0
+		emitter.Lifetime = NumberRange.new(0.5, 0.95)
+		emitter.Speed = NumberRange.new(2, 5)
+		emitter.SpreadAngle = Vector2.new(180, 180)
+		emitter.Acceleration = Vector3.new(0, 1.4, 0)
+		emitter.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1.0),
+			NumberSequenceKeypoint.new(1, 2.6),
+		})
+		emitter.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.5),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		emitter.LightEmission = 0
+		emitter.LightInfluence = 0.8
+		emitter.Parent = holder
+		dustRig = { holder = holder, emitter = emitter }
+	end
+	dustRig.holder.CFrame = CFrame.new(position)
+	dustRig.emitter.Color = ColorSequence.new(color:Lerp(Color3.fromRGB(214, 214, 220), 0.55))
+	dustRig.emitter:Emit(6)
 end
 
 local function smokeBurst(position)
-	local holder = Instance.new("Part")
-	holder.Name = "SmeltSmoke"
-	holder.Anchored = true
-	holder.CanCollide = false
-	holder.CanQuery = false
-	holder.CanTouch = false
-	holder.Transparency = 1
-	holder.Size = Vector3.new(0.2, 0.2, 0.2)
-	holder.CFrame = CFrame.new(position)
-
-	local emitter = Instance.new("ParticleEmitter")
-	emitter.Rate = 0
-	emitter.Lifetime = NumberRange.new(1.1, 2.2)
-	emitter.Speed = NumberRange.new(4, 8)
-	emitter.SpreadAngle = Vector2.new(25, 25)
-	emitter.Acceleration = Vector3.new(0, 5, 0)
-	emitter.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1.0),
-		NumberSequenceKeypoint.new(0.5, 2.0),
-		NumberSequenceKeypoint.new(1, 3.6),
-	})
-	emitter.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.3),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	emitter.Color = ColorSequence.new(Color3.fromRGB(214, 218, 228))
-	emitter.LightEmission = 0
-	emitter.LightInfluence = 0.6
-	emitter.Parent = holder
-	holder.Parent = fxFolder
-	emitter:Emit(20)
-	Debris:AddItem(holder, 2.8)
+	if not smokeRig then
+		local holder = makeFxHolder("SmeltSmokeRig")
+		local emitter = Instance.new("ParticleEmitter")
+		emitter.Rate = 0
+		emitter.Lifetime = NumberRange.new(1.1, 2.2)
+		emitter.Speed = NumberRange.new(4, 8)
+		emitter.SpreadAngle = Vector2.new(25, 25)
+		emitter.Acceleration = Vector3.new(0, 5, 0)
+		emitter.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1.0),
+			NumberSequenceKeypoint.new(0.5, 2.0),
+			NumberSequenceKeypoint.new(1, 3.6),
+		})
+		emitter.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.3),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		emitter.Color = ColorSequence.new(Color3.fromRGB(214, 218, 228))
+		emitter.LightEmission = 0
+		emitter.LightInfluence = 0.6
+		emitter.Parent = holder
+		smokeRig = { holder = holder, emitter = emitter }
+	end
+	smokeRig.holder.CFrame = CFrame.new(position)
+	smokeRig.emitter:Emit(20)
 end
 
+-- Physical debris chips, capped at a fixed pool of 40 parts: never more than
+-- that alive at once, and no new instances after the first few breaks.
+chipPool = { free = {}, total = 0, max = 40 }
 local function spawnChips(center, baseColor, oreKey, count)
 	local def = Blocks[oreKey]
 	local accent = def and def.Accent or baseColor
+	local pool = chipPool
 	for index = 1, count do
-		local chip = Instance.new("Part")
-		chip.Name = "Chip"
+		local chip
+		if #pool.free > 0 then
+			chip = table.remove(pool.free)
+		elseif pool.total < pool.max then
+			pool.total += 1
+			chip = Instance.new("Part")
+			chip.Name = "Chip"
+			chip.CanCollide = false
+			chip.CanQuery = false
+			chip.CanTouch = false
+			chip.CastShadow = false
+			chip.TopSurface = Enum.SurfaceType.Smooth
+			chip.BottomSurface = Enum.SurfaceType.Smooth
+		else
+			break
+		end
 		local size = math.random(45, 95) / 100
 		chip.Size = Vector3.new(size, size * math.random(70, 100) / 100, size)
 		chip.Anchored = false
-		chip.CanCollide = false
-		chip.CanQuery = false
-		chip.CanTouch = false
-		chip.CastShadow = false
-		chip.TopSurface = Enum.SurfaceType.Smooth
-		chip.BottomSurface = Enum.SurfaceType.Smooth
 		chip.Material = def and def.Material or Enum.Material.Slate
 
 		local color = (index % 3 == 0) and accent or baseColor
@@ -15054,13 +15187,19 @@ local function spawnChips(center, baseColor, oreKey, count)
 		)
 
 		local offset = Vector3.new(math.random(-18, 18) / 10, math.random(-18, 18) / 10, math.random(-18, 18) / 10)
+		chip.Parent = fxFolder
 		chip.CFrame = CFrame.new(center + offset)
 			* CFrame.Angles(math.random() * 6, math.random() * 6, math.random() * 6)
 		local direction = offset.Magnitude > 0.1 and offset.Unit or Vector3.new(0, 1, 0)
 		chip.AssemblyLinearVelocity = direction * math.random(8, 16) + Vector3.new(0, math.random(10, 17), 0)
 		chip.AssemblyAngularVelocity = Vector3.new(math.random(-8, 8), math.random(-8, 8), math.random(-8, 8))
-		chip.Parent = fxFolder
-		Debris:AddItem(chip, 1.8 + math.random() * 0.6)
+		task.delay(1.8 + math.random() * 0.6, function()
+			chip.Parent = nil
+			chip.Anchored = true
+			chip.AssemblyLinearVelocity = Vector3.zero
+			chip.AssemblyAngularVelocity = Vector3.zero
+			table.insert(pool.free, chip)
+		end)
 	end
 end
 
@@ -15166,6 +15305,97 @@ local function flyCrystalsToWallet(worldPos, count)
 	end
 end
 
+-- ===========================================================================
+-- v15: client copy of the pure-data mountain grid
+-- ===========================================================================
+-- The server sends the whole block grid as packed byte strings whenever a
+-- mountain is generated: Ore holds an index into Ores (0 = empty), Hp and
+-- MaxHp hold 0-255. Cells are keyed exactly like the server's cellKey:
+-- (ix + R) + W * ((iz + R) + W * k). Targeting, the swing-area preview, the
+-- target panel HP and the underground check all read this data - no Parts.
+-- (Globals: the main chunk is at Luau's 200-local limit. The helper functions
+-- live on the global M15 table so they stay closures over the chunk's locals
+-- such as player, Config, Shared and COLORS.)
+M15 = {}
+mOreBuf = nil
+mHpBuf = nil
+mMaxBuf = nil
+mOres = {}
+mVersion = -1
+mGridRev = 0
+mW = 0
+mR = 0
+mPeak = 0
+mCX = 0
+mCZ = 0
+mB = Config.BlockSize
+bagWarned = false
+headlamp = { light = nil }
+
+function M15.mCellIdx(ix, iz, k)
+	if not mOreBuf then
+		return nil
+	end
+	if ix < -mR or ix > mR or iz < -mR or iz > mR or k < 0 or k >= mPeak then
+		return nil
+	end
+	return (ix + mR) + mW * ((iz + mR) + mW * k)
+end
+
+function M15.mOreAt(ix, iz, k)
+	local idx = M15.mCellIdx(ix, iz, k)
+	if not idx then
+		return nil
+	end
+	local oreIndex = buffer.readu8(mOreBuf, idx)
+	if oreIndex == 0 then
+		return nil
+	end
+	return mOres[oreIndex]
+end
+
+function M15.applyMountainPayload(data)
+	if
+		type(data) ~= "table"
+		or type(data.Ore) ~= "string"
+		or type(data.Hp) ~= "string"
+		or type(data.MaxHp) ~= "string"
+	then
+		return
+	end
+	if type(data.Version) == "number" and data.Version < mVersion then
+		return
+	end
+	local ok = pcall(function()
+		mOreBuf = buffer.fromstring(data.Ore)
+		mHpBuf = buffer.fromstring(data.Hp)
+		mMaxBuf = buffer.fromstring(data.MaxHp)
+	end)
+	if not ok then
+		return
+	end
+	mOres = type(data.Ores) == "table" and data.Ores or {}
+	mVersion = tonumber(data.Version) or 0
+	mW = tonumber(data.W) or 0
+	mR = tonumber(data.R) or 0
+	mPeak = tonumber(data.Peak) or 0
+	mCX = tonumber(data.CX) or 0
+	mCZ = tonumber(data.CZ) or 0
+	mB = tonumber(data.B) or Config.BlockSize
+	mGridRev += 1
+end
+
+MountainDataEvent.OnClientEvent:Connect(M15.applyMountainPayload)
+
+task.spawn(function()
+	local ok, data = pcall(function()
+		return MountainDataRequest:InvokeServer()
+	end)
+	if ok and data then
+		M15.applyMountainPayload(data)
+	end
+end)
+
 local function handleFX(data)
 	if type(data) ~= "table" then
 		return
@@ -15173,20 +15403,41 @@ local function handleFX(data)
 	local kind = data.Kind
 
 	if kind == "Hit" then
-		local def = Blocks[data.Ore]
-		local color = def and def.Accent or COLORS.white
-		if typeof(data.Position) == "Vector3" then
-			burst(data.Position, color, 8, 7, 13, 0.32, 0.18, 0.35)
-			flash(data.Position, color, 6, 0.1)
+		-- v15: keep the client's copy of the block grid's HP in sync so the
+		-- target panel updates instantly even without a Part to read from.
+		if mOreBuf and data.V == mVersion and type(data.Ix) == "number" then
+			local idx = M15.mCellIdx(data.Ix, data.Iz, data.K)
+			if idx and buffer.readu8(mOreBuf, idx) ~= 0 then
+				buffer.writeu8(mHpBuf, idx, math.clamp(math.floor((tonumber(data.Hp) or 0) + 0.5), 0, 255))
+			end
 		end
-		local pitch = 0.88 + math.random() * 0.25
-		if data.Ore == "Stone" or data.Ore == "Dirt" then
-			pitch *= 0.78
-		elseif data.Ore == "Heart" then
-			pitch *= 1.15
+		local now = os.clock()
+		-- Area swings fire several Hits in the same frame: show one sparkle
+		-- and one sound per tick instead of stacking dozens.
+		if now >= (fxHitAt or 0) then
+			fxHitAt = now + 0.03
+			local def = Blocks[data.Ore]
+			local color = def and def.Accent or COLORS.white
+			if typeof(data.Position) == "Vector3" then
+				burst(data.Position, color, 8, 7, 13, 0.32, 0.18, 0.35)
+				flash(data.Position, color, 6, 0.1)
+			end
+			local pitch = 0.88 + math.random() * 0.25
+			if data.Ore == "Stone" or data.Ore == "Dirt" then
+				pitch *= 0.78
+			elseif data.Ore == "Heart" then
+				pitch *= 1.15
+			end
+			playSound(SOUND_HIT, 0.2, pitch)
 		end
-		playSound(SOUND_HIT, 0.2, pitch)
 	elseif kind == "Break" then
+		if mOreBuf and data.V == mVersion and type(data.Ix) == "number" then
+			local idx = M15.mCellIdx(data.Ix, data.Iz, data.K)
+			if idx then
+				buffer.writeu8(mOreBuf, idx, 0)
+				mGridRev = (mGridRev or 0) + 1
+			end
+		end
 		local def = Blocks[data.Ore]
 		local center = data.Position
 		if typeof(center) ~= "Vector3" then
@@ -15195,29 +15446,50 @@ local function handleFX(data)
 		local baseColor = typeof(data.Color) == "Color3" and data.Color
 			or (def and def.Color or Color3.fromRGB(140, 140, 150))
 		local accent = def and def.Accent or COLORS.white
-		burst(center, accent, 24, 10, 22, 0.42, 0.3, 0.6)
-		flash(center, accent, 11, 0.18)
-		shockwave(center, accent, data.Ore == "Heart" and 16 or 8.5, 0.34)
-		if data.Ore == "Stone" or data.Ore == "Dirt" or data.Ore == "Coal" then
-			dustPuff(center, baseColor)
+		-- v15 FX budget: 30 credits of "full" break FX per second (burst cap 8).
+		-- A 37-block area swing gives the first 8 breaks the full show and the
+		-- rest a tiny sparkle, so visuals stay crisp and cheap.
+		local now = os.clock()
+		local elapsed = now - (fxBreakAt or now)
+		fxBreakAt = now
+		fxBreakCredits = math.min(8, (fxBreakCredits or 8) + elapsed * 30)
+		local heavy = fxBreakCredits >= 1 or data.Ore == "Heart"
+		if heavy and fxBreakCredits >= 1 then
+			fxBreakCredits -= 1
+		end
+		if heavy then
+			burst(center, accent, 24, 10, 22, 0.42, 0.3, 0.6)
+			flash(center, accent, 11, 0.18)
+			shockwave(center, accent, data.Ore == "Heart" and 16 or 8.5, 0.34)
+			if data.Ore == "Stone" or data.Ore == "Dirt" or data.Ore == "Coal" then
+				dustPuff(center, baseColor)
+			else
+				burst(center, COLORS.white, 8, 12, 24, 0.22, 0.2, 0.45)
+			end
+			spawnChips(center, baseColor, data.Ore, data.Ore == "Heart" and 16 or 8)
+			if now >= (fxBreakTextAt or 0) or data.Ore == "Heart" or data.Ore == "Crystal" then
+				fxBreakTextAt = now + 0.06
+				floatingText(
+					center + Vector3.new(0, 2.6, 0),
+					"+1 " .. (def and def.Name or "Block"),
+					def and def.IconColor or COLORS.gold,
+					data.Ore == "Heart" and 24 or 18,
+					4.8
+				)
+			end
 		else
-			burst(center, COLORS.white, 8, 12, 24, 0.22, 0.2, 0.45)
+			burst(center, accent, 4, 8, 16, 0.3, 0.2, 0.4)
 		end
-		spawnChips(center, baseColor, data.Ore, data.Ore == "Heart" and 16 or 8)
-		floatingText(
-			center + Vector3.new(0, 2.6, 0),
-			"+1 " .. (def and def.Name or "Block"),
-			def and def.IconColor or COLORS.gold,
-			data.Ore == "Heart" and 24 or 18,
-			4.8
-		)
-		local pitch = 0.88 + math.random() * 0.22
-		if data.Ore == "Dirt" or data.Ore == "Stone" then
-			pitch *= 0.8
-		elseif data.Ore == "Heart" then
-			pitch = 0.65
+		if now >= (fxBreakSoundAt or 0) then
+			fxBreakSoundAt = now + 0.05
+			local pitch = 0.88 + math.random() * 0.22
+			if data.Ore == "Dirt" or data.Ore == "Stone" then
+				pitch *= 0.8
+			elseif data.Ore == "Heart" then
+				pitch = 0.65
+			end
+			playSound(SOUND_BREAK, 0.28, pitch)
 		end
-		playSound(SOUND_BREAK, 0.28, pitch)
 	elseif kind == "Sell" then
 		local position = data.Position
 		if typeof(position) == "Vector3" then
@@ -15404,6 +15676,21 @@ exitRigButton.Activated:Connect(function()
 	end
 end)
 
+-- v15 QoL: "Return to camp" / unstuck button. Mirrors the server's 25-second
+-- cooldown locally so the label counts down and repeat clicks do nothing.
+returnCampButton.Activated:Connect(function()
+	local phase = ReplicatedStorage:GetAttribute("Phase") or "Lobby"
+	if phase ~= "Running" then
+		return
+	end
+	local now = os.clock()
+	if returnState.readyAt > now then
+		return
+	end
+	returnState.readyAt = now + 25
+	ReturnToCampEvent:FireServer()
+end)
+
 -- ===========================================================================
 -- Target highlight + HUD state
 -- ===========================================================================
@@ -15562,8 +15849,36 @@ local function refreshTopHud()
 	if hudCache.ore ~= ore or hudCache.capacity ~= capacity then
 		hudCache.ore = ore
 		hudCache.capacity = capacity
-		oreLabel.Text = string.format("ORE %d / %d", ore, capacity)
-		tweenBar(oreBarFill, "ore", UDim2.new(capacity > 0 and math.clamp(ore / capacity, 0, 1) or 0, 0, 1, 0), 0.18)
+		local ratio = capacity > 0 and ore / capacity or 0
+		if capacity > 0 and ore >= capacity then
+			oreLabel.Text = string.format("BACKPACK FULL  %d / %d", ore, capacity)
+			oreLabel.TextColor3 = COLORS.red
+		elseif ratio >= 0.8 then
+			-- v15 QoL: amber warning from 80% full (flashes in the run loop below).
+			oreLabel.Text = string.format("BACKPACK %d%% FULL  %d / %d", math.floor(ratio * 100 + 0.5), ore, capacity)
+			oreLabel.TextColor3 = COLORS.amber
+		else
+			oreLabel.Text = string.format("ORE %d / %d", ore, capacity)
+			oreLabel.TextColor3 = COLORS.cyan
+		end
+		tweenBar(oreBarFill, "ore", UDim2.new(capacity > 0 and math.clamp(ratio, 0, 1) or 0, 0, 1, 0), 0.18)
+	end
+	-- v15 QoL: the 80%-full label flashes, plus a single toast when you cross
+	-- the threshold (and the waypoint arrow switches to the Smelter at 100%).
+	local phaseNow = ReplicatedStorage:GetAttribute("Phase") or "Lobby"
+	if hudCache.capacity > 0 then
+		local ratio = hudCache.ore / hudCache.capacity
+		if ratio >= 0.8 and ratio < 1 and phaseNow == "Running" then
+			oreLabel.TextColor3 = (math.floor(os.clock() * 3) % 2 == 0) and COLORS.amber or COLORS.white
+		end
+		if phaseNow == "Running" then
+			if ratio < 0.8 then
+				bagWarned = false
+			elseif ratio < 1 and not bagWarned then
+				bagWarned = true
+				showToast("Backpack 80% full - head to the Ore Smelter soon!", "warn")
+			end
+		end
 	end
 	if hudCache.pick ~= pickTier or hudCache.pickGrade ~= pickGrade or hudCache.heldName ~= heldName then
 		hudCache.pick = pickTier
@@ -15609,17 +15924,6 @@ local function refreshTopHud()
 	end
 end
 
-local function resolveMineable(instance)
-	local current = instance
-	while current and current ~= workspace do
-		if current:IsA("BasePart") and current:GetAttribute("Mineable") == true then
-			return current
-		end
-		current = current.Parent
-	end
-	return nil
-end
-
 local cachedCharacter = nil
 local rayParams = nil
 
@@ -15638,15 +15942,133 @@ local function getRayParams(character)
 	return rayParams
 end
 
--- Returns targetBlock, hitPosition, hitDistance or nil.
+-- v15 swing-area preview + target cache. The preview is a pool of invisible
+-- parts (with thin SelectionBox outlines) reused every frame - nothing is
+-- allocated per swing. (Globals: the main chunk is at Luau's 200-local limit.)
+areaPreview = { pool = {}, shown = 0, count = 0 }
+areaRefreshKey = ""
+targetState = { ix = nil, iz = nil, k = nil, center = nil, hitPos = nil, nextAt = 0 }
+
+-- Integer (dx, dz) offsets of every block the equipped tool will hit on the
+-- target's layer, or nil for single-target tools. Pickaxes shrink with height
+-- exactly like the server's onMine; power tools keep a fixed square patch.
+function M15.swingOffsetsFor(tool, k)
+	if not tool then
+		return nil
+	end
+	local kind = tool:GetAttribute("ToolKind")
+	local toolDef = kind and Shared.PowerTools[kind] or nil
+	if toolDef then
+		local radius = toolDef.AreaRadius or 0
+		if radius > 0 then
+			return Shared.squareAreaOffsets(radius)
+		end
+		return nil
+	end
+	local tierIndex = player:GetAttribute("PickTier") or 1
+	local elevation = mPeak > 1 and math.clamp(k / (mPeak - 1), 0, 1) or 0
+	return Shared.discAreaOffsets(Shared.pickaxeAreaRadius(tierIndex, elevation))
+end
+
+-- Outlines every live block in the swing patch; returns how many there are.
+function M15.setAreaPreview(target, offsets)
+	local pool = areaPreview.pool
+	local shown = 0
+	local B = mB
+	if target and target.ix and mOreBuf then
+		local list = offsets or { { dx = 0, dz = 0 } }
+		for _, off in ipairs(list) do
+			local ix, iz, k = target.ix + off.dx, target.iz + off.dz, target.k
+			if M15.mOreAt(ix, iz, k) then
+				shown += 1
+				local part = pool[shown]
+				if not part then
+					if shown > 48 then
+						break
+					end
+					part = Instance.new("Part")
+					part.Name = "MineAreaCell"
+					part.Anchored = true
+					part.CanCollide = false
+					part.CanQuery = false
+					part.CanTouch = false
+					part.CastShadow = false
+					part.Transparency = 1
+					part.Size = Vector3.new(B - 0.16, B - 0.16, B - 0.16)
+					local box = Instance.new("SelectionBox")
+					box.Name = "Outline"
+					box.Adornee = part
+					box.LineThickness = 0.04
+					box.SurfaceTransparency = 1
+					box.Transparency = 0.25
+					box.Color3 = COLORS.cyan
+					box.Parent = part
+					part.Parent = workspace
+					pool[shown] = part
+				end
+				part.CFrame = CFrame.new(mCX + ix * B, k * B + B * 0.5, mCZ + iz * B)
+				local box = part:FindFirstChild("Outline")
+				if box then
+					-- The aimed block stays white; the rest of the patch is cyan.
+					-- (Parts have no Visible property: hide an unused slot by
+					-- making its SelectionBox fully transparent.)
+					box.Transparency = 0.25
+					box.Color3 = (off.dx == 0 and off.dz == 0) and COLORS.white or COLORS.cyan
+				end
+			end
+		end
+	end
+	for i = shown + 1, areaPreview.shown do
+		local part = pool[i]
+		local box = part and part:FindFirstChild("Outline")
+		if box and box.Transparency < 1 then
+			box.Transparency = 1
+		end
+	end
+	areaPreview.shown = shown
+	return shown
+end
+
+-- v15: turns a terrain hit point into a grid cell. The probe is nudged back
+-- along the ray a fraction of a stud so hitting a face dead-on still lands
+-- inside the voxel it belongs to (top faces sit exactly on the cell border).
+function M15.hitToCell(origin, direction)
+	local probe = origin - direction * 0.35
+	local ix = math.floor((probe.X - mCX) / mB + 0.5)
+	local iz = math.floor((probe.Z - mCZ) / mB + 0.5)
+	local k = math.floor(probe.Y / mB)
+	if M15.mOreAt(ix, iz, k) then
+		return ix, iz, k
+	end
+	-- Edge cases (voxel corners, the smoothed top face): try the raw hit point
+	-- and the nearest neighbouring cells in the same column.
+	local candidates = {
+		{ math.floor((origin.X - mCX) / mB + 0.5), math.floor((origin.Z - mCZ) / mB + 0.5), math.floor(origin.Y / mB) },
+		{ ix, iz, k - 1 },
+		{ ix - 1, iz, k },
+		{ ix + 1, iz, k },
+		{ ix, iz - 1, k },
+		{ ix, iz + 1, k },
+	}
+	for _, c in ipairs(candidates) do
+		if M15.mOreAt(c[1], c[2], c[3]) then
+			return c[1], c[2], c[3]
+		end
+	end
+	return nil
+end
+
+-- Returns { ix, iz, k, center, hitPos } for the live mountain block under the
+-- crosshair/mouse, or nil. v15: the mountain is Roblox Terrain now, so the ray
+-- hits the terrain and the hit position is looked up in the data grid.
 local function findTarget(character, useCenterAim)
 	local camera = layoutCamera
-	if not camera then
-		return nil, nil
+	if not camera or not mOreBuf then
+		return nil
 	end
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not root then
-		return nil, nil
+		return nil
 	end
 
 	local ray
@@ -15660,16 +16082,29 @@ local function findTarget(character, useCenterAim)
 
 	local result = workspace:Raycast(ray.Origin, ray.Direction * 110, getRayParams(character))
 	if not result then
-		return nil, nil
+		return nil
 	end
-	local block = resolveMineable(result.Instance)
-	if not block then
-		return nil, nil
+	-- Normal case: the mountain is Roblox Terrain. If the terrain write ever
+	-- fails, the server's fallback cubes carry a MineBlock attribute instead.
+	local hitInstance = result.Instance
+	local okHit = hitInstance == workspace.Terrain
+		or (hitInstance:IsA("BasePart") and hitInstance:GetAttribute("MineBlock") == true)
+	if not okHit then
+		return nil
 	end
-	if (root.Position - block.Position).Magnitude > Config.Reach + 5.0 then
-		return nil, nil
+	local dir = ray.Direction
+	if dir.Magnitude < 1e-4 then
+		return nil
 	end
-	return block, result.Position
+	local ix, iz, k = M15.hitToCell(result.Position, dir.Unit)
+	if not ix then
+		return nil
+	end
+	local center = Vector3.new(mCX + ix * mB, k * mB + mB * 0.5, mCZ + iz * mB)
+	if (root.Position - center).Magnitude > Config.Reach + 5.0 then
+		return nil
+	end
+	return { ix = ix, iz = iz, k = k, center = center, hitPos = result.Position }
 end
 
 -- Picks the nearest camp station and describes what it offers right now.
@@ -15699,6 +16134,9 @@ local function describeStation(character)
 		if nextTier then
 			local cost = nextTier.Cost
 			local affordable = coins >= cost
+			-- v15 QoL: show how wide the next pickaxe's swing is before you buy.
+			local nextBase = Shared.discBlockCount(Shared.pickaxeAreaRadius(pickTier + 1, 0))
+			local nextTop = Shared.discBlockCount(Shared.pickaxeAreaRadius(pickTier + 1, 1))
 			best = {
 				key = string.format("Forge:%d:%d:%s", pickTier, pickGrade, affordable and "y" or "n"),
 				title = "PICKAXE FORGE",
@@ -15708,8 +16146,11 @@ local function describeStation(character)
 				costColor = affordable and COLORS.green or COLORS.red,
 				status = affordable and string.format("Next: %s - temporary, resets after this run.", nextTier.Name)
 					or string.format("Next: %s - %s Coins short.", nextTier.Name, formatNumber(cost - coins)),
+				area = string.format("Next tier: %d blocks at base  ·  %d at summit", nextBase, nextTop),
 			}
 		else
+			local curBase = Shared.discBlockCount(Shared.pickaxeAreaRadius(pickTier, 0))
+			local curTop = Shared.discBlockCount(Shared.pickaxeAreaRadius(pickTier, 1))
 			best = {
 				key = "Forge:max:" .. pickGrade,
 				title = "PICKAXE FORGE",
@@ -15718,6 +16159,7 @@ local function describeStation(character)
 				cost = "MAX",
 				costColor = COLORS.muted,
 				status = "Top tier for this run - resets to Wooden (with its permanent grade) after the run.",
+				area = string.format("Top tier: %d blocks at base  ·  %d at summit", curBase, curTop),
 			}
 		end
 	end
@@ -15822,6 +16264,7 @@ local function updateStationPanel(station)
 		stationDetail.Text = station.detail
 		stationCost.Text = station.cost
 		stationCost.TextColor3 = station.costColor
+		stationArea.Text = station.area or ""
 		stationStatus.Text = station.status
 	end
 end
@@ -15833,28 +16276,49 @@ local function updateHintPill(text)
 	end
 end
 
-local function updateTargetPanel(block)
-	if not block then
+-- v15: reads the target's ore, HP and swing-area count straight from the data
+-- grid, outlines every block a swing hits, and updates the panel. Returns true
+-- while a live block is targeted.
+local function updateTargetPanel(target, tool)
+	local idx = nil
+	local oreKey = nil
+	if target and target.ix and mOreBuf then
+		idx = M15.mCellIdx(target.ix, target.iz, target.k)
+		if idx then
+			local oreIndex = buffer.readu8(mOreBuf, idx)
+			if oreIndex ~= 0 then
+				oreKey = mOres[oreIndex]
+			end
+		end
+	end
+	local def = oreKey and Blocks[oreKey] or nil
+	if not target or not target.ix or not def or not idx then
 		if lastTargetKey ~= "" then
 			lastTargetKey = ""
 			targetPanel.Visible = false
 		end
 		targetMarker.box.Visible = false
-		return
+		if areaPreview.shown > 0 then
+			areaRefreshKey = ""
+			areaPreview.count = 0
+			M15.setAreaPreview(nil)
+		end
+		return false
 	end
 
-	local oreKey = block:GetAttribute("Ore")
-	local def = Blocks[oreKey]
-	if not def then
-		targetPanel.Visible = false
-		targetMarker.box.Visible = false
-		lastTargetKey = ""
-		return
+	local hp = buffer.readu8(mHpBuf, idx)
+	local maxHp = math.max(1, buffer.readu8(mMaxBuf, idx))
+	local toolKind = tool and tostring(tool:GetAttribute("ToolKind")) or "Pickaxe"
+	local tierKey = toolKind == "Pickaxe" and tostring(player:GetAttribute("PickTier") or 1) or ""
+	-- Re-outline when the aimed cell, the tool, or the grid (breaks) changes.
+	local areaKey = string.format("%d:%d:%d:%s:%s:%d", target.ix, target.iz, target.k, toolKind, tierKey, mGridRev)
+	if areaKey ~= areaRefreshKey then
+		areaRefreshKey = areaKey
+		areaPreview.count = M15.setAreaPreview(target, M15.swingOffsetsFor(tool, target.k))
 	end
+	local areaShown = areaPreview.count or 1
 
-	local hp = block:GetAttribute("Hp") or 1
-	local maxHp = math.max(1, block:GetAttribute("MaxHp") or 1)
-	local key = string.format("%s:%d:%d", oreKey, hp, maxHp)
+	local key = string.format("%s:%d:%d:%d", oreKey, hp, maxHp, areaShown)
 	if key ~= lastTargetKey then
 		lastTargetKey = key
 		targetPanel.Visible = true
@@ -15864,9 +16328,9 @@ local function updateTargetPanel(block)
 		targetIcon.BackgroundColor3 = iconColor
 		targetName.Text = def.Name
 		if oreKey == "Crystal" then
-			targetMeta.Text = "Worth 1 Crystal - flies straight to your wallet"
+			targetMeta.Text = string.format("1 Crystal  ·  Area: %d blocks", areaShown)
 		else
-			targetMeta.Text = string.format("Sells for $%s", formatNumber(def.Value))
+			targetMeta.Text = string.format("$%s  ·  Area: %d blocks", formatNumber(def.Value), areaShown)
 		end
 		targetHpLabel.Text = string.format("HP %d / %d", math.max(0, math.floor(hp + 0.5)), maxHp)
 		targetHpFill.BackgroundColor3 = panelColor
@@ -15874,9 +16338,10 @@ local function updateTargetPanel(block)
 		targetMarker.box.Color = iconColor
 		targetMarker.outline.Color3 = panelColor
 	end
-	targetMarker.box.Size = block.Size + Vector3.new(0.24, 0.24, 0.24)
-	targetMarker.box.CFrame = block.CFrame
+	targetMarker.box.Size = Vector3.new(mB + 0.24, mB + 0.24, mB + 0.24)
+	targetMarker.box.CFrame = CFrame.new(target.center)
 	targetMarker.box.Visible = true
+	return true
 end
 
 -- ===========================================================================
@@ -17054,6 +17519,132 @@ bindHelpShortcuts()
 modalOverlay.Visible = true
 
 -- ===========================================================================
+-- v15 QoL helpers: altitude + waypoint, headlamp, Return to camp button
+-- (Global functions so the main chunk keeps its locals for the 200-local cap.)
+-- ===========================================================================
+
+-- Altitude / summit readout + waypoint arrow: points at the summit, or at the
+-- Smelter when the backpack is full. "Layer X / Y · Zm to summit" sits on the
+-- bottom row of the top-right mountain panel.
+function M15.updateAltitudeHud(character, running, alive, bagFull)
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not running or not alive or not root then
+		if altitudeShown then
+			altitudeShown = false
+			altitudeLabel.Visible = false
+			altitudeArrow.Visible = false
+		end
+		return
+	end
+	if not altitudeShown then
+		altitudeShown = true
+		altitudeLabel.Visible = true
+		altitudeArrow.Visible = true
+	end
+	local mKey = ReplicatedStorage:GetAttribute("ActiveMountain") or "Verdant"
+	local mdef = Shared.Mountains[mKey] or Shared.Mountains.Verdant
+	local peak = mdef.PeakHeight or Config.PeakHeight
+	local B = Config.BlockSize
+	local pos = root.Position
+	local layer = math.clamp(math.floor(pos.Y / B + 0.5), 0, peak)
+	local targetPos, targetName
+	if bagFull then
+		targetPos = Shared.Locations.Smelter + Vector3.new(0, 5, 0)
+		targetName = "Smelter"
+	else
+		targetPos = Vector3.new(Config.CenterX, peak * B + 3, mdef.CenterZ or Config.CenterZ)
+		targetName = "summit"
+	end
+	-- 20 studs = 5.6 m, so 1 stud = 0.28 m; rounded to whole metres.
+	local metres = math.max(0, math.floor((pos - targetPos).Magnitude * 0.28 + 0.5))
+	local label = string.format("Layer %d / %d  ·  %dm to %s", layer, peak, metres, targetName)
+	if label ~= altitudeTextKey then
+		altitudeTextKey = label
+		altitudeLabel.Text = label
+		local color = bagFull and COLORS.amber or COLORS.cyan
+		altitudeLabel.TextColor3 = color
+		altitudeArrowShaft.BackgroundColor3 = color
+		altitudeArrowHead.BackgroundColor3 = color
+	end
+	-- Waypoint arrow: rotated to point from the screen centre toward the target.
+	local camera = layoutCamera
+	if camera then
+		local vp = camera.ViewportSize
+		local v = camera:WorldToViewportPoint(targetPos)
+		local dx, dy
+		if v.Z <= 0 then
+			dx, dy = 0, 1 -- target behind the camera: arrow points down ("turn around")
+		else
+			dx, dy = v.X - vp.X * 0.5, v.Y - vp.Y * 0.5
+			if math.abs(dx) < 10 and math.abs(dy) < 10 then
+				dx, dy = 0, -1 -- staring straight at it
+			end
+		end
+		altitudeArrow.Rotation = math.deg(math.atan2(dx, -dy))
+	end
+end
+
+-- Headlamp: a single soft PointLight on the character while live mountain
+-- blocks still sit above your head in this column (inside a tunnel or under
+-- an overhang). Off in the open, in the lobby, or while driving a rig.
+function M15.updateHeadlamp(character, running, alive, driving)
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local light = headlamp.light
+	if not running or not alive or driving or not root or not mOreBuf then
+		if light and light.Enabled then
+			light.Enabled = false
+		end
+		return
+	end
+	if light == nil or light.Parent ~= root then
+		if light then
+			light:Destroy()
+		end
+		light = Instance.new("PointLight")
+		light.Name = "MinerHeadlamp"
+		light.Color = Color3.fromRGB(255, 240, 214)
+		light.Range = 24
+		light.Brightness = 1.9
+		light.Shadows = false
+		light.Enabled = false
+		light.Parent = root
+		headlamp.light = light
+	end
+	local ix = math.floor((root.Position.X - mCX) / mB + 0.5)
+	local iz = math.floor((root.Position.Z - mCZ) / mB + 0.5)
+	local under = false
+	if ix >= -mR and ix <= mR and iz >= -mR and iz <= mR then
+		local k0 = math.max(0, math.floor((root.Position.Y + 5.2) / mB))
+		for k = k0, mPeak - 1 do
+			if M15.mOreAt(ix, iz, k) then
+				under = true
+				break
+			end
+		end
+	end
+	if light.Enabled ~= under then
+		light.Enabled = under
+	end
+end
+
+-- "Return to camp" / unstuck button: visible during runs, counts down the
+-- 25-second cooldown mirrored from the server.
+function M15.updateReturnCampButton(running)
+	if returnCampButton.Visible ~= running then
+		returnCampButton.Visible = running
+	end
+	if not running then
+		return
+	end
+	local left = math.ceil(returnState.readyAt - os.clock())
+	local label = left > 0 and string.format("CAMP IN %ds", left) or "RETURN TO CAMP"
+	if returnCampButton.Text ~= label then
+		returnCampButton.Text = label
+	end
+	returnCampButton.BackgroundColor3 = left > 0 and COLORS.muted or COLORS.cyan
+end
+
+-- ===========================================================================
 -- Main per-frame loop
 -- ===========================================================================
 
@@ -17190,21 +17781,40 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	end
 	updateStationPanel(station)
 
-	local targetBlock = nil
-	local hitPos = nil
-	if running and alive and hasTool and not bagFull and not driving then
-		targetBlock, hitPos = findTarget(character, useCenterAim)
+	-- v15: terrain raycast targeting runs at ~25 Hz instead of every frame.
+	-- Between probes the last cell is reused and its HP is re-read from the
+	-- data grid, so the target panel still updates the instant a block breaks.
+	local canTarget = running and alive and hasTool and not bagFull and not driving
+	if canTarget then
+		local now = os.clock()
+		if now >= targetState.nextAt then
+			targetState.nextAt = now + 0.04
+			local found = findTarget(character, useCenterAim)
+			if found then
+				targetState.ix, targetState.iz, targetState.k = found.ix, found.iz, found.k
+				targetState.center, targetState.hitPos = found.center, found.hitPos
+			else
+				targetState.ix, targetState.iz, targetState.k = nil, nil, nil
+				targetState.center, targetState.hitPos = nil, nil
+			end
+		end
+	elseif targetState.ix then
+		targetState.ix, targetState.iz, targetState.k = nil, nil, nil
+		targetState.center, targetState.hitPos = nil, nil
 	end
-	updateTargetPanel(targetBlock)
-	if targetBlock then
+	local hasTarget = updateTargetPanel(targetState, tool)
+	if hasTarget then
 		local beat = math.sin(os.clock() * 7)
 		targetMarker.outline.Transparency = 0.08 + 0.12 * beat
 		targetMarker.box.Transparency = 0.62 + 0.08 * beat
 	end
+	M15.updateAltitudeHud(character, running, alive, bagFull)
+	M15.updateHeadlamp(character, running, alive, driving)
+	M15.updateReturnCampButton(running)
 
 	-- Bottom-centre messaging: target info wins, then camp station info, then hint.
 	local hintText = nil
-	if targetBlock then
+	if hasTarget then
 		hintPill.Visible = false
 	elseif station then
 		hintPill.Visible = false
@@ -17232,7 +17842,7 @@ RunService.RenderStepped:Connect(function(deltaTime)
 
 	-- Hold-to-mine: fire at the equipped tool's swing rate; the server validates everything.
 	-- (While driving the Excavator the bucket digs on its own, so hand mining pauses.)
-	if running and held and targetBlock and hasTool and alive and not driving and mineCooldown <= 0 then
+	if running and held and hasTarget and hasTool and alive and not driving and mineCooldown <= 0 then
 		local cooldown = tonumber(tool:GetAttribute("SwingCooldown"))
 		if not cooldown then
 			local tierIndex = player:GetAttribute("PickTier") or 1
@@ -17240,7 +17850,7 @@ RunService.RenderStepped:Connect(function(deltaTime)
 			local _
 			_, cooldown = Shared.pickaxeStats(tierIndex, gradeIndex)
 		end
-		MineEvent:FireServer(targetBlock, hitPos)
+		MineEvent:FireServer(targetState.ix, targetState.iz, targetState.k, targetState.hitPos)
 		mineCooldown = cooldown
 	end
 end)

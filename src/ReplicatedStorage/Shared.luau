@@ -1030,20 +1030,24 @@ function Shared.pickaxeVisual(tierIndex, gradeIndex)
 end
 
 -- Endgame power tools bought permanently with lobby Cash in the Pickaxe
--- Workshop. Once owned they sit in the hotbar next to the Pickaxe. Both beat
--- the strongest pickaxe (Military Grade Diamond = 35 damage, 0.21s swing).
+-- Workshop. Once owned they sit in the hotbar next to the Pickaxe.
+-- v15 rebalance: a Military Grade Diamond Pickaxe (35 damage, 0.21s swing)
+-- digs a 37-block disc at the base and 5 blocks at the summit (176 blocks/s
+-- at the base). The Excavator now digs a 5x5 patch (25 blocks) every 0.12s
+-- at every height (208 blocks/s), so the $20,000 tool out-dig the best pickaxe
+-- even on soft rock and never shrinks as you climb.
 Shared.PowerTools = {
 	Excavator = {
 		Key = "Excavator",
 		Name = "Excavator",
 		Cost = 20000,
 		Damage = 55,
-		Cooldown = 0.18,
-		AreaRadius = 1, -- 3x3 patch at the target's layer: up to 9 blocks per swing
+		Cooldown = 0.12,
+		AreaRadius = 2, -- 5x5 patch at the target's layer: up to 25 blocks per swing
 		Color = Color3.fromRGB(255, 166, 48),
 		Accent = Color3.fromRGB(86, 92, 108),
-		StatsLine = "Damage 55  |  Swing 0.18s  |  3x3 dig (up to 9 blocks)",
-		Blurb = "Smashes a 3x3 patch of blocks around your target.",
+		StatsLine = "Damage 55  |  Swing 0.12s  |  5x5 dig (up to 25 blocks)",
+		Blurb = "Smashes a 5x5 patch of blocks around your target.",
 	},
 	Drill = {
 		Key = "Drill",
@@ -1149,9 +1153,9 @@ Shared.Excavator = {
 	ForwardSpeed = 17, -- studs per second at full throttle
 	ReverseSpeed = 11, -- studs per second at full reverse
 	TurnSpeed = 70, -- degrees per second at full steer (tracked tank turn)
-	DigCooldown = 0.18, -- seconds between bucket bites (matches the Excavator power tool swing)
+	DigCooldown = 0.18, -- seconds between bucket bites (v15: the hand-held Excavator power tool swings faster at 0.12s)
 	DigDamage = 55, -- matches the Excavator power tool
-	DigMaxBlocks = 9, -- up to 9 blocks per bite, like the power tool's 3x3 patch
+	DigMaxBlocks = 9, -- up to 9 blocks per bite
 	Layers = 2, -- the bucket reaches block layers 0-1 (an 8-stud-tall tunnel)
 	-- Bucket bite zone in the rig's local space (+X right, +Y up, -Z forward).
 	BiteMinX = -4.6,
