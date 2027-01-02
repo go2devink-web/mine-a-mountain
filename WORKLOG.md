@@ -762,3 +762,37 @@ The user pointed at `C:\Users\USER\Documents\ForgeGUI Projects\dig a mountain\bu
 **Verified:** `luau-compile --null` exit 0 on all three scripts; `stylua --check` exit 0 on LF copies; `python build/build_rbxlx.py` rebuilt `MineAMountain.rbxlx` and verified the embedded scripts byte-for-byte. Not playtested in Roblox Studio in this pass.
 
 **Next:** F5 playtest in Studio: terrain build still prints `smooth terrain=true`, swinging outlines the whole patch and carves it in a single hitch, the Return to camp button teleports with a 25s countdown, headlamp in tunnels, 80% bag warning + Smelter arrow, Forge preview line, Excavator power tool 5x5 at 0.12s.
+
+## 2027-01-02 - v15.1: Bigger mountains (about 50% more blocks)
+
+**Asked:** "ok now because its less laggy and can handle more can you make it abit bigger" - enlarge the mountains now that v15 removed per-block Parts and batches carving.
+
+**Built (v15.1):**
+
+- `Shared.luau` (the only script that needed changing - v15 already derives everything else from the mountain definition):
+  - `Config` defaults now match Verdant: `GridRadius` 18 -> 21, `PeakHeight` 32 -> 37, `CenterZ` -22 -> -34, `HeartLayer` 17 -> 20; `Locations.Summit` `(2, 131, -22)` -> `(2, 151, -34)`; depth-hardness comment (36 deep = +22 HP = 26 HP Stone).
+  - `Shared.Mountains`: Verdant R 18 -> 21, Peak 32 -> 37, CZ -22 -> -34, Heart 17 -> 20; Crimson 20 -> 23, 35 -> 40, -30 -> -42, 18 -> 21; Frostspire 21 -> 24, 38 -> 44, -34 -> -46, 20 -> 23; Emberforge 22 -> 25, 41 -> 47, -38 -> -50, 22 -> 25.
+  - Every `CenterZ` keeps `CenterZ + GridRadius * BlockSize + BlockSize / 2 = 52`, so the front face still meets the trail at `z = 52` and `CenterZ - 2` stays a multiple of 4 for terrain alignment.
+- Text-only follow-ups in `Shared.luau`: the Drill power tool's Workshop line no longer claims "One-hits the 60-HP Heart" (now "One-hits normal blocks" / "one-shots any normal block (and early Hearts)") because Hearts are now 61 / 74 / 91 / 112 HP; `Main.server.luau`'s header comment now says roughly 21,000 blocks on Verdant Peak (about 38,000 on Emberforge).
+- No logic edits were needed in `Main.server.luau` or `Client.client.luau`: the terrain region, packed payload and client grid, raycast targeting, swing-area preview, altitude HUD, summit dais, arena walls, valley hills and rig world bounds already read `R`, `Peak` and `CZ`. The rig bite/obstacle scan windows are fixed at ±18 studs around the rig and clamp to the live `R`. The rig arena limits example in the README was refreshed to the live values (Verdant x -88..88 / z -138..110, Emberforge x -104..104 / z -170..110).
+- `README.md`: updated block-count range, size section (`How big is the mountain now? (v15.1)`), hardness/Heart examples, hits table, 37-layer pickaxe area table, mountain table, new v15.1 section, status and next steps. Marked the older v14 notes as historical where v15/v15.1 changed them.
+- `MineAMountain.rbxlx` rebuilt (560.2 KB); local ForgeGUI project copy re-synced.
+
+**Size results:**
+
+| Mountain | R | Footprint | Height | Heart layer | Terrain cells | Simulated blocks | Packed string |
+|---|---:|---|---:|---:|---:|---:|---:|
+| Verdant Peak | 21 | 43 x 43 | 37 (148 studs) | 20 | 68,413 | ~21,350 | ~67 KB |
+| Crimson Mesa | 23 | 47 x 47 | 40 (160 studs) | 21 | 88,360 | ~27,600 | ~86 KB |
+| Frostspire | 24 | 49 x 49 | 44 (176 studs) | 23 | 105,644 | ~33,000 | ~103 KB |
+| Emberforge | 25 | 51 x 51 | 47 (188 studs) | 25 | 122,247 | ~38,200 | ~119 KB |
+
+- Heart HP is now 61 / 74 / 91 / 112 (was 60 on Verdant).
+- Terrain regions (4-stud aligned): Verdant x -84..88, z -120..52, y 0..148; Emberforge x -100..104, z -152..52, y 0..188. All four still end at z = 52 in front.
+- The largest packed payload is 122,247 bytes per string (about 358 KB for all three on Emberforge), still below the ~200 KB single-string limit people report for remotes.
+
+**Decisions:** Grew all four mountains by +3 radius blocks and +5-6 height layers so the whole progression stays consistent and each mountain keeps its identity. Fixed the front face at `z = 52` so the extra size grows sideways and backwards without moving camp, trail, smelter or lobby. Heart layers moved up to stay near 55% of the taller peak. Hardness/payout did not need retuning because elevation is normalised 0..1; deeper columns simply add a few HP (deepest Verdant Stone 26 HP).
+
+**Verified:** `luau-compile --null` exit 0 on all three scripts; `stylua --check` exit 0 on LF copies; `python build/build_rbxlx.py` rebuilt `MineAMountain.rbxlx` (560.2 KB) and verified the embedded scripts byte-for-byte; Python heightfield simulation confirmed all four terrain regions stay 4-stud aligned, all end at z = 52, block counts and cell/payload sizes match the README table, top-block occupancies stay in 0.02..1, and each Heart column has `h = Peak` with `HeartLayer < Peak`. Not playtested in Roblox Studio in this pass.
+
+**Next:** F5 in Studio with the bigger mountains: check the terrain build time and frame rate, Output `Mountain built: ~21,300 blocks, smooth terrain=true` on Verdant, the payload arriving on join, the taller summit dais/flag, Heart at layer 20 on Verdant, and the HUD showing `Layer X / 37` and the wider swing patches.

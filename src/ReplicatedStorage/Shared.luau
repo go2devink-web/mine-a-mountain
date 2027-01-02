@@ -13,17 +13,17 @@ Shared.Config = {
 	-- the full mountain. Keep false for the real game.
 	SkipMountain = false,
 	BlockSize = 4, -- v14: one block = one 4x4x4 smooth-terrain voxel
-	GridRadius = 18, -- columns span -18..18 (a 37 x 37 footprint, clipped to a circle)
-	PeakHeight = 32, -- blocks tall; 32 * 4 = 128 studs above the valley floor
+	GridRadius = 21, -- v15.1: columns span -21..21 (a 43 x 43 footprint, clipped to a circle)
+	PeakHeight = 37, -- v15.1: blocks tall; 37 * 4 = 148 studs above the valley floor
 	CenterX = 2, -- odd multiple of 2 so every block lines up with 4-stud terrain voxels
-	CenterZ = -22, -- keeps the mountain's front edge at z = 52, just past the trail
+	CenterZ = -34, -- v15.1: keeps the mountain's front edge at z = 52, just past the trail
 	Reach = 20, -- how far from your character a block can be mined
 	SellRadius = 15, -- walk this close to the smelter (covers the camp path) and ore sells automatically
 	SummitRadius = 10.5,
 	SummitReward = 150,
 	ClearBonus = 500,
 	SaveInterval = 45,
-	HeartLayer = 17, -- layer where the Mountain Heart hides in the central column
+	HeartLayer = 20, -- v15.1: layer where the Mountain Heart hides in the central column
 	StartCountdown = 5, -- seconds between choosing a difficulty and the timer starting
 	ResultsDuration = 12, -- seconds the results screen stays before auto-returning to the lobby
 	-- Hardness climbs as you go higher up the mountain or deeper into it.
@@ -31,7 +31,7 @@ Shared.Config = {
 	-- where elevation is 0 at the bottom layer and 1 at the top (summit), and
 	-- depth is the number of blocks down from that column's surface.
 	HeightHardnessBonus = 12, -- a summit surface Stone block has 4 + 12 = 16 HP
-	DepthHardnessBonus = 0.6, -- a bottom-layer block 31 deep has 4 + 19 = 23 HP
+	DepthHardnessBonus = 0.6, -- a bottom-layer block 36 deep has 4 + 22 = 26 HP
 }
 
 -- Where the arena camp buildings and the summit sit. The server builds them
@@ -42,7 +42,7 @@ Shared.Locations = {
 	Forge = Vector3.new(-14, 0, 80),
 	Backpacks = Vector3.new(-24, 0, 92),
 	Boots = Vector3.new(24, 0, 92),
-	Summit = Vector3.new(2, 131, -22), -- Verdant summit marker (Peak * 4 + 3)
+	Summit = Vector3.new(2, 151, -34), -- Verdant summit marker (Peak * 4 + 3; v15.1: 37 * 4 + 3)
 }
 
 -- The lobby is a separate plaza south of the arena. Players wait here between
@@ -109,10 +109,10 @@ Shared.Mountains = {
 		Name = "Verdant Peak",
 		ShortName = "Verdant",
 		Order = 1,
-		GridRadius = 18,
-		PeakHeight = 32,
-		CenterZ = -22, -- front edge: CenterZ + GridRadius * BlockSize + BlockSize = 52
-		HeartLayer = 17,
+		GridRadius = 21, -- v15.1: 43 x 43 footprint (was 18 / 37 x 37)
+		PeakHeight = 37, -- v15.1: 148 studs tall (was 32 / 128 studs)
+		CenterZ = -34, -- front edge: CenterZ + GridRadius * BlockSize + BlockSize / 2 = 52
+		HeartLayer = 20,
 		Tagline = "Mossy pines and rich stone - where every miner starts.",
 		UnlockText = "Open to everyone",
 		LockText = "Always open",
@@ -206,10 +206,10 @@ Shared.Mountains = {
 		Name = "Crimson Mesa",
 		ShortName = "Crimson",
 		Order = 2,
-		GridRadius = 20,
-		PeakHeight = 35,
-		CenterZ = -30,
-		HeartLayer = 18,
+		GridRadius = 23, -- v15.1: 47 x 47 footprint (was 20 / 41 x 41)
+		PeakHeight = 40, -- v15.1: 160 studs tall (was 35 / 140 studs)
+		CenterZ = -42, -- front edge: CenterZ + GridRadius * BlockSize + BlockSize / 2 = 52
+		HeartLayer = 21,
 		Tagline = "Red sandstone towers above an oasis at sunset.",
 		UnlockText = "Reach the Verdant Peak summit and break its Mountain Heart",
 		LockText = "Needs Verdant Peak summit + Heart",
@@ -309,10 +309,10 @@ Shared.Mountains = {
 		Name = "Frostspire",
 		ShortName = "Frostspire",
 		Order = 3,
-		GridRadius = 21,
-		PeakHeight = 38,
-		CenterZ = -34,
-		HeartLayer = 20,
+		GridRadius = 24, -- v15.1: 49 x 49 footprint (was 21 / 43 x 43)
+		PeakHeight = 44, -- v15.1: 176 studs tall (was 38 / 152 studs)
+		CenterZ = -46, -- front edge: CenterZ + GridRadius * BlockSize + BlockSize / 2 = 52
+		HeartLayer = 23,
 		Tagline = "A frozen glacier peak under a pale aurora sky.",
 		UnlockText = "Reach the Crimson Mesa summit and break its Mountain Heart",
 		LockText = "Needs Crimson Mesa summit + Heart",
@@ -412,10 +412,10 @@ Shared.Mountains = {
 		Name = "Emberforge",
 		ShortName = "Emberforge",
 		Order = 4,
-		GridRadius = 22,
-		PeakHeight = 41,
-		CenterZ = -38,
-		HeartLayer = 22,
+		GridRadius = 25, -- v15.1: 51 x 51 footprint (was 22 / 45 x 45)
+		PeakHeight = 47, -- v15.1: 188 studs tall (was 41 / 164 studs)
+		CenterZ = -50, -- front edge: CenterZ + GridRadius * BlockSize + BlockSize / 2 = 52
+		HeartLayer = 25,
 		Tagline = "A volcanic fortress of obsidian with rivers of fire.",
 		UnlockText = "Reach the Frostspire summit and break its Mountain Heart",
 		LockText = "Needs Frostspire summit + Heart",
@@ -1058,8 +1058,8 @@ Shared.PowerTools = {
 		AreaRadius = 0, -- single target
 		Color = Color3.fromRGB(255, 206, 84),
 		Accent = Color3.fromRGB(110, 225, 255),
-		StatsLine = "Damage 90  |  Swing 0.10s  |  One-hits the 60-HP Heart",
-		Blurb = "Rapid single-target drill - the Mountain Heart pops in one hit.",
+		StatsLine = "Damage 90  |  Swing 0.10s  |  One-hits normal blocks",
+		Blurb = "Rapid single-target drill - one-shots any normal block (and early Hearts).",
 	},
 	-- v11 progression tools: never sold for Cash. They are awarded by breaking
 	-- the Mountain Heart on the named mountain, and then climb into the hotbar.

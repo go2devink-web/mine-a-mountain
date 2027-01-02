@@ -14,8 +14,9 @@
 	block lives in a pure-data grid (blockGrid) and the terrain IS the mountain.
 	The server sends a compact packed copy of the grid to clients (MountainData)
 	so targeting, area previews, mining, rewards and the rigs all work from the
-	same data. The mountain is roughly 14,000 blocks and is regenerated between
-	runs with fresh ore veins and a new Heart.
+	same data. v15.1 enlarged the mountains to roughly 21,000 blocks on Verdant
+	Peak (about 38,000 on Emberforge); each is regenerated between runs with
+	fresh ore veins and a new Heart.
 ]]
 
 local Players = game:GetService("Players")
